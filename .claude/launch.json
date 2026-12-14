@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "demo-acc",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["run", "dev", "--", "-p", "3501"],
+      "port": 3501,
+      "autoPort": false
+    }
+  ]
+}

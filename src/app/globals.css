@@ -1,0 +1,770 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #04121f;
+  --brand: #004490;
+  --brand-hover: #0a56ad;
+  --on-photo: #ffffff;
+  --on-photo-2: rgba(255, 255, 255, 0.84);
+  --on-photo-3: rgba(255, 255, 255, 0.68);
+  --hairline: rgba(255, 255, 255, 0.28);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@theme inline {
+  --font-sans: var(--font-sarabun), "Leelawadee UI", Tahoma, sans-serif;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--on-photo);
+  font-family: var(--font-sarabun), "Leelawadee UI", Tahoma, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--brand);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 3px solid #7dd3fc;
+  outline-offset: 3px;
+}
+
+/* ---------- Welcome ---------- */
+
+/* Lift-Off-Photo: all text on the photo carries a close + wide shadow */
+.welcome__card,
+.welcome__foot {
+  text-shadow:
+    0 1px 2px rgba(4, 18, 31, 0.7),
+    0 2px 14px rgba(4, 18, 31, 0.55);
+}
+
+.welcome {
+  position: relative;
+  min-height: 100dvh;
+  overflow: clip;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  padding: clamp(28px, 5vw, 96px);
+  padding-top: 96px;
+  padding-bottom: clamp(88px, 13vh, 150px);
+}
+
+.welcome__photo {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  object-fit: cover;
+  object-position: 62% 40%;
+  filter: brightness(0.86) saturate(1.1);
+  animation: photo-settle 2.4s var(--ease-out) both;
+}
+
+.welcome__shade {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(4, 18, 31, 0.9) 0%,
+      rgba(4, 18, 31, 0.74) 42%,
+      rgba(4, 18, 31, 0.4) 68%,
+      rgba(4, 18, 31, 0.14) 90%
+    ),
+    linear-gradient(
+      to top,
+      rgba(4, 18, 31, 0.92) 0%,
+      rgba(4, 18, 31, 0.5) 38%,
+      rgba(4, 18, 31, 0) 66%
+    );
+}
+
+.welcome__login {
+  position: absolute;
+  top: clamp(20px, 3vw, 40px);
+  right: clamp(20px, 3vw, 48px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 9999px;
+  font-family: inherit;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--brand);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  transition:
+    background 0.15s,
+    color 0.15s;
+  animation: fade-in 0.6s 0.5s var(--ease-out) both;
+}
+.welcome__login:hover,
+.welcome__login[aria-expanded="true"] {
+  background: var(--brand);
+  color: #fff;
+}
+.welcome__login svg {
+  width: 18px;
+  height: 18px;
+}
+
+.welcome__card {
+  max-width: min(1100px, 100%);
+}
+
+.welcome__lockup {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 2vw, 32px);
+}
+.welcome__lockup img {
+  width: clamp(84px, 7.5vw, 136px);
+  height: auto;
+  flex: none;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.45));
+}
+.welcome__rule {
+  align-self: stretch;
+  width: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.55);
+  flex: none;
+}
+
+.welcome h1 {
+  margin: 0;
+  font-size: clamp(30px, 3.5vw, 64px);
+  /* Thai stacks tone marks above and tails (ฐ ญ) below the line: 1.3 let them touch between lines */
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  text-shadow:
+    0 1px 3px rgba(4, 18, 31, 0.75),
+    0 2px 18px rgba(4, 18, 31, 0.6);
+}
+.welcome h1 span {
+  display: block;
+  font-weight: 600;
+  font-size: 0.62em;
+  line-height: 1.5;
+  color: var(--on-photo-2);
+  margin-top: 0.4em;
+}
+
+.welcome__facts {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 16px;
+  margin: clamp(32px, 3.6vw, 60px) 0 clamp(30px, 3.2vw, 52px);
+  padding: 0;
+}
+.welcome__facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 clamp(18px, 2vw, 36px);
+  border-left: 1px solid var(--hairline);
+}
+.welcome__facts > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.welcome__facts dt {
+  order: 2;
+  font-size: clamp(14px, 1.05vw, 18px);
+  font-weight: 600;
+  color: var(--on-photo-2);
+}
+.welcome__facts dd {
+  order: 1;
+  margin: 0;
+  font-size: clamp(30px, 2.6vw, 48px);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.welcome__facts .event dd {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.welcome__facts .event dt {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+
+.welcome__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+}
+.welcome__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: clamp(13px, 1vw, 18px) clamp(24px, 2vw, 36px);
+  border-radius: 12px;
+  background: var(--brand);
+  color: #fff;
+  font-size: clamp(16px, 1.15vw, 21px);
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 8px 22px rgba(0, 20, 50, 0.45);
+  transition: background 0.15s;
+}
+.welcome__go:hover {
+  background: var(--brand-hover);
+}
+.welcome__arrow {
+  display: inline-grid;
+  place-items: center;
+  animation: nudge 1.6s ease-in-out infinite;
+}
+.welcome__go:hover .welcome__arrow,
+.welcome__go:focus-visible .welcome__arrow {
+  animation-duration: 0.8s;
+}
+.welcome__arrow svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.welcome__foot {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  left: 14px;
+  text-align: right;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.62);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.welcome__foot span {
+  white-space: nowrap;
+}
+.welcome__foot a {
+  color: inherit;
+  text-underline-offset: 2px;
+}
+
+/* desktop: logo + name + facts + button share one centre axis (อุทกเหนือ lockup, centred block) */
+@media (min-width: 761px) {
+  .welcome {
+    padding-bottom: clamp(96px, 17vh, 220px);
+  }
+  .welcome__card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: max-content;
+    max-width: 100%;
+    text-align: center;
+  }
+  .welcome h1 {
+    text-align: center;
+  }
+  .welcome__facts {
+    justify-content: center;
+  }
+  .welcome__facts > div:last-child {
+    padding-right: 0;
+  }
+  .welcome__facts .event dt {
+    text-align: left;
+  }
+}
+/* wide screens: the whole block sits centred in the left half of the photo */
+@media (min-width: 1100px) {
+  .welcome {
+    padding-left: 24px;
+    padding-right: calc(50% + 24px);
+    justify-content: safe center;
+  }
+  /* sized to stay ~40vw wide so the block keeps air inside its half */
+  .welcome__lockup img {
+    width: clamp(84px, 6.6vw, 136px);
+  }
+  .welcome h1 {
+    font-size: clamp(30px, 3.1vw, 64px);
+  }
+  .welcome__facts > div {
+    padding: 0 clamp(16px, 1.6vw, 36px);
+  }
+  .welcome__facts > div:first-child {
+    padding-left: 0;
+  }
+  .welcome__facts > div:last-child {
+    padding-right: 0;
+  }
+  .welcome__facts dt {
+    font-size: clamp(14px, 0.95vw, 18px);
+  }
+  .welcome__facts dd {
+    font-size: clamp(28px, 2.3vw, 48px);
+  }
+}
+
+/* entrance: one stagger for the block */
+.rise {
+  animation: rise 0.7s var(--ease-out) both;
+  animation-delay: calc(0.25s + var(--i, 0) * 0.09s);
+}
+
+/* ---------- Seismic trace ---------- */
+
+.trace {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 34px;
+  height: clamp(60px, 9vh, 96px);
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0,
+    #000 6%,
+    #000 94%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0,
+    #000 6%,
+    #000 94%,
+    transparent 100%
+  );
+  animation: trace-reveal 2.2s 0.4s var(--ease-out) both;
+}
+.trace__drum {
+  display: flex;
+  width: 200%;
+  height: 100%;
+  animation: drum 48s 2.6s linear infinite;
+}
+.trace svg {
+  flex: none;
+  width: 50%;
+  height: 100%;
+}
+.trace polyline {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.62);
+  stroke-width: 1.3;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.trace .trace__burst {
+  stroke: #fff;
+  stroke-opacity: 0;
+  stroke-width: 2.2;
+  animation: burst-pulse 1.6s 2.7s ease-out both;
+}
+.trace__base {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+@keyframes photo-settle {
+  from {
+    transform: scale(1.07);
+    filter: blur(6px) brightness(0.7);
+  }
+  to {
+    transform: scale(1);
+    filter: blur(0) brightness(0.86) saturate(1.1);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes trace-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes drum {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes nudge {
+  0%,
+  100% {
+    transform: translateX(-2px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+}
+@keyframes burst-pulse {
+  0% {
+    stroke-opacity: 0;
+  }
+  25% {
+    stroke-opacity: 1;
+  }
+  100% {
+    stroke-opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome__photo,
+  .welcome__login,
+  .rise,
+  .trace,
+  .trace__drum,
+  .trace__burst,
+  .welcome__arrow {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .welcome {
+    padding-top: 84px;
+    padding-bottom: 132px;
+  }
+  .welcome__shade {
+    background: linear-gradient(
+      to top,
+      rgba(4, 18, 31, 0.95) 18%,
+      rgba(4, 18, 31, 0.45) 64%,
+      rgba(4, 18, 31, 0.55) 100%
+    );
+  }
+  .welcome__photo {
+    object-position: 70% 40%;
+  }
+  /* phone: the block is centred too, so the stacked logo, name, facts and button share one axis */
+  .welcome__card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .welcome__lockup {
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .welcome__facts {
+    justify-content: center;
+  }
+  .welcome__facts .event dt {
+    align-items: center;
+  }
+  .welcome__rule {
+    display: none;
+  }
+  .welcome h1 {
+    font-size: 27px;
+  }
+  .welcome__facts > div:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
+    flex-basis: 100%;
+  }
+  .trace {
+    bottom: 68px;
+    height: 52px;
+  }
+}
+
+/* large screens: the block moves in from the left edge so it balances the dam on the right
+   (centred in a column from ~9vw to 56% of the width instead of the plain left half) */
+@media (min-width: 1400px) {
+  .welcome {
+    padding-left: clamp(24px, 9vw, 200px);
+    padding-right: calc(44% + 24px);
+  }
+}
+
+/* ---------- sign-in card (grows out of the sign-in button, as in อุทกเหนือ) ---------- */
+
+.login-pop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(5, 11, 17, 0.32);
+  animation: fade-in 0.3s ease-out both;
+}
+.login-pop.is-closing {
+  animation: fade-out 0.3s ease-in both;
+}
+.login {
+  position: fixed;
+  /* same size as อุทกเหนือ's card (cards.css .modal--pop .login) */
+  width: min(440px, calc(100vw - 24px));
+  /* content height only: the card has to end above the seismic trace (user, 14 Dec 2026); login-pop.tsx
+     caps max-height at the trace's top edge */
+  max-height: calc(100vh - 120px);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  border-radius: 20px;
+  background: #fff;
+  color: #0f1c2b;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  transform-origin: center;
+}
+.login__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #5b6b7c;
+  cursor: pointer;
+}
+.login__close:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+.login__close svg {
+  width: 17px;
+  height: 17px;
+}
+.login__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+  justify-content: center;
+  gap: 4px;
+  padding: 26px 36px 18px;
+  text-align: center;
+  background: linear-gradient(180deg, #eaf2fb 0%, #fff 100%);
+  border-bottom: 1px solid #eef2f7;
+}
+.login__head img {
+  width: 68px;
+  height: auto;
+  margin-bottom: 6px;
+  filter: drop-shadow(0 4px 10px rgba(0, 68, 144, 0.18));
+}
+.login__head h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  color: #0f2a3d;
+}
+.login__head p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #5b6b7c;
+}
+.login__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 36px 24px;
+}
+.login__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #44546a;
+}
+.login__input {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.login__input svg {
+  position: absolute;
+  left: 12px;
+  width: 17px;
+  height: 17px;
+  color: #8a9aab;
+  pointer-events: none;
+}
+.login__input input {
+  width: 100%;
+  padding: 11px 12px 11px 38px;
+  border: 1px solid #d6dfe9;
+  border-radius: 12px;
+  background: #f6f9fc;
+  color: #0f1c2b;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  outline: none;
+}
+.login__input input:focus-visible {
+  border-color: var(--brand);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(0, 68, 144, 0.14);
+}
+.login__go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 4px;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--brand);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 68, 144, 0.28);
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+.login__go:hover {
+  background: var(--brand-hover);
+  transform: translateY(-1px);
+}
+.login__go svg {
+  width: 18px;
+  height: 18px;
+}
+.login__note {
+  margin: 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: #6b7a8b;
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ---------- placeholder pages ---------- */
+
+.stub {
+  min-height: 100%;
+  display: grid;
+  place-content: center;
+  gap: 18px;
+  padding: 32px;
+  text-align: center;
+}
+.stub h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+}
+.stub p {
+  margin: 0;
+  color: var(--on-photo-2);
+}
+.stub a {
+  color: #7dd3fc;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Scrollbars (whole site) ----------
+   A slim pill thumb in the page's own ink, no arrow buttons, no track box.
+   Chrome ignores ::-webkit-scrollbar while scrollbar-color/width are set, so
+   those two are only used where the pseudo-elements are not supported (Firefox). */
+@supports selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--c-ink, currentColor) 26%, transparent)
+      padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--c-blue, var(--brand)) 70%, transparent)
+      padding-box;
+  }
+  ::-webkit-scrollbar-thumb:active {
+    background: var(--c-blue, var(--brand)) padding-box;
+  }
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(
+        in srgb,
+        var(--c-ink, currentColor) 30%,
+        transparent
+      )
+      transparent;
+  }
+}
+
+/* the sign-in button stays above the dimmed photo while its card is open, so the card reads as coming from it */
+.welcome__login[aria-expanded="true"] {
+  z-index: 51;
+}

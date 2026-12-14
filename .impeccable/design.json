@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T00:00:00Z",
+  "title": "Design System: EWIM (demo)",
+  "extensions": {
+    "colorMeta": {
+      "rid-blue": { "role": "primary", "displayName": "RID Blue", "canonical": "#004490", "tonalRamp": ["#001a3d", "#002a5c", "#003777", "#004490", "#2f63ad", "#6489c6", "#a3b9dd", "#e3eaf5"] },
+      "rid-blue-lift": { "role": "primary", "displayName": "RID Blue, Lifted", "canonical": "#0a56ad", "tonalRamp": ["#00224a", "#003470", "#0a56ad", "#3c77c4", "#6c98d4", "#9fbbe2", "#cfdcf0", "#edf2fa"] },
+      "night-reservoir": { "role": "neutral", "displayName": "Night Reservoir", "canonical": "#04121f", "tonalRamp": ["#020910", "#04121f", "#0c2034", "#1a3149", "#34495f", "#5d6f82", "#9aa7b4", "#e1e6eb"] },
+      "on-photo": { "role": "neutral", "displayName": "On-Photo White", "canonical": "#ffffff", "tonalRamp": ["#262626", "#404040", "#5c5c5c", "#7a7a7a", "#9e9e9e", "#c2c2c2", "#e3e3e3", "#ffffff"] },
+      "on-photo-soft": { "role": "neutral", "displayName": "On-Photo Soft", "canonical": "rgba(255, 255, 255, 0.84)", "tonalRamp": ["rgba(255,255,255,0.12)", "rgba(255,255,255,0.24)", "rgba(255,255,255,0.36)", "rgba(255,255,255,0.48)", "rgba(255,255,255,0.6)", "rgba(255,255,255,0.72)", "rgba(255,255,255,0.84)", "rgba(255,255,255,0.96)"] },
+      "on-photo-muted": { "role": "neutral", "displayName": "On-Photo Muted", "canonical": "rgba(255, 255, 255, 0.68)", "tonalRamp": ["rgba(255,255,255,0.12)", "rgba(255,255,255,0.24)", "rgba(255,255,255,0.36)", "rgba(255,255,255,0.48)", "rgba(255,255,255,0.58)", "rgba(255,255,255,0.68)", "rgba(255,255,255,0.8)", "rgba(255,255,255,0.92)"] },
+      "hairline": { "role": "neutral", "displayName": "Hairline", "canonical": "rgba(255, 255, 255, 0.28)", "tonalRamp": ["rgba(255,255,255,0.06)", "rgba(255,255,255,0.12)", "rgba(255,255,255,0.18)", "rgba(255,255,255,0.28)", "rgba(255,255,255,0.38)", "rgba(255,255,255,0.5)", "rgba(255,255,255,0.62)", "rgba(255,255,255,0.75)"] },
+      "focus-sky": { "role": "neutral", "displayName": "Focus Sky", "canonical": "#7dd3fc", "tonalRamp": ["#08344a", "#0c4a6e", "#0369a1", "#0ea5e9", "#38bdf8", "#7dd3fc", "#bae6fd", "#e0f2fe"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "The product name on the welcome lockup; balanced wrap, soft text shadow." },
+      "headline": { "displayName": "Headline", "purpose": "Second line of the product name, in On-Photo Soft." },
+      "numeral": { "displayName": "Numeral", "purpose": "Fact figures (instruments, dams, magnitude); tabular numerals." },
+      "title": { "displayName": "Title", "purpose": "Primary button label." },
+      "body": { "displayName": "Body", "purpose": "Developer credit line, max 80ch." },
+      "label": { "displayName": "Label", "purpose": "Fact labels set after their figure." },
+      "caption": { "displayName": "Caption", "purpose": "Simulated-data note; photo credit at 12px." }
+    },
+    "shadows": [
+      { "name": "pill-lift", "value": "0 6px 18px rgba(0, 0, 0, 0.28)", "purpose": "Lifts the near-white login pill off the photograph." },
+      { "name": "action-lift", "value": "0 8px 22px rgba(0, 20, 50, 0.45)", "purpose": "Navy-tinted lift under the primary button." },
+      { "name": "logo-lift", "value": "drop-shadow(0 4px 12px rgba(0, 0, 0, 0.45))", "purpose": "Filter drop-shadow on the RID logo." },
+      { "name": "type-halo", "value": "0 2px 16px rgba(0, 0, 0, 0.45)", "purpose": "Text shadow on the display title over the photo." },
+      { "name": "credit-halo", "value": "0 1px 3px rgba(0, 0, 0, 0.6)", "purpose": "Tight text shadow on the 12px photo credit." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Expo ease-out for every entrance, reveal and icon nudge." },
+      { "name": "hover", "value": "0.15s", "purpose": "Background and colour change on buttons and the login pill." },
+      { "name": "rise", "value": "0.7s, delay 0.25s + i * 0.09s", "purpose": "Content blocks lift 18px and clear a 4px blur, staggered." },
+      { "name": "photo-settle", "value": "2.4s", "purpose": "Photo settles from scale 1.07, blur 6px, brightness 0.7." },
+      { "name": "trace-reveal", "value": "2.2s, delay 0.4s", "purpose": "Seismograph draws in left to right by clip-path." },
+      { "name": "drum", "value": "48s linear infinite, delay 2.6s", "purpose": "Seismograph scrolls as a live drum." },
+      { "name": "burst-pulse", "value": "1.6s ease-out, delay 2.7s", "purpose": "Event burst flashes once after the trace draws in." }
+    ],
+    "breakpoints": [
+      { "name": "narrow", "value": "720px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one RID Blue action per screen: enter the site.",
+      "html": "<a class=\"ds-btn-primary\" href=\"#\">เข้าเยี่ยมชมเว็บไซต์<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/></svg></a>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 12px; padding: clamp(13px, 1vw, 18px) clamp(24px, 2vw, 36px); border-radius: 12px; background: var(--brand, #004490); color: #fff; font-family: Sarabun, 'Leelawadee UI', Tahoma, sans-serif; font-size: clamp(16px, 1.15vw, 21px); font-weight: 700; text-decoration: none; box-shadow: 0 8px 22px rgba(0, 20, 50, 0.45); transition: background 0.15s; } .ds-btn-primary svg { width: 1.15em; height: 1.15em; transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary:hover { background: var(--brand-hover, #0a56ad); } .ds-btn-primary:hover svg { transform: translateX(4px); } .ds-btn-primary:focus-visible { outline: 3px solid #7dd3fc; outline-offset: 3px; }"
+    },
+    {
+      "name": "Login Pill",
+      "kind": "button",
+      "refersTo": "login-pill",
+      "description": "Near-white sign-in pill, top right; inverts to RID Blue on hover.",
+      "html": "<a class=\"ds-login-pill\" href=\"#\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4\"/><path d=\"m10 17 5-5-5-5\"/><path d=\"M15 12H3\"/></svg>ลงชื่อเข้าใช้</a>",
+      "css": ".ds-login-pill { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 9999px; background: rgba(255, 255, 255, 0.94); color: var(--brand, #004490); font-family: Sarabun, 'Leelawadee UI', Tahoma, sans-serif; font-size: 15px; font-weight: 700; text-decoration: none; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28); transition: background 0.15s, color 0.15s; } .ds-login-pill svg { width: 18px; height: 18px; } .ds-login-pill:hover { background: var(--brand, #004490); color: #fff; } .ds-login-pill:focus-visible { outline: 3px solid #7dd3fc; outline-offset: 3px; }"
+    },
+    {
+      "name": "Logo Lockup",
+      "kind": "custom",
+      "refersTo": "logo-lockup",
+      "description": "Logo, a 3px white rule, then the two-line product name in Display and Headline.",
+      "html": "<div class=\"ds-lockup\"><svg class=\"ds-lockup__mark\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#fff\" opacity=\"0.9\"/></svg><span class=\"ds-lockup__rule\"></span><h1 class=\"ds-lockup__title\">ระบบฐานข้อมูลและการเตือนภัยแผ่นดินไหว<span>สำหรับงานด้านความปลอดภัยเขื่อน</span></h1></div>",
+      "css": ".ds-lockup { display: flex; align-items: center; gap: clamp(18px, 2vw, 32px); padding: 24px; background: #04121f; color: #fff; font-family: Sarabun, 'Leelawadee UI', Tahoma, sans-serif; } .ds-lockup__mark { width: clamp(84px, 7.5vw, 136px); height: auto; flex: none; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.45)); } .ds-lockup__rule { align-self: stretch; width: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.55); flex: none; } .ds-lockup__title { margin: 0; font-size: clamp(30px, 3.5vw, 64px); line-height: 1.3; font-weight: 800; letter-spacing: -0.01em; text-wrap: balance; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.45); } .ds-lockup__title span { display: block; font-weight: 600; font-size: 0.62em; color: rgba(255, 255, 255, 0.84); margin-top: 0.15em; }"
+    },
+    {
+      "name": "Facts Row",
+      "kind": "custom",
+      "refersTo": "facts-row",
+      "description": "Figure-first facts on a shared baseline, hairline dividers, simulated-data note beneath.",
+      "html": "<div class=\"ds-facts-wrap\"><dl class=\"ds-facts\"><div><dt>เครื่องวัด</dt><dd>66</dd></div><div><dt>เขื่อน/อ่างเก็บน้ำ</dt><dd>37</dd></div><div class=\"ds-facts__event\"><dt>แผ่นดินไหวล่าสุด · เมียนมา<small>10 ธ.ค. 2569 08:14 น.</small></dt><dd>M3.2</dd></div></dl><p class=\"ds-facts__note\">ตัวเลขในหน้านี้เป็นข้อมูลจำลองสำหรับสาธิต ไม่ใช่ค่าจริง</p></div>",
+      "css": ".ds-facts-wrap { padding: 24px; background: #04121f; color: #fff; font-family: Sarabun, 'Leelawadee UI', Tahoma, sans-serif; } .ds-facts { display: flex; flex-wrap: wrap; row-gap: 16px; margin: 0 0 clamp(12px, 1.2vw, 18px); padding: 0; } .ds-facts > div { display: flex; align-items: baseline; gap: 10px; padding: 0 clamp(18px, 2vw, 36px); border-left: 1px solid rgba(255, 255, 255, 0.28); } .ds-facts > div:first-child { padding-left: 0; border-left: 0; } .ds-facts dt { order: 2; font-size: clamp(14px, 1.05vw, 18px); font-weight: 600; color: rgba(255, 255, 255, 0.84); } .ds-facts dd { order: 1; margin: 0; font-size: clamp(30px, 2.6vw, 48px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; } .ds-facts__event dt { display: flex; flex-direction: column; line-height: 1.35; } .ds-facts__event small { font-size: 0.82em; font-weight: 500; color: rgba(255, 255, 255, 0.68); } .ds-facts__note { margin: 0; font-size: clamp(13px, 0.95vw, 15px); font-weight: 500; color: rgba(255, 255, 255, 0.8); }"
+    },
+    {
+      "name": "Seismic Trace",
+      "kind": "custom",
+      "refersTo": "seismic-trace",
+      "description": "Full-width seismograph strip: white trace over a faint baseline, masked at both ends, scrolling as a drum.",
+      "html": "<div class=\"ds-trace\" aria-hidden=\"true\"><div class=\"ds-trace__base\"></div><div class=\"ds-trace__drum\"><svg viewBox=\"0 0 1000 100\" preserveAspectRatio=\"none\"><polyline points=\"0,50 100,49 200,51 300,48 400,52 500,49 560,50 570,42 580,58 600,46 615,20 625,85 640,28 660,72 690,36 720,62 760,44 800,55 850,49 900,51 1000,50\"/></svg><svg viewBox=\"0 0 1000 100\" preserveAspectRatio=\"none\"><polyline points=\"0,50 100,49 200,51 300,48 400,52 500,49 560,50 570,42 580,58 600,46 615,20 625,85 640,28 660,72 690,36 720,62 760,44 800,55 850,49 900,51 1000,50\"/></svg></div></div>",
+      "css": ".ds-trace { position: relative; height: 80px; overflow: hidden; background: #04121f; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 6%, #000 94%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 6%, #000 94%, transparent 100%); } .ds-trace__base { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(255, 255, 255, 0.12); } .ds-trace__drum { display: flex; width: 200%; height: 100%; animation: ds-drum 48s linear infinite; } .ds-trace svg { flex: none; width: 50%; height: 100%; } .ds-trace polyline { fill: none; stroke: rgba(255, 255, 255, 0.62); stroke-width: 1.3; vector-effect: non-scaling-stroke; stroke-linejoin: round; } @keyframes ds-drum { from { transform: translateX(0); } to { transform: translateX(-50%); } } @media (prefers-reduced-motion: reduce) { .ds-trace__drum { animation: none; } }"
+    },
+    {
+      "name": "Placeholder Link",
+      "kind": "custom",
+      "refersTo": "stub-link",
+      "description": "Plain text link on the navy ground, in Focus Sky with an offset underline.",
+      "html": "<p class=\"ds-stub\"><a href=\"#\">กลับหน้าแรก</a></p>",
+      "css": ".ds-stub { margin: 0; padding: 24px; background: #04121f; font-family: Sarabun, 'Leelawadee UI', Tahoma, sans-serif; } .ds-stub a { color: #7dd3fc; font-weight: 600; text-underline-offset: 3px; } .ds-stub a:focus-visible { outline: 3px solid #7dd3fc; outline-offset: 3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Dam at Dusk, Listening",
+    "overview": "The world is a real dam, photographed full bleed, with the night drawn over it from the left and from below. Everything the visitor reads sits directly on that photograph in white, anchored bottom left, and a thin seismograph line runs across the full width beneath it like a drum recorder that never stops. The photograph is the surface; there is no card, panel or modal between the visitor and the dam.\n\nThe system is RID's: one institutional blue (the brand blue shared with ewim-admin-web) is spent on the single action that matters, and Sarabun carries every word, heavy for the name and the numbers, quieter for the credit and the labels. The welcome layout follows the sibling demo demo-rio-northern, pinned by the user; the build differs from the direction contract in small values (title 30 to 64px instead of 32 to 68px, a 700ms rise instead of 600ms, the photo settling from 1.07 instead of 1.06), and the build values are the ones recorded here.\n\nThe old EWIM site's modal over a blurred map is the confirmed rejection: the entry is the place itself, not a dialog floating over a placeholder.",
+    "keyCharacteristics": [
+      "Full-bleed dam photograph under a navy gradient shade, content bottom left.",
+      "White type on photo, with hierarchy by white opacity rather than by hue.",
+      "RID blue reserved for the primary action, the login pill's hover and text selection.",
+      "Sarabun at 800 for the title and the figures; tabular numerals.",
+      "A live seismograph strip as the one continuous motion; all motion off under reduced motion."
+    ],
+    "rules": [
+      { "name": "The One Blue Rule", "body": "RID Blue appears on one action per screen (the primary button) plus the login pill's text and hover. It never tints backgrounds, borders or text blocks.", "section": "colors" },
+      { "name": "The White Ladder Rule", "body": "Hierarchy on the photograph comes from white at full, 0.84 and 0.68 opacity. New text on photo picks a rung of that ladder rather than a new hue.", "section": "colors" },
+      { "name": "The Heavy Name Rule", "body": "Only the product name and the figures take weight 800. Everything else stays at 700 or below so the two heavy elements read as the page's subject and its evidence.", "section": "typography" },
+      { "name": "The Tabular Figures Rule", "body": "Every figure that may be compared or updated uses tabular numerals.", "section": "typography" },
+      { "name": "The Lift-Off-Photo Rule", "body": "A shadow exists only to pull one object off the photograph. No panels, no layered cards, no shadow used for state.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do put content straight onto the shaded photograph in white, bottom left, max 1100px wide.",
+      "Do spend RID Blue on exactly one primary action per screen (The One Blue Rule).",
+      "Do build text hierarchy from the white ladder (1, 0.84, 0.68) and Sarabun weight.",
+      "Do set figures in Sarabun 800 with tabular numerals, and place the simulated-data note right under any demo figures.",
+      "Do use the 3px Focus Sky ring at 3px offset for every focusable element.",
+      "Do drive all entrance and signature motion from `cubic-bezier(0.16, 1, 0.3, 1)` and disable it under reduced motion."
+    ],
+    "donts": [
+      "Don't float the entry in a modal or panel over a blurred map; that is the old site's welcome, which this world replaces.",
+      "Don't use RID Blue for backgrounds, borders or body text, or for focus rings on the navy shade.",
+      "Don't add shadows except to lift a single object off the photograph (The Lift-Off-Photo Rule).",
+      "Don't add a second continuous animation alongside the seismograph drum."
+    ]
+  }
+}

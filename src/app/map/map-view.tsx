@@ -1,0 +1,1701 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Map as MLMap, Marker, ScaleControl, Popup, prewarm, setWorkerUrl, type GeoJSONSource, type StyleSpecification, type MapLayerMouseEvent, type MapGeoJSONFeature } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import FOCUS from "@/lib/focus-region.json";
+import PLACES from "@/lib/place-labels.json";
+import PROVINCES from "@/lib/thai-provinces.json";
+import { assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
+import { W as IMG_W, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
+import { asset } from "@/lib/base-path";
+
+export type BasemapId = "plain" | "satellite" | "terrain" | "streets";
+export type HeatMode = "off" | "shake";
+export interface LayerState {
+  heat: HeatMode;
+  faults: boolean;
+  /** fault zones switched off in the legend */
+  faultsHidden: string[];
+  icold: boolean;
+  columns: boolean;
+  terrain: boolean;
+  globe: boolean;
+  focus: boolean;
+}
+export interface MapApi {
+  zoomIn(): void;
+  zoomOut(): void;
+  resetView(): void;
+  resetNorth(): void;
+}
+
+/** the map's theme (user, 13 Dec 2026): a light and a dark map; panes and cards stay light in both */
+export type MapTheme = "light" | "dark";
+type Theme = MapTheme;
+
+// Map colours follow the console's order of share: white (Thailand, labels' halos) > grey (the basemap,
+// the neighbours' shade, province lines, relief) > blue (Thailand's outline, sea names, selection) >
+// blue (the ICOLD ring around the selected event). Data colours (magnitude, status, shaking, fault zones)
+// keep their own scales.
+const PALETTE = {
+  // light map: the steel-tinted grey canvas with brown borders, as it was before the dark map
+  light: {
+    ...LEVEL_FILL,
+    stroke: "#ffffff",
+    qStroke: "#1c2229",
+    shakeOpacity: 0.82,
+    faultCasing: "rgba(255,255,255,0.9)",
+    icold: "#1d5fa8",
+    shadow: "#2a2f35",
+    highlight: "#ffffff",
+    sky: "#000000",
+    horizon: "#0a1626",
+    fog: "#4f7fb5",
+    outside: "#0f2844",
+    outsideOpacity: 0.94,
+    land: "#566170",
+    landOpacity: 0.96,
+    countryLine: "#e2d3bf",
+    thai: "#6b4423",
+    province: "#8a6a4c", regionProvince: "#cdb79c",
+    provinceHalo: "#ffffff",
+    border: "#5d656e",
+    select: "#6b4423",
+    label: { th: "#1c2229", intl: "#c9ced4", country: "#eef0f2", sea: "#9cc3ea", halo: "rgba(255,255,255,0.94)", haloOut: "rgba(12,15,19,0.85)" },
+  },
+  dark: {
+    ...LEVEL_FILL,
+    // the old dark-theme colours (user, 13 Dec 2026: "เปลี่ยนแผนที่เป็นสีเหมือนก่อนหน้าที่ใช้ธีมมืด
+    // ... เอาเฉพาะแผนที่"); every pane, card and control around it stays light
+    offline: "#8a8f96",
+    stroke: "#0e151d",
+    qStroke: "#e6eef8",
+    shakeOpacity: 0.62,
+    faultCasing: "rgba(6,10,15,0.85)",
+    icold: "#7fb0e8",
+    shadow: "#000000",
+    highlight: "#7a8796",
+    // space around the globe stays black (user, 13 Dec 2026)
+    sky: "#000000",
+    horizon: "#1b2738",
+    fog: "#1b2738",
+    outside: "#05090e",
+    outsideOpacity: 0.5,
+    // neighbours' land: a faint lift off the shaded water so land and sea stay apart
+    land: "#2a323b",
+    landOpacity: 0.45,
+    countryLine: "#7d8894",
+    thai: "#5f9ee6",
+    province: "#9bb3cc", regionProvince: "#4f5a66",
+    provinceHalo: "#05090e",
+    border: "#5d656e",
+    select: "#5f9ee6",
+    label: { th: "#f1f4f7", intl: "#a9b2bc", country: "#9aa4ae", sea: "#86abd2", halo: "rgba(8,13,19,0.9)", haloOut: "rgba(8,13,19,0.9)" },
+  },
+} as const;
+
+const DAY = 86_400_000;
+
+// The map is about Thailand and the neighbours whose earthquakes reach it (the อุทกเหนือ approach):
+//  · WATCH is the farthest view: Thailand and the countries whose earthquakes reach it (Myanmar, Laos,
+//    Cambodia, Vietnam, Malaysia, the Andaman–Sumatra subduction zone);
+//    minZoom is recomputed on resize so zooming out stops there (after the opening flight);
+//  · maxBounds keeps panning around the region once the opening flight has landed;
+//  · HOME is the default view: Thailand whole with the neighbours around it, slightly tilted. The map
+//    opens on the whole globe and flies in to HOME (user's call, 12 Dec 2026); "มุมมองรวมประเทศไทย" returns there.
+const HOME: [[number, number], [number, number]] = [[94, 5], [108.5, 21]];
+const HOME_CAM = { pitch: 30, bearing: -6 };
+const WATCH: [[number, number], [number, number]] = [[91.5, -2.5], [109.5, 26.5]];
+const PAN_BOX: [[number, number], [number, number]] = [[80, -12], [121, 34]];
+
+function raster(tiles: string[], attribution: string, maxzoom = 19) {
+  return { type: "raster" as const, tiles, tileSize: 256, attribution, maxzoom };
+}
+
+/** zoom at which the globe's disc fills ~78% of the shorter side of the map */
+const globeZoom = (el: HTMLElement) => Math.log2((0.78 * Math.min(el.clientWidth, el.clientHeight) * Math.PI) / 512);
+type PaintKey = Parameters<MLMap["getPaintProperty"]>[1];
+/** layers and paint properties that stay hidden on the opening globe and fade in with the zoom */
+// dam and station badges, one symbol layer per ICOLD level, worst on top. MapLibre places symbol
+// layers top-down across the whole view, but a sort key only orders badges inside one tile, so a green
+// badge in a neighbouring tile used to take the spot of a yellow one (user, 13 Dec 2026). With a layer
+// per level, alarm and watch badges are always placed before any green or offline one.
+const SITE_ICON_LAYERS = ["site-icon-alarm", "site-icon-watch", "site-icon"] as const;
+const SITE_ICON_FILTER: Record<(typeof SITE_ICON_LAYERS)[number], unknown[]> = {
+  "site-icon-alarm": ["==", ["get", "level"], "alarm"],
+  "site-icon-watch": ["==", ["get", "level"], "watch"],
+  "site-icon": ["!", ["in", ["get", "level"], ["literal", ["alarm", "watch"]]]],
+};
+const REVEAL: [string, PaintKey][] = [
+  ...[0, 1, 2, 3, 4, 5, 6].map((i) => [`lbl-${i}`, "text-opacity"] as [string, PaintKey]),
+  ["quake-dot", "circle-opacity"],
+  ["quake-dot", "circle-stroke-opacity"],
+  ["quake-sel", "circle-stroke-opacity"],
+  ["quake-mark", "icon-opacity"],
+  ["quake-epi", "icon-opacity"],
+  ...SITE_ICON_LAYERS.map((id) => [id, "icon-opacity"] as [string, PaintKey]),
+  ["faults", "line-opacity"],
+  ["faults-casing", "line-opacity"],
+  ["icold-fill", "fill-opacity"],
+  ["icold-line", "line-opacity"],
+  ["columns", "fill-extrusion-opacity"],
+  ["shake", "raster-opacity"],
+  ["provinces-halo", "line-opacity"],
+  ["provinces", "line-opacity"],
+  ["region-provinces", "line-opacity"],
+  ["region-countries", "line-opacity"],
+];
+/** Wraps a paint value so it is 0 below z0 and its own value from z1 on. A value that is already a zoom
+ *  curve keeps its stops past z1 (zoom may only appear once, at the top of an expression). */
+function fadeIn(v: unknown, z0: number, z1: number): never {
+  const curve = (pairs: [number, unknown][]) => ["interpolate", ["linear"], ["zoom"], z0, 0, ...pairs.flat()] as never;
+  if (Array.isArray(v) && v[0] === "interpolate" && Array.isArray(v[2]) && v[2][0] === "zoom") {
+    const stops: [number, number][] = [];
+    for (let i = 3; i < v.length; i += 2) stops.push([v[i] as number, v[i + 1] as number]);
+    const at = (z: number) => {
+      if (z <= stops[0][0]) return stops[0][1];
+      for (let i = 1; i < stops.length; i++) {
+        const [za, a] = stops[i - 1], [zb, b] = stops[i];
+        if (z <= zb) return a + ((b - a) * (z - za)) / (zb - za);
+      }
+      return stops[stops.length - 1][1];
+    };
+    return curve([[z1, at(z1)], ...stops.filter(([z]) => z > z1)]);
+  }
+  return curve([[z1, v ?? 1]]);
+}
+const smooth = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+function baseStyle(theme: Theme): StyleSpecification {
+  const esri = (path: string) => `https://server.arcgisonline.com/ArcGIS/rest/services/${path}/MapServer/tile/{z}/{y}/{x}`;
+  const esriAttr = "แผนที่ฐาน © Esri, HERE, Garmin, © OpenStreetMap contributors";
+  return {
+    version: 8,
+    projection: { type: "globe" },
+    glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+    sources: {
+      "b-light": raster([esri("Canvas/World_Light_Gray_Base")], esriAttr, 16),
+      "b-dark": raster([esri("Canvas/World_Dark_Gray_Base")], esriAttr, 16),
+      "b-streets": raster([esri("World_Street_Map")], esriAttr),
+      "b-satellite": raster(["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], "ภาพ © Esri, Maxar, Earthstar Geographics"),
+      "b-terrain": raster(["a", "b", "c"].map((s) => `https://${s}.tile.opentopomap.org/{z}/{x}/{y}.png`), "© OpenTopoMap (CC-BY-SA) © OpenStreetMap contributors", 17),
+      dem: { type: "raster-dem", tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"], tileSize: 256, encoding: "terrarium", maxzoom: 14, attribution: "ความสูง: Mapzen Terrain Tiles" },
+      "dem-hill": { type: "raster-dem", tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"], tileSize: 256, encoding: "terrarium", maxzoom: 14 },
+    },
+    layers: [
+      // the globe shows this before any tile arrives, so it starts in the theme's colour
+      { id: "bg", type: "background", paint: { "background-color": "#0f2844" } },
+      // the light grey canvas, kept neutral (no blue cast) and just off white so Thailand's white reads above it
+      { id: "b-light", type: "raster", source: "b-light", layout: { visibility: "none" }, paint: { "raster-brightness-max": 0.92, "raster-brightness-min": 0.06, "raster-contrast": 0.06, "raster-saturation": -0.4 } },
+      { id: "b-dark", type: "raster", source: "b-dark", layout: { visibility: "none" } },
+      { id: "b-streets", type: "raster", source: "b-streets", layout: { visibility: "none" } },
+      { id: "b-satellite", type: "raster", source: "b-satellite", layout: { visibility: "none" } },
+      { id: "b-terrain", type: "raster", source: "b-terrain", layout: { visibility: "none" } },
+      { id: "hillshade", type: "hillshade", source: "dem-hill", paint: { "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 4, 0, 4.7, 0.32, 7, 0.45] } },
+    ],
+  };
+}
+
+// ---------- place labels ----------
+// Thailand: provinces in Thai, the strongest text on the map. Neighbours: country names in Thai, their
+// cities in their own romanised names, quieter. Seas in blue italic. The Esri reference layer (English
+// everywhere) is off; each label is drawn on a canvas so Thai vowels and tone marks stack correctly.
+type LabelKind = "th" | "intl" | "country" | "sea";
+type Place = { id: string; text: string; lng: number; lat: number; kind: LabelKind; tier: number };
+const LABELS = PLACES.labels as Place[];
+const LABEL_FONT: Record<LabelKind, (tier: number) => string> = {
+  th: (t) => (t === 0 ? "700 16px" : t === 1 ? "700 14px" : "600 13px"),
+  intl: (t) => (t === 1 ? "600 12.5px" : "500 12px"),
+  country: () => "600 15px",
+  sea: () => "italic 500 13px",
+};
+// [kind, tier ≤, minzoom, maxzoom]: zoomed out, only the main names; provinces fill in as you zoom
+const LABEL_LAYERS: [LabelKind, number[], number, number][] = [
+  ["sea", [0], 0, 9],
+  ["country", [0], 0, 8.5],
+  // islands and coasts named with their country (Andaman, Nicobar, Sumatra, southern Myanmar) only from z6
+  ["country", [1], 6, 9],
+  ["intl", [1], 4.5, 24],
+  ["intl", [2], 6.8, 24],
+  ["th", [0, 1], 0, 24],
+  ["th", [2], 5.4, 24],
+  ["th", [3], 6.4, 24],
+];
+const labelLayout = (theme: Theme) => ({ "text-field": ["format", ["image", labelId(theme)], {}] as unknown as string });
+const labelId = (theme: Theme) => ["concat", `lbl-${theme}-`, ["get", "id"]] as unknown as string;
+const labelFC = {
+  type: "FeatureCollection" as const,
+  features: LABELS.map((l) => ({ type: "Feature" as const, properties: { id: l.id, kind: l.kind, tier: l.tier }, geometry: { type: "Point" as const, coordinates: [l.lng, l.lat] } })),
+};
+function drawLabel(l: Place, family: string, c: { ink: string; halo: string }): ImageData {
+  const px = 2;
+  const font = `${LABEL_FONT[l.kind](l.tier)} ${family}`;
+  const probe = document.createElement("canvas").getContext("2d")!;
+  probe.font = font;
+  const spacing = l.kind === "country" ? 2 : 0;
+  const w = Math.ceil(probe.measureText(l.text).width + spacing * l.text.length) + 10;
+  const size = parseFloat(LABEL_FONT[l.kind](l.tier).split(" ").find((t) => t.endsWith("px"))!);
+  const h = Math.ceil(size * 1.9) + 6;
+  const cv = document.createElement("canvas");
+  cv.width = w * px;
+  cv.height = h * px;
+  const g = cv.getContext("2d")!;
+  g.scale(px, px);
+  g.font = font;
+  (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${spacing}px`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.lineJoin = "round";
+  g.lineWidth = 3.2;
+  g.strokeStyle = c.halo;
+  g.strokeText(l.text, w / 2, h / 2 + 1);
+  g.fillStyle = c.ink;
+  g.fillText(l.text, w / 2, h / 2 + 1);
+  return g.getImageData(0, 0, cv.width, cv.height);
+}
+async function addLabelImages(map: MLMap) {
+  await document.fonts.ready;
+  const family = getComputedStyle(document.body).fontFamily || "sans-serif";
+  for (const theme of ["light", "dark"] as const) {
+    const col = PALETTE[theme].label;
+    for (const l of LABELS) {
+      const id = `lbl-${theme}-${l.id}`;
+      if (!map.hasImage(id)) map.addImage(id, drawLabel(l, family, { ink: col[l.kind], halo: l.kind === "th" ? col.halo : col.haloOut }), { pixelRatio: 2 });
+    }
+  }
+}
+
+// Outside Thailand everything gets one even shade: the neighbours stay readable for their quakes,
+// Thailand alone is clear and outlined.
+const OUTSIDE_THAI = {
+  type: "Feature" as const,
+  properties: {},
+  geometry: {
+    type: "Polygon" as const,
+    coordinates: [
+      // the whole world (the map opens on the globe), Thailand cut out
+      [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]],
+      ...(FOCUS.thailand.geometry as GeoJSON.MultiPolygon).coordinates.map((poly) => poly[0]),
+    ],
+  },
+};
+
+/** each zone in its own colour (the legend in the layers panel uses the same table) */
+const faultColour = (theme: Theme) =>
+  ["match", ["get", "zone"], ...FAULT_ZONES.flatMap((z) => [z.zone, z[theme]]), "#475569"] as unknown as string;
+
+function circlePolygon(lng: number, lat: number, km: number, steps = 96): [number, number][] {
+  const out: [number, number][] = [];
+  const dLat = km / 110.574;
+  const dLng = km / (111.32 * Math.cos((lat * Math.PI) / 180));
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    out.push([lng + dLng * Math.cos(a), lat + dLat * Math.sin(a)]);
+  }
+  return out;
+}
+
+const empty = { type: "FeatureCollection" as const, features: [] };
+
+/** A steady 0–1 offset per event, so the ripples of neighbouring epicentres don't beat in step. */
+function phaseOf(id: string) {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+function quakeFC(quakes: Quake[], now: number) {
+  return {
+    type: "FeatureCollection" as const,
+    features: quakes.map((q) => ({
+      type: "Feature" as const,
+      id: q.id,
+      properties: { id: q.id, mag: q.mag, age: now - q.time, place: q.place, depth: q.depthKm, time: q.time, phase: phaseOf(q.id) },
+      geometry: { type: "Point" as const, coordinates: [q.lng, q.lat] },
+    })),
+  };
+}
+
+const SYMBOL_COLOURS: Record<Theme, SymbolColours> = {
+  light: { ...LEVEL_FILL, ring: "#ffffff" },
+  dark: { ...LEVEL_FILL, ring: "#ffffff" },
+};
+
+// quake dots: colour by magnitude class, older events fade (24 h solid, 7 d lighter, 30 d faint)
+const MAG_COLOUR = ["step", ["get", "mag"], MAG_CLASSES[0].colour, ...MAG_CLASSES.slice(1).flatMap((m) => [m.min, m.colour])] as unknown as string;
+const AGE_OPACITY = ["step", ["get", "age"], 0.95, DAY, 0.82, 7 * DAY, 0.55] as unknown as number;
+
+// ---------- shaking field ----------
+// Estimated PGA around the selected event. Thailand (whose dams are assessed) gets the field at full
+// strength, and so does every neighbour, so an epicentre across the border shows as clearly as one in
+// Thailand (user, 13 Dec 2026). Rows are spaced in Web-Mercator y so the image lines up
+// exactly with the map.
+// The image box is centred on the epicentre and reaches SHAKE_KM every way, past where even the
+// largest event fades below "felt" (~560 km for M8.2), so the field is never cut by a box edge
+// and stays round (user, 13 Dec 2026: a fixed box squashed events near its north edge).
+const SHAKE_KM = 760;
+const SHAKE_OUTSIDE = 1;
+type Corners = [[number, number], [number, number], [number, number], [number, number]];
+const SHAKE_CORNERS: Corners = [[94, 23.5], [107, 23.5], [107, 4.5], [94, 4.5]];
+function shakeBox(q: Quake): [number, number, number, number] {
+  const dLat = SHAKE_KM / 111.2;
+  const dLng = SHAKE_KM / (111.2 * Math.cos((q.lat * Math.PI) / 180));
+  return [q.lng - dLng, Math.max(-80, q.lat - dLat), q.lng + dLng, Math.min(80, q.lat + dLat)];
+}
+function shakeCorners(q: Quake): Corners {
+  const [w, s, e, n] = shakeBox(q);
+  return [[w, n], [e, n], [e, s], [w, s]];
+}
+const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+const BLANK_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+const SHAKE_RGB = SHAKE_STOPS.map(([v, c, a]) => {
+  const n = parseInt(c.slice(1), 16);
+  return [Math.log10(v), (n >> 16) & 255, (n >> 8) & 255, n & 255, a * 255] as const;
+});
+function shakeRgba(pga: number): [number, number, number, number] {
+  const v = Math.log10(Math.max(pga, 1e-7));
+  // below the first stop (not felt) nothing is painted; the first stop is itself transparent, so
+  // the field fades in instead of ending in a hard edge
+  if (v <= SHAKE_RGB[0][0]) return [0, 0, 0, 0];
+  for (let i = 1; i < SHAKE_RGB.length; i++) {
+    const a = SHAKE_RGB[i - 1], b = SHAKE_RGB[i];
+    if (v <= b[0]) {
+      const t = (v - a[0]) / (b[0] - a[0]);
+      return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t];
+    }
+  }
+  const last = SHAKE_RGB[SHAKE_RGB.length - 1];
+  return [last[1], last[2], last[3], last[4]];
+}
+function shakeImage(q: Quake): string {
+  const [w, s, e, n] = shakeBox(q);
+  const y0 = mercY(n), y1 = mercY(s);
+  const W = 420;
+  const H = Math.round((W * (y0 - y1)) / (((e - w) * Math.PI) / 180));
+  const field = document.createElement("canvas");
+  field.width = W;
+  field.height = H;
+  const fg = field.getContext("2d")!;
+  const img = fg.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    const lat = (Math.atan(Math.sinh(y0 - ((y + 0.5) / H) * (y0 - y1))) * 180) / Math.PI;
+    for (let x = 0; x < W; x++) {
+      const lng = w + ((x + 0.5) / W) * (e - w);
+      const c = shakeRgba(pgaFor(q, lat, lng));
+      const k = (y * W + x) * 4;
+      // a round safety fade over the last 12% of SHAKE_KM, so nothing ever ends in a straight cut
+      const t = Math.max(0, Math.min(1, (SHAKE_KM - distanceKm(q.lat, q.lng, lat, lng)) / (SHAKE_KM * 0.12)));
+      const edge = t * t * (3 - 2 * t);
+      img.data[k] = c[0];
+      img.data[k + 1] = c[1];
+      img.data[k + 2] = c[2];
+      img.data[k + 3] = c[3] * edge;
+    }
+  }
+  fg.putImageData(img, 0, 0);
+  // keep it inside Thailand's outline
+  const out = document.createElement("canvas");
+  out.width = W;
+  out.height = H;
+  const g = out.getContext("2d")!;
+  const path = new Path2D();
+  for (const poly of (FOCUS.thailand.geometry as GeoJSON.MultiPolygon).coordinates)
+    for (const ring of poly) {
+      ring.forEach(([lng, lat], i) => {
+        const px = ((lng - w) / (e - w)) * W;
+        const py = ((y0 - mercY(lat)) / (y0 - y1)) * H;
+        if (i) path.lineTo(px, py);
+        else path.moveTo(px, py);
+      });
+      path.closePath();
+    }
+  g.imageSmoothingEnabled = true;
+  g.globalAlpha = SHAKE_OUTSIDE;
+  g.drawImage(field, 0, 0);
+  g.save();
+  g.clip(path, "evenodd");
+  g.clearRect(0, 0, W, H);
+  g.globalAlpha = 1;
+  g.drawImage(field, 0, 0);
+  g.restore();
+  return out.toDataURL("image/png");
+}
+const LEVEL_RANK: Record<Level, number> = { offline: 0, normal: 1, watch: 2, alarm: 3 };
+const TERRAIN_ZOOM = 8; // 3D terrain from here in
+const SITE_ZOOM = 10.5; // below this one symbol per site; above it the individual instruments
+// selection (user, 13 Dec 2026): no ring. The picked dam or instrument rises off the map on a cone of
+// blue light, with a soft blue glow and a ripple on the ground under it.
+const SEL_BLUE = "#3d9bff";
+const SEL_LIFT = 26; // px the picked dam badge rises
+const SEL_LIFT_DOT = 28; // px a picked instrument dot rises
+/** the light cone: narrow under the badge, wider and fainter at the ground, soft edged */
+function selBeam(): ImageData {
+  const W = 56, H = 34, px = 2;
+  const c = document.createElement("canvas");
+  c.width = W * px;
+  c.height = H * px;
+  const g = c.getContext("2d")!;
+  g.scale(px, px);
+  g.filter = "blur(1.6px)";
+  const cone = (top: number, bottom: number, a0: number, a1: number) => {
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, `rgba(120,190,255,${a0})`);
+    gr.addColorStop(1, `rgba(61,155,255,${a1})`);
+    g.fillStyle = gr;
+    g.beginPath();
+    g.moveTo(W / 2 - top / 2, 0);
+    g.lineTo(W / 2 + top / 2, 0);
+    g.lineTo(W / 2 + bottom / 2, H - 2);
+    g.lineTo(W / 2 - bottom / 2, H - 2);
+    g.closePath();
+    g.fill();
+  };
+  cone(16, 46, 0.75, 0.22); // the wide soft cone
+  cone(7, 18, 0.95, 0.4); // a brighter core
+  return g.getImageData(0, 0, W * px, H * px);
+}
+/** a small navy disc with a white number: how many instruments a badge stands for */
+function countChip(k: number): ImageData {
+  const px = 2, S = 17;
+  const c = document.createElement("canvas");
+  c.width = c.height = S * px;
+  const g = c.getContext("2d")!;
+  g.scale(px, px);
+  g.fillStyle = "#13263d";
+  g.strokeStyle = "#ffffff";
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.fillStyle = "#ffffff";
+  g.font = "700 11px Sarabun, system-ui, sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(String(k), S / 2, S / 2 + 0.5);
+  return g.getImageData(0, 0, S * px, S * px);
+}
+const FOCUS_RINGS = 2;
+const FOCUS_MS = 1400; // one pulse
+const FOCUS_PULSES = 3; // then the rings settle
+
+/** One feature per site: its worst level and its peak PGA. While statuses are filtered, the badge takes the
+ *  worst level among its shown instruments, as the status bar counts them: a dam judged normal at its
+ *  foundation but with a crest instrument at watch is a watch badge when watch is picked (user, 14 Dec 2026). */
+function siteFC(rs: Reading[], byInstrument = false) {
+  const group = new Map<string, Reading[]>();
+  for (const r of rs) group.set(r.instrument.siteId, [...(group.get(r.instrument.siteId) ?? []), r]);
+  // judged at the dam foundation, not the crest (see assessedPga); offline only when every instrument is
+  const by = new Map<string, { level: Level; pga: number; n: number }>();
+  for (const [id, list] of group) {
+    if (byInstrument) {
+      const worst = list.reduce((a, b) => (LEVEL_RANK[b.level] > LEVEL_RANK[a.level] ? b : a));
+      by.set(id, { level: worst.level, pga: Math.max(0, ...list.filter((r) => r.level !== "offline").map((r) => r.pga)), n: list.length });
+      continue;
+    }
+    const a = assessedPga(list.filter((r) => r.level !== "offline"), (r) => r.instrument, (r) => r.pga);
+    by.set(id, { level: a ? levelFor(a.pga) : "offline", pga: a?.pga ?? 0, n: list.length });
+  }
+  return {
+    type: "FeatureCollection" as const,
+    features: [...by].flatMap(([id, v]) => {
+      const s = SITE_BY_ID.get(id);
+      if (!s) return [];
+      return [
+        {
+          type: "Feature" as const,
+          properties: { siteId: id, cls: siteClass(s), level: v.level, pga: v.pga, n: v.n, rank: LEVEL_RANK[v.level], pole: poleBucket(v.pga, v.level) },
+          geometry: { type: "Point" as const, coordinates: [s.lng, s.lat] },
+        },
+      ];
+    }),
+  };
+}
+
+// the pin's pole is the PGA column: its height bucket comes from the site's peak PGA; with the layer off, a short neck only
+const POLE_ZOOM = 7; // zoomed out: badges only; zoomed in: badges stand on their PGA poles
+const WAVES = 3;
+const WAVE_MS = 2600;
+// seismic waves: white rings on a thin dark halo. The shaking field under them runs blue → red, so any
+// warm or cool ring colour disappears somewhere in it; white-over-dark reads on every part of the scale.
+const WAVE_COLOUR: Record<Theme, string> = { light: "#ffffff", dark: "#ffffff" };
+const WAVE_HALO = "#1a1208";
+const WAVE_IN = 0.18; // share of each ring's life spent fading in, so it never pops on
+
+// every other epicentre ripples too (user, 13 Dec 2026): rings in its magnitude colour, sized by magnitude,
+// faded by age, each event on its own phase. One expression per layer per frame, so the cost does not
+// grow with the number of events.
+const RIPPLES = 2;
+const RIPPLE_MS = 3400;
+// rings start at the badge's edge (M4+ carry a badge the size of a dam symbol) or the dot's edge below
+const RIPPLE_BASE = ["step", ["get", "mag"], ["interpolate", ["linear"], ["get", "mag"], 1, 4, 3, 6], 4, 13];
+const RIPPLE_SPAN = ["interpolate", ["linear"], ["get", "mag"], 1, 12, 3, 18, 4, 40, 6, 62];
+const rippleK = (t: number) => ["%", ["+", t, ["get", "phase"]], 1];
+const rippleRadius = (k: unknown) => ["let", "k", k, ["+", RIPPLE_BASE, ["*", ["var", "k"], RIPPLE_SPAN]]] as unknown as number;
+const rippleOpacity = (k: unknown, on: boolean) =>
+  (on
+    ? ["let", "k", k, ["let", "a", ["min", 1, ["/", ["var", "k"], WAVE_IN]],
+        ["*", 1, ["var", "a"], ["var", "a"], ["-", 3, ["*", 2, ["var", "a"]]], ["^", ["-", 1, ["var", "k"]], 1.6], AGE_OPACITY]]]
+    : 0) as unknown as number;
+
+// from this magnitude up (the ICOLD inspection threshold) a quake dot also carries the small seismogram badge
+const QUAKE_MARK_MIN = 4;
+// below this magnitude an event is left off the map
+const QUAKE_DOT_MIN = 3;
+
+/** Province outlines are closed rings, so each ring also makes a polygon for the hover wash. */
+const PROVINCE_AREAS: GeoJSON.FeatureCollection = {
+  type: "FeatureCollection",
+  features: (PROVINCES as GeoJSON.FeatureCollection<GeoJSON.MultiLineString, { name: string }>).features.map((f) => ({
+    type: "Feature" as const,
+    properties: { name: f.properties.name },
+    geometry: { type: "MultiPolygon" as const, coordinates: f.geometry.coordinates.map((ring) => [ring]) },
+  })),
+};
+
+const quakeIcon = (theme: Theme) =>
+  ["step", ["get", "mag"], symbolId(theme, "quake", "sel", 0), ...MAG_CLASSES.slice(1).flatMap((m, i) => [m.min, symbolId(theme, "quake", "sel", i + 1)])] as unknown as string;
+const siteIcon = (theme: Theme, poles: boolean) => {
+  const img = (pole: unknown) => ["concat", `sym-${theme}-`, ["get", "cls"], "-", ["get", "level"], "-", pole];
+  // poles are off for now: badges only (keep poleBucket data for when they return)
+  void poles;
+  void POLE_ZOOM;
+  return img("0") as unknown as string;
+};
+
+function readingFC(rs: Reading[]) {
+  return {
+    type: "FeatureCollection" as const,
+    features: rs.map((r) => ({
+      type: "Feature" as const,
+      properties: { id: r.instrument.id, siteId: r.instrument.siteId, level: r.level, pga: r.pga, code: r.instrument.code, position: r.instrument.position },
+      geometry: { type: "Point" as const, coordinates: [r.instrument.lng, r.instrument.lat] },
+    })),
+  };
+}
+
+function columnFC(rs: Reading[]) {
+  const h = 0.0055;
+  return {
+    type: "FeatureCollection" as const,
+    features: rs
+      .filter((r) => r.level !== "offline")
+      .map((r) => {
+        const { lng, lat } = r.instrument;
+        const height = Math.min(42000, Math.max(400, Math.log10(r.pga / 0.0003) * 7000));
+        return {
+          type: "Feature" as const,
+          properties: { level: r.level, height },
+          geometry: { type: "Polygon" as const, coordinates: [[[lng - h, lat - h], [lng + h, lat - h], [lng + h, lat + h], [lng - h, lat + h], [lng - h, lat - h]]] },
+        };
+      }),
+  };
+}
+
+let workersReady = false;
+
+
+type Pad = { top: number; left: number; right: number; bottom: number };
+// The rail, drawer, top bar and dock cover the canvas edges. Given to the map as its own padding, the
+// camera centre (what drag-rotate, pitch and keyboard zoom turn around) sits in the middle of the map
+// that is still visible, not behind the drawer. Every fitBounds then only adds a 40px margin on top.
+// A canvas too small for it (e.g. a very short window) gets none, or nothing could fit.
+const mapPad = (p: Pad, c: HTMLElement): Pad => (c.clientWidth > p.left + p.right + 120 && c.clientHeight > p.top + p.bottom + 120 ? p : { top: 0, left: 0, right: 0, bottom: 0 });
+
+export function MapView(props: {
+  theme: Theme;
+  basemap: BasemapId;
+  layers: LayerState;
+  quakes: Quake[];
+  readings: Reading[];
+  now: number;
+  selectedQuake: Quake | null;
+  selectedSiteId: string | null;
+  padding: { top: number; left: number; right: number; bottom: number };
+  reducedMotion: boolean;
+  onSelectQuake(id: string): void;
+  onSelectSite(id: string): void;
+  onReady(api: MapApi): void;
+  /** the opening flight has landed (or the user took over): the panels may come in now */
+  onLanded?(): void;
+  /** one status picked from the status bar: its points pulse so they can be found at a glance */
+  focusLevel?: Level | null;
+  /** some statuses are hidden (status bar or layers panel): badges then show their instruments' own levels */
+  levelFiltered?: boolean;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MLMap | null>(null);
+  const [ready, setReady] = useState(false);
+  const fitViewRef = useRef<() => void>(() => {});
+  const latest = useRef(props);
+  const terrainSync = useRef<() => void>(() => {});
+  latest.current = props;
+  /** the opening flight from the globe to HOME; camera fences and terrain wait for it */
+  const intro = useRef<"run" | "done">("run");
+
+  // create once
+  useEffect(() => {
+    if (!box.current) return;
+    // Keep the worker pool alive across remounts (React dev mounts effects twice; tearing the pool
+    // down while the second map loads its style leaves that map waiting forever).
+    if (!workersReady) {
+      setWorkerUrl(new URL(asset("/maplibre/maplibre-gl-worker.mjs"), window.location.origin).href);
+      prewarm();
+      workersReady = true;
+    }
+    const map = new MLMap({
+      container: box.current,
+      style: baseStyle(latest.current.theme),
+      center: [100.5, 13],
+      zoom: globeZoom(box.current),
+      pitch: 0,
+      bearing: 0,
+      maxPitch: 80,
+      renderWorldCopies: false,
+      attributionControl: false,
+      // MSAA on the full canvas cost every frame and the circles and lines carry their own edge smoothing
+      canvasContextAttributes: { antialias: false },
+    });
+    mapRef.current = map;
+    // 3D terrain only where it shows: zoomed in. In the overview the relief comes from the hillshade, and
+    // terrain there only made every frame draw the map twice (render to texture, then drape), which with
+    // the ripples running meant the whole console stuttered (user, 13 Dec 2026)
+    let terrainOn = false;
+    const syncTerrain = () => {
+      const want = intro.current === "done" && latest.current.layers.terrain && map.getZoom() >= TERRAIN_ZOOM;
+      if (want === terrainOn) return;
+      terrainOn = want;
+      map.setTerrain(want ? { source: "dem", exaggeration: 1.6 } : null);
+    };
+    terrainSync.current = syncTerrain;
+    map.on("zoomend", syncTerrain);
+    // hidden from the first frame: the style and its land arrive after creation, and until then the globe
+    // is only an empty disc of water colour (user, 13 Dec 2026); the opening fades it in once land is drawn
+    // no transition here: set together with opacity 0 it faded the empty disc OUT over 0.45 s, a blue
+    // flash before the globe (user, 14 Dec 2026); the fade-in transition is set when the flight starts
+    if (!latest.current.reducedMotion) map.getCanvasContainer().style.opacity = "0";
+    map.setPadding(mapPad(props.padding, box.current));
+    map.addControl(new ScaleControl({ maxWidth: 62, unit: "metric" }), "bottom-left");
+    if (process.env.NODE_ENV !== "production") {
+      (window as unknown as { __ewimMap?: MLMap }).__ewimMap = map;
+      map.on("error", (e) => console.warn("[map]", e.error?.message ?? e));
+    }
+    const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 12, className: "map-tip" });
+
+    map.on("load", () => {
+      // no (i) credits button on the map (user, 13 Dec 2026): the basemap and data credits are listed
+      // in the footer of the "แผนที่" tool panel instead
+      const p = PALETTE[latest.current.theme];
+      const fitView = () => {
+        map.setPadding(mapPad(latest.current.padding, map.getContainer()));
+        // farthest zoom-out: the watch area fits the visible map (the padding keeps it clear of the panels);
+        // not while the opening flight is still coming in from the globe
+        if (intro.current !== "done") return;
+        const cam = map.cameraForBounds(WATCH);
+        // +0.4: the pitched camera sees past the box toward the horizon
+        // and never tighter than HOME, so the default view is always reachable without a snap
+        const home = map.cameraForBounds(HOME, { padding: 40 });
+        if (cam?.zoom !== undefined) map.setMinZoom(Math.max(2, Math.min(cam.zoom + 0.4, (home?.zoom ?? 99) - 0.25)));
+      };
+      fitView();
+      fitViewRef.current = fitView;
+      map.on("resize", fitView);
+
+      // Right-drag (or Ctrl + drag) turns the map around a point at the top-middle of the screen, the
+      // user's choice. MapLibre's own drag-rotate can only turn around the camera centre, and moving the
+      // centre for the gesture changes the camera distance (the view zooms in and out), so the gesture is
+      // ours: each frame eases bearing and pitch with `around`, which keeps the ground under the pivot
+      // still and the zoom unchanged. Steeper views put the pivot lower so it never lands on the sky.
+      // Touch rotation (two fingers) keeps MapLibre's handler.
+      map.dragRotate.disable();
+      const canvasBox = map.getCanvasContainer();
+      canvasBox.addEventListener("contextmenu", (e) => e.preventDefault());
+      let turn: { id: number; x: number; y: number; bearing: number; pitch: number; around: ReturnType<MLMap["unproject"]> } | null = null;
+      let target: { bearing: number; pitch: number } | null = null;
+      let frame = 0;
+      const pivotPoint = (): [number, number] => {
+        const c = map.getContainer();
+        const { top = 0, bottom = 0 } = map.getPadding();
+        const pitch = map.getPitch();
+        const k = pitch < 45 ? 0.14 : pitch < 60 ? 0.24 : 0.36;
+        return [c.clientWidth / 2, Math.round(top + Math.max(40, (c.clientHeight - top - bottom) * k))];
+      };
+      const applyTurn = () => {
+        frame = 0;
+        if (!turn || !target) return;
+        map.easeTo({ bearing: target.bearing, pitch: target.pitch, around: turn.around, duration: 0 });
+      };
+      canvasBox.addEventListener("pointerdown", (e) => {
+        if (e.pointerType !== "mouse" || !(e.button === 2 || (e.button === 0 && e.ctrlKey))) return;
+        e.preventDefault();
+        map.stop();
+        turn = { id: e.pointerId, x: e.clientX, y: e.clientY, bearing: map.getBearing(), pitch: map.getPitch(), around: map.unproject(pivotPoint()) };
+        try {
+          canvasBox.setPointerCapture(e.pointerId); // keep turning when the pointer leaves the map
+        } catch {}
+        canvasBox.style.cursor = "grabbing";
+      });
+      canvasBox.addEventListener("pointermove", (e) => {
+        if (!turn || e.pointerId !== turn.id) return;
+        target = {
+          bearing: turn.bearing + (e.clientX - turn.x) * 0.8,
+          pitch: Math.min(map.getMaxPitch(), Math.max(0, turn.pitch - (e.clientY - turn.y) * 0.5)),
+        };
+        if (!frame) frame = requestAnimationFrame(applyTurn);
+      });
+      const endTurn = (e: PointerEvent) => {
+        if (!turn || e.pointerId !== turn.id) return;
+        if (frame) cancelAnimationFrame(frame);
+        applyTurn();
+        turn = null;
+        target = null;
+        canvasBox.style.cursor = "";
+      };
+      canvasBox.addEventListener("pointerup", endTurn);
+      canvasBox.addEventListener("pointercancel", endTurn);
+
+      // shade everything outside Thailand evenly, outline Thailand
+      map.addSource("focus-mask", { type: "geojson", data: OUTSIDE_THAI });
+      map.addSource("focus-thai", { type: "geojson", data: FOCUS.thailand as GeoJSON.Feature });
+      // no antialias: the mask is one world-wide polygon, and its outline along the antimeridian drew a thin
+      // line down the globe (user, 14 Dec 2026); its only other edge, Thailand's, sits under the outline
+      map.addLayer({ id: "focus-mask", type: "fill", source: "focus-mask", paint: { "fill-color": p.outside, "fill-opacity": p.outsideOpacity, "fill-antialias": false } });
+      // land of every other country on top of the water shade (Natural Earth countries from the MapLibre demo tiles)
+      map.addSource("world", { type: "vector", tiles: ["https://demotiles.maplibre.org/tiles/{z}/{x}/{y}.pbf"], minzoom: 0, maxzoom: 6, attribution: "ประเทศ: Natural Earth" });
+      // the globe's continents from a small local file (Natural Earth 1:110m land, 76 KB), so the opening
+      // globe shows the Earth from its first frame instead of an empty disc while the remote tiles load
+      // (user, 13 Dec 2026); it hands over to the detailed country tiles as the flight comes in
+      map.addSource("world-lo", { type: "geojson", data: asset("/data/world-land-110m.geojson"), attribution: "แผ่นดิน: Natural Earth" });
+      map.addLayer({ id: "land-lo", type: "fill", source: "world-lo", maxzoom: 4.6, paint: { "fill-color": p.land, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 3.4, p.landOpacity, 4.5, 0] } });
+      map.addLayer({ id: "land-outside", type: "fill", source: "world", "source-layer": "countries", filter: ["!=", ["get", "ADM0_A3"], "THA"], paint: { "fill-color": p.land, "fill-opacity": p.landOpacity } });
+      // neighbours' country and province borders (Natural Earth 1:10m): neutral grey and thinner than
+      // Thailand's blue lines, so they orient without competing; provinces only appear as you zoom in
+      map.addSource("region-borders", { type: "geojson", data: asset("/data/region-borders.geojson"), attribution: "เขตแดน: Natural Earth" });
+      // neighbours' province lines (user, 13 Dec 2026): light on the dark outside shade, thinner than the country borders
+      map.addLayer({ id: "region-provinces", type: "line", source: "region-borders", filter: ["==", ["get", "kind"], "province"], minzoom: 4, layout: { "line-join": "round" }, paint: { "line-color": p.regionProvince, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 7, 1.2, 10, 1.6], "line-opacity": ["interpolate", ["linear"], ["zoom"], 4, 0, 4.6, 0.6, 7, 0.8, 10, 0.85] } });
+      map.addLayer({ id: "region-countries", type: "line", source: "region-borders", filter: ["==", ["get", "kind"], "country"], layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": p.countryLine, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1, 8, 1.4, 11, 1.8], "line-opacity": 0.8 } });
+      // relief everywhere, the neighbours too (user, 13 Dec 2026): the hillshade sits over the water shade and the
+      // land, so every country reads its mountains the way Thailand does; the shaking field goes on top of it
+      map.moveLayer("hillshade", "region-provinces");
+      // Thailand's ground is a pale steel blue-grey, not white (user, 13 Dec 2026: zoomed in with a panel
+      // open the page read all white). The white cards and panes now sit one clear step above the map.
+      map.addLayer({ id: "thai-tint", type: "fill", source: "focus-thai", paint: { "fill-color": "#b9c9dc", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.42, 9, 0.34, 12, 0.2] } }, "hillshade");
+      map.addLayer({ id: "focus-thai-halo", type: "line", source: "focus-thai", paint: { "line-color": p.thai, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 6, 9, 11], "line-opacity": 0.18, "line-blur": 3 } });
+      // province borders: thin and quiet, under the national outline; firmer as you zoom in
+      map.addSource("provinces", { type: "geojson", data: PROVINCES as GeoJSON.FeatureCollection });
+// province areas (closed rings of the outline data) carry the hover: the province under the pointer gets a
+      // pale blue wash and a blue outline (user, 13 Dec 2026)
+      map.addSource("province-areas", { type: "geojson", data: PROVINCE_AREAS });
+      map.addLayer({ id: "province-hit", type: "fill", source: "province-areas", minzoom: 5, paint: { "fill-color": "#000", "fill-opacity": 0 } });
+      map.addLayer({ id: "province-hover-fill", type: "fill", source: "province-areas", minzoom: 5, filter: ["==", ["get", "name"], ""], paint: { "fill-color": p.select, "fill-opacity": 0.09 } });
+      // borders read clearly on their own: darker, a touch wider, more opaque than before
+      // a soft light casing under each border (user, 13 Dec 2026) keeps the grey line from sinking into the
+      // shaking heatmap's yellows and greens; it reads as a thin edge, not a second line
+      map.addLayer({ id: "provinces-halo", type: "line", source: "provinces", layout: { "line-join": "round" }, paint: { "line-color": p.provinceHalo, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2, 7, 3, 10, 4.2], "line-blur": ["interpolate", ["linear"], ["zoom"], 4, 0.6, 10, 1.2], "line-opacity": ["interpolate", ["linear"], ["zoom"], 4, 0.3, 7, 0.5, 10, 0.55] } });
+      map.addLayer({ id: "provinces", type: "line", source: "provinces", layout: { "line-join": "round" }, paint: { "line-color": p.province, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 7, 1.2, 10, 1.9], "line-opacity": ["interpolate", ["linear"], ["zoom"], 4, 0.55, 7, 0.85, 10, 0.92] } });
+      map.addLayer({ id: "province-hover-line", type: "line", source: "province-areas", minzoom: 5, filter: ["==", ["get", "name"], ""], layout: { "line-join": "round" }, paint: { "line-color": p.select, "line-width": ["interpolate", ["linear"], ["zoom"], 5, 2, 9, 3.2], "line-opacity": 0.95 } });
+      map.addLayer({ id: "focus-thai", type: "line", source: "focus-thai", paint: { "line-color": p.thai, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.4, 9, 2.4], "line-opacity": 0.85 } });
+
+      // The globe opens clean: no names, symbols, faults or overlays. They fade in with the zoom as the
+      // flight comes in (user, 13 Dec 2026), and land at their normal strength. The names are added late
+      // (after the fonts load), so they are faded as they arrive.
+      let fadeZ: [number, number] = [99, 100];
+      const revealed: [string, PaintKey, unknown][] = [];
+      const revealLayer = (id: string, prop: PaintKey) => {
+        if (intro.current === "done" || !map.getLayer(id) || revealed.some(([a, b]) => a === id && b === prop)) return;
+        const v = map.getPaintProperty(id, prop);
+        revealed.push([id, prop, v]);
+        map.setPaintProperty(id, prop, fadeIn(v, fadeZ[0], fadeZ[1]));
+      };
+      const reveal = (z0: number, z1: number) => {
+        fadeZ = [z0, z1];
+        for (const [id, prop, v] of revealed) map.setPaintProperty(id, prop, fadeIn(v, z0, z1));
+        for (const [id, prop] of REVEAL) revealLayer(id, prop);
+      };
+      const unreveal = () => {
+        for (const [id, prop, v] of revealed.splice(0)) map.setPaintProperty(id, prop, v as never);
+      };
+      reveal(99, 100);
+
+      map.addSource("places", { type: "geojson", data: labelFC });
+      addLabelImages(map).then(() => {
+        if (!mapRef.current) return;
+        const lt = latest.current;
+        LABEL_LAYERS.forEach(([kind, tiers, minzoom, maxzoom], i) =>
+          map.addLayer(
+            {
+              id: `lbl-${i}`,
+              type: "symbol",
+              source: "places",
+              minzoom,
+              maxzoom,
+              filter: ["all", ["==", ["get", "kind"], kind], ["in", ["get", "tier"], ["literal", tiers]]],
+              layout: {
+                ...labelLayout(lt.theme),
+                // a blocked name moves round its point (below, above, sides, corners) before it gives up
+                "text-variable-anchor": ["center", "bottom", "top", "right", "left", "bottom-right", "bottom-left", "top-right", "top-left"],
+                "text-radial-offset": 0.9,
+                "text-padding": 1,
+                "symbol-sort-key": ["get", "tier"],
+                "text-pitch-alignment": "viewport",
+                "text-rotation-alignment": "viewport",
+                visibility: lt.basemap === "plain" || lt.basemap === "satellite" ? "visible" : "none",
+              },
+            },
+            // above the fault lines and the ICOLD ring, under every marker; markers are placed first,
+            // so names step around them
+            "quake-dot",
+          ),
+        );
+        LABEL_LAYERS.forEach((_, i) => revealLayer(`lbl-${i}`, "text-opacity"));
+      });
+
+      map.addSource("faults", { type: "geojson", data: FAULT_LINES_PATH, attribution: FAULT_ATTRIBUTION });
+      map.addSource("quakes", { type: "geojson", data: empty });
+      map.addSource("readings", { type: "geojson", data: empty });
+      map.addSource("sites", { type: "geojson", data: empty });
+      for (const t of ["light", "dark"] as const) addSymbols(map, t, SYMBOL_COLOURS[t]);
+      map.addSource("columns", { type: "geojson", data: empty });
+      map.addSource("icold", { type: "geojson", data: empty });
+
+      map.addSource("shake", { type: "image", url: BLANK_PNG, coordinates: SHAKE_CORNERS });
+      map.addLayer(
+        {
+          id: "shake",
+          type: "raster",
+          source: "shake",
+          layout: { visibility: "none" },
+          paint: { "raster-opacity": p.shakeOpacity, "raster-resampling": "linear", "raster-fade-duration": 0 },
+        },
+        // over the hillshade and the outside shade (it used to sit under both and came out washed),
+        // under every border, name and marker
+        "region-provinces",
+      );
+      // fault traces: a thin contrasting casing under a solid line in the zone's colour
+      const faultLine = { "line-cap": "round", "line-join": "round" } as const;
+      // symbols lead, faults are context (user, 13 Dec 2026): zoomed out the lines are thinner and fainter,
+      // and they come up to full strength only at district scale
+      map.addLayer({ id: "faults-casing", type: "line", source: "faults", layout: faultLine, paint: { "line-color": p.faultCasing, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2, 9, 5.2], "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.35, 8, 0.8] } });
+      map.addLayer({ id: "faults", type: "line", source: "faults", layout: faultLine, paint: { "line-color": faultColour(latest.current.theme), "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.9, 9, 2.8], "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.5, 8, 1] } });
+      map.addLayer({ id: "faults-hit", type: "line", source: "faults", paint: { "line-color": "#000", "line-width": 8, "line-opacity": 0 } });
+      map.addLayer({ id: "icold-fill", type: "fill", source: "icold", paint: { "fill-color": p.icold, "fill-opacity": 0.1 } });
+      map.addLayer({ id: "icold-line", type: "line", source: "icold", paint: { "line-color": p.icold, "line-width": 1.4, "line-opacity": 0.6 } });
+      map.addLayer({
+        id: "columns",
+        type: "fill-extrusion",
+        source: "columns",
+        // regional view only: at dam scale a column taller than the terrain hides the site
+        maxzoom: 9,
+        paint: {
+          "fill-extrusion-color": ["match", ["get", "level"], "alarm", p.alarm, "watch", p.watch, p.normal],
+          "fill-extrusion-height": ["get", "height"],
+          "fill-extrusion-base": 0,
+          "fill-extrusion-opacity": 0.85,
+        },
+      });
+      map.addLayer({
+        id: "quake-dot",
+        type: "circle",
+        source: "quakes",
+        // larger (redder) events draw last, so they sit on top of the yellow ones
+        layout: { "circle-sort-key": ["get", "mag"] },
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["get", "mag"], 1, 3, 3, 5.5, 4, 8, 5, 12, 6, 17],
+          "circle-color": MAG_COLOUR,
+          "circle-opacity": AGE_OPACITY,
+          "circle-stroke-color": MAG_STROKE,
+          "circle-stroke-opacity": AGE_OPACITY,
+          "circle-stroke-width": ["step", ["get", "mag"], 1.2, 4, 1.8],
+          "circle-pitch-alignment": "map",
+        },
+      });
+      map.addLayer({
+        id: "quake-sel",
+        type: "circle",
+        source: "quakes",
+        filter: ["==", ["get", "id"], ""],
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["get", "mag"], 1, 8, 3, 11, 4, 14, 5, 19, 6, 25],
+          "circle-color": "rgba(0,0,0,0)",
+          "circle-stroke-color": p.qStroke,
+          "circle-stroke-width": 2.2,
+          "circle-pitch-alignment": "map",
+        },
+      });
+      for (let i = 0; i < WAVES; i++) {
+        map.addLayer({
+          id: `quake-wave-halo-${i}`,
+          type: "circle",
+          source: "quakes",
+          filter: ["==", ["get", "id"], ""],
+          paint: {
+            "circle-radius": 14,
+            "circle-opacity": 0,
+            "circle-stroke-color": WAVE_HALO,
+            "circle-stroke-width": 4.6,
+            "circle-stroke-opacity": 0,
+            "circle-blur": 0.15,
+            "circle-pitch-alignment": "map",
+          },
+        });
+        map.addLayer({
+          id: `quake-wave-${i}`,
+          type: "circle",
+          source: "quakes",
+          filter: ["==", ["get", "id"], ""],
+          paint: {
+            "circle-radius": 14,
+            "circle-color": WAVE_COLOUR[latest.current.theme],
+            "circle-opacity": 0,
+            "circle-stroke-color": WAVE_COLOUR[latest.current.theme],
+            "circle-stroke-width": 2,
+            "circle-stroke-opacity": 0,
+            "circle-pitch-alignment": "map",
+          },
+        });
+      }
+      for (let i = 0; i < RIPPLES; i++) {
+        // a thin dark halo under each ring so the yellow rings read on the pale basemap
+        map.addLayer({
+          id: `quake-ripple-halo-${i}`,
+          type: "circle",
+          source: "quakes",
+          filter: ["==", ["get", "id"], ""],
+          paint: {
+            "circle-radius": 6,
+            "circle-opacity": 0,
+            "circle-stroke-color": WAVE_HALO,
+            "circle-stroke-width": 5,
+            "circle-stroke-opacity": 0,
+            "circle-blur": 0.15,
+            "circle-pitch-alignment": "map",
+          },
+        });
+        map.addLayer({
+          id: `quake-ripple-${i}`,
+          type: "circle",
+          source: "quakes",
+          filter: ["==", ["get", "id"], ""],
+          paint: {
+            "circle-radius": 6,
+            "circle-opacity": 0,
+            "circle-stroke-color": MAG_COLOUR,
+            "circle-stroke-width": 2.6,
+            "circle-stroke-opacity": 0,
+            "circle-pitch-alignment": "map",
+          },
+        });
+      }
+      map.addLayer({
+        id: "ins-dot",
+        type: "circle",
+        source: "readings",
+        minzoom: SITE_ZOOM,
+        // alarm over watch over normal over offline
+        layout: { "circle-sort-key": ["match", ["get", "level"], "alarm", 3, "watch", 2, "normal", 1, 0] },
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 4.2, 8, 6, 12, 8],
+          "circle-color": ["match", ["get", "level"], "alarm", p.alarm, "watch", p.watch, "offline", "rgba(0,0,0,0)", p.normal],
+          "circle-stroke-color": ["match", ["get", "level"], "offline", p.offline, p.stroke],
+          "circle-stroke-width": ["match", ["get", "level"], "offline", 2, 1.4],
+        },
+      });
+
+      // focus pulse (user, 13 Dec 2026): rings in the status colour spread from every point of the status
+      // picked in the status bar, then settle into a soft still ring that marks them while the focus lasts
+      const levelColour = ["match", ["get", "level"], "alarm", LEVEL_FILL.alarm, "watch", LEVEL_FILL.watch, "offline", LEVEL_FILL.offline, LEVEL_FILL.normal] as unknown as string;
+      for (let i = 0; i < FOCUS_RINGS; i++)
+        for (const [src, z] of [["sites", { maxzoom: SITE_ZOOM }], ["readings", { minzoom: SITE_ZOOM }]] as const) {
+          // a dark casing under each ring, so a yellow (watch) ring still shows on the yellow shaking field
+          map.addLayer({
+            id: `focus-${src}-halo-${i}`,
+            type: "circle",
+            source: src,
+            ...z,
+            layout: { visibility: "none" },
+            paint: { "circle-radius": 12, "circle-opacity": 0, "circle-stroke-color": WAVE_HALO, "circle-stroke-width": 5, "circle-stroke-opacity": 0, "circle-blur": 0.1, "circle-pitch-alignment": "viewport" },
+          });
+          map.addLayer({
+            id: `focus-${src}-${i}`,
+            type: "circle",
+            source: src,
+            ...z,
+            layout: { visibility: "none" },
+            paint: { "circle-radius": 12, "circle-color": levelColour, "circle-opacity": 0, "circle-stroke-color": levelColour, "circle-stroke-width": 2.6, "circle-stroke-opacity": 0, "circle-pitch-alignment": "viewport" },
+          });
+        }
+      // focus v2 (user, 13 Dec 2026): no rings. The map dims under the markers and each point of the
+      // picked status sits on a soft glow in its colour; ring 0 of each source is reused as that glow.
+      map.addLayer(
+        {
+          id: "focus-dim",
+          type: "fill",
+          source: { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]] } } },
+          layout: { visibility: "none" },
+          paint: { "fill-color": "#0b1a2c", "fill-opacity": 0 },
+        },
+        "quake-dot",
+      );
+      map.moveLayer("focus-readings-0", "ins-dot");
+      map.moveLayer("focus-readings-1", "ins-dot");
+      for (const id of SITE_ICON_LAYERS) map.addLayer({
+        id,
+        type: "symbol",
+        source: "sites",
+        maxzoom: SITE_ZOOM,
+        filter: SITE_ICON_FILTER[id] as never,
+        layout: {
+          "icon-image": siteIcon(latest.current.theme, latest.current.layers.columns),
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.7, ["match", ["get", "cls"], "sensor", 0.9, "reservoir", 0.95, 0.92]], 7, ["*", 1, ["match", ["get", "cls"], "sensor", 0.9, "reservoir", 0.95, 0.92]], 10, ["*", 1.15, ["match", ["get", "cls"], "sensor", 0.9, "reservoir", 0.95, 0.92]]],
+          // watch and alarm sites never hide (user, 13 Dec 2026): zoomed out the few that are raised sit close
+          // together near the quake and used to knock each other out; they still push normal badges aside
+          "icon-allow-overlap": id !== "site-icon",
+          "icon-ignore-placement": false,
+          // no padding: the image is already the badge plus its shadow, so badges that do not touch both show
+          "icon-padding": 0,
+          "icon-pitch-alignment": "viewport",
+          "icon-anchor": "bottom",
+          "icon-offset": [0, 4],
+          "symbol-sort-key": ["-", 0, ["get", "rank"]],
+        },
+      });
+      map.addLayer({
+        id: "quake-mark",
+        type: "symbol",
+        source: "quakes",
+        filter: [">=", ["get", "mag"], QUAKE_MARK_MIN],
+        layout: {
+          "icon-image": quakeIcon(latest.current.theme),
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.64, 7, 0.92, 10, 1.06],
+          "icon-offset": [0, 4],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-pitch-alignment": "viewport",
+          "symbol-sort-key": ["get", "mag"],
+        },
+        paint: { "icon-opacity": AGE_OPACITY },
+      });
+      map.addLayer({
+        id: "quake-epi",
+        type: "symbol",
+        source: "quakes",
+        filter: ["==", ["get", "id"], ""],
+        layout: {
+          "icon-image": quakeIcon(latest.current.theme),
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.95, 9, 1.15],
+          "icon-anchor": "center",
+          "icon-offset": [0, 4], // the badge sits 4px above the image centre (room for its ground shadow)
+          "icon-allow-overlap": true,
+          // never pushes a dam out: the dams it shakes are the ones most likely to be at watch or alarm
+          "icon-ignore-placement": true,
+          "icon-padding": 4,
+          "icon-pitch-alignment": "viewport",
+        },
+      });
+
+      // dam and station symbols sit above the quake badges; the selected epicentre stays on top of all.
+      // Within the layer the worst ICOLD level is placed first (symbol-sort-key -rank), so when badges
+      // collide zoomed out, red and orange keep their spot and green gives way.
+      for (const id of [...SITE_ICON_LAYERS].reverse()) map.moveLayer(id, "quake-epi");
+      // the number of instruments a badge stands for, on its top-right corner (only while statuses are filtered)
+      for (let k = 2; k <= 9; k++) if (!map.hasImage(`cnt-${k}`)) map.addImage(`cnt-${k}`, countChip(k), { pixelRatio: 2 });
+      map.addLayer({
+        id: "site-count",
+        type: "symbol",
+        source: "sites",
+        maxzoom: SITE_ZOOM,
+        filter: [">", ["get", "n"], 1],
+        layout: {
+          visibility: latest.current.levelFiltered ? "visible" : "none",
+          "icon-image": ["concat", "cnt-", ["to-string", ["min", ["get", "n"], 9]]] as unknown as string,
+          "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
+          "icon-anchor": "center",
+          "icon-offset": [15, -33],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-pitch-alignment": "viewport",
+        },
+      }, "quake-epi");
+
+      // selection: ground glow, ripple, light cone, then the risen symbol itself (all above the badges,
+      // under the selected epicentre). The picked feature leaves its normal layer while it is risen.
+      if (!map.hasImage("sel-beam")) map.addImage("sel-beam", selBeam(), { pixelRatio: 2 });
+      const none = ["==", ["get", "siteId"], ""] as never;
+      for (const [src, z, r0, r1] of [["sites", { maxzoom: SITE_ZOOM }, ["interpolate", ["linear"], ["zoom"], 4, 15, 10, 26], 1], ["readings", { minzoom: SITE_ZOOM }, ["interpolate", ["linear"], ["zoom"], 10, 16, 14, 22], 0.85]] as const) {
+        map.addLayer({ id: `sel-glow-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": r0 as never, "circle-color": SEL_BLUE, "circle-opacity": 0.5, "circle-blur": 0.85, "circle-pitch-alignment": "map" } }, "quake-epi");
+        // a bright spot where the light meets the ground
+        map.addLayer({ id: `sel-core-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": src === "sites" ? 6 : 5, "circle-color": "#8fc6ff", "circle-opacity": 0.9, "circle-blur": 0.6, "circle-pitch-alignment": "map" } }, "quake-epi");
+        map.addLayer({ id: `sel-ripple-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": 10, "circle-opacity": 0, "circle-stroke-color": SEL_BLUE, "circle-stroke-width": 2.6, "circle-stroke-opacity": 0, "circle-pitch-alignment": "map" } }, "quake-epi");
+        map.addLayer({ id: `sel-beam-${src}`, type: "symbol", source: src, ...z, filter: none, layout: { "icon-image": "sel-beam", "icon-anchor": "bottom", "icon-size": r1, "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": 0 } }, "quake-epi");
+      }
+      map.addLayer({
+        id: "sel-lift-readings",
+        type: "circle",
+        source: "readings",
+        minzoom: SITE_ZOOM,
+        filter: none,
+        paint: { ...(map.getLayer("ins-dot") ? Object.fromEntries((["circle-radius", "circle-color", "circle-stroke-color", "circle-stroke-width"] as const).map((k) => [k, map.getPaintProperty("ins-dot", k)])) : {}), "circle-translate": [0, 0], "circle-translate-anchor": "viewport" },
+      }, "quake-epi");
+      map.addLayer({
+        id: "sel-lift-sites",
+        type: "symbol",
+        source: "sites",
+        maxzoom: SITE_ZOOM,
+        filter: none,
+        layout: { ...Object.fromEntries((["icon-image", "icon-size", "icon-pitch-alignment", "icon-anchor", "icon-offset"] as const).map((k) => [k, map.getLayoutProperty("site-icon", k)])), "icon-allow-overlap": true, "icon-ignore-placement": true },
+        paint: { "icon-translate": [0, 0], "icon-translate-anchor": "viewport" },
+      }, "quake-epi");
+
+      // popup card: a coloured badge (magnitude or ICOLD level), a title, detail lines, an optional hint
+      const tipCard = (badge: string, title: string, lines: string[], hint?: string) =>
+        `<div class="mt">${badge}<div class="mt__body"><strong>${title}</strong>${lines.map((l) => `<span>${l}</span>`).join("")}</div></div>${hint ? `<em class="mt__go">${hint}</em>` : ""}`;
+      const levelBadge = (level: keyof typeof LEVEL_TEXT) =>
+        `<span class="mt__lv" style="--lv:${LEVEL_FILL[level]}" aria-hidden="true"></span>`;
+      const magBadge = (mag: number) => {
+        let c: string = MAG_CLASSES[0].colour;
+        for (const m of MAG_CLASSES) if (mag >= m.min) c = m.colour;
+        return `<span class="mt__mag" style="--mag:${c}"><small>ขนาด</small>${mag.toFixed(1)}</span>`;
+      };
+      // One hover handler for every tip (user, 13 Dec 2026: the tip flickered). The tip is pinned to the point
+      // it describes, its card is only rewritten when the pointer reaches a different feature, and it waits
+      // ~120ms before closing, so crossing between stacked symbol layers never closes and replays it.
+      let tipKey = "";
+      let tipOff = 0;
+      // the tip opens beside the symbol, never over it (user, 13 Dec 2026): the offset for each side the card
+      // can open on is worked out from the symbol's drawn box at the current zoom (box = width, top and
+      // bottom in px relative to the anchor point, y down)
+      type Box = { w: number; top: number; bottom: number };
+      const zi = (stops: [number, number][]) => {
+        const z = map.getZoom();
+        if (z <= stops[0][0]) return stops[0][1];
+        for (let i = 1; i < stops.length; i++)
+          if (z <= stops[i][0]) {
+            const [z0, v0] = stops[i - 1], [z1, v1] = stops[i];
+            return v0 + ((v1 - v0) * (z - z0)) / (z1 - z0);
+          }
+        return stops[stops.length - 1][1];
+      };
+      const siteBox = (cls: string, pole: number): Box => {
+        const k = zi([[4, 0.7], [7, 1], [10, 1.15]]) * (cls === "sensor" ? 0.9 : cls === "reservoir" ? 0.95 : 0.92);
+        // badges stand without poles for now (siteIcon draws pole 0), so the box must not add a pole either:
+        // it did while the columns layer was on and looked for the badge 50px above it (user, 14 Dec 2026)
+        void pole;
+        const h = 40;
+        return { w: IMG_W * k, top: (4 - h) * k, bottom: 4 * k };
+      };
+      const quakeBox = (): Box => {
+        const k = zi([[4, 0.64], [7, 0.92], [10, 1.06]]);
+        return { w: IMG_W * k, top: -16 * k, bottom: 24 * k };
+      };
+      const dotBox = (r: number): Box => ({ w: 2 * r, top: -r, bottom: r });
+      const GAP = 6;
+      const offsets = (b: Box) => {
+        const midY = (b.top + b.bottom) / 2;
+        const side = b.w / 2 + GAP;
+        return {
+          bottom: [0, b.top - GAP], "bottom-left": [0, b.top - GAP], "bottom-right": [0, b.top - GAP],
+          top: [0, b.bottom + GAP], "top-left": [0, b.bottom + GAP], "top-right": [0, b.bottom + GAP],
+          left: [side, midY], right: [-side, midY], center: [0, b.top - GAP],
+        } as Record<string, [number, number]>;
+      };
+      const show = (key: string, at: [number, number] | { lng: number; lat: number }, html: string, box: Box = dotBox(4)) => {
+        window.clearTimeout(tipOff);
+        map.getCanvas().style.cursor = "pointer";
+        if (key === tipKey && popup.isOpen()) return;
+        tipKey = key;
+        popup.setOffset(offsets(box) as never);
+        popup.setLngLat(at).setHTML(html);
+        if (!popup.isOpen()) popup.addTo(map);
+      };
+      const out = () => {
+        if (!tipKey && !popup.isOpen()) return;
+        window.clearTimeout(tipOff);
+        tipOff = window.setTimeout(() => {
+          tipKey = "";
+          map.getCanvas().style.cursor = "";
+          popup.remove();
+        }, 40); // just enough to hop between touching symbols without a flicker
+      };
+      const pointOf = (f: { geometry: GeoJSON.Geometry }, e: MapLayerMouseEvent | { lngLat: { lng: number; lat: number } }) =>
+        f.geometry.type === "Point" ? (f.geometry.coordinates as [number, number]) : e.lngLat;
+      const HOVER = ["sel-lift-sites", "sel-lift-readings", "ins-dot", ...SITE_ICON_LAYERS, "quake-mark", "quake-dot"];
+      // hover work runs at most once per frame on the latest pointer position: the mouse fires far more
+      // often than the screen redraws, and each pass queries the rendered symbols (it made the pointer stutter)
+      let hoverEv: MapLayerMouseEvent | null = null;
+      let hoverRaf = 0;
+      map.on("mousemove", (ev) => {
+        hoverEv = ev as MapLayerMouseEvent;
+        if (!hoverRaf) hoverRaf = requestAnimationFrame(() => {
+          hoverRaf = 0;
+          const e = hoverEv;
+          hoverEv = null;
+          if (e) hover(e);
+        });
+      });
+      const hover = (e: MapLayerMouseEvent) => {
+        const layers = HOVER.filter((l) => map.getLayer(l));
+        // a symbol's hit box is its whole image (40px wide, with the ground shadow under it, and the pole
+        // when columns are on), larger than the 32px badge you see; only the badge counts, so the tooltip goes
+        // as soon as the pointer leaves it. Every feature under the pointer is tried, top first: the image box
+        // of a neighbour (its shadow, its pole) often lies over another badge, and taking only the first hit
+        // left that badge with no tooltip (user, 14 Dec 2026)
+        const onBadge = (g: MapGeoJSONFeature) => {
+          const id = g.layer.id;
+          if (g.geometry.type !== "Point" || id === "ins-dot" || id === "quake-dot" || id === "sel-lift-readings") return true;
+          const c = map.project(g.geometry.coordinates as [number, number]);
+          const dx = e.point.x - c.x;
+          const dy = e.point.y - c.y;
+          const pr = g.properties as { cls: string; pole: number };
+          const bx = id === "quake-mark" ? quakeBox() : siteBox(pr.cls, Number(pr.pole) || 0);
+          const half = (16 * bx.w) / IMG_W + 2;
+          const top = id === "quake-mark" ? -half : bx.top - 2;
+          return Math.abs(dx) <= half && dy >= top && dy <= top + 2 * half;
+        };
+        const f = layers.length ? map.queryRenderedFeatures(e.point, { layers }).find(onBadge) : undefined;
+        if (f) {
+          const lid = f.layer.id;
+          if (lid === "ins-dot" || lid === "sel-lift-readings") {
+            const pr = f.properties as { id: string; siteId: string; code: string; level: keyof typeof LEVEL_TEXT; pga: number; position: string };
+            const site = SITE_BY_ID.get(pr.siteId);
+            const val = pr.level === "offline" ? "ไม่มีข้อมูล" : `PGA ${fmtG(pr.pga)}`;
+            show(`ins:${pr.id ?? pr.code}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${pr.code} · ${pr.position}`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`]), dotBox(zi([[4, 4.2], [8, 6], [12, 8]]) + 1.4));
+          } else if (lid === "quake-mark" || lid === "quake-dot") {
+            const pr = f.properties as { id: string; mag: number; place: string; depth: number; time: number };
+            show(`q:${pr.id}`, pointOf(f, e), tipCard(magBadge(pr.mag), pr.place, [`${thaiDateTime(pr.time)}`, `ลึก ${pr.depth} กม.`], "กดเพื่อดูเหตุการณ์นี้"), lid === "quake-mark" ? quakeBox() : dotBox(8));
+          } else {
+            const pr = f.properties as { siteId: string; cls: keyof typeof SYMBOL_TEXT; level: keyof typeof LEVEL_TEXT; pga: number; n: number; pole: number };
+            const site = SITE_BY_ID.get(pr.siteId);
+            const val = pr.level === "offline" ? "ไม่มีข้อมูล" : `PGA สูงสุด ${fmtG(pr.pga)}`;
+            show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${SYMBOL_TEXT[pr.cls]} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], site?.kind === "network" ? "กดเพื่อดูรายละเอียดสถานี" : "กดเพื่อดูรายละเอียดเขื่อน"), siteBox(pr.cls, Number(pr.pole) || 0));
+          }
+          return;
+        }
+        const ff = map.getLayer("faults-hit") ? map.queryRenderedFeatures(e.point, { layers: ["faults-hit"] })[0] : undefined;
+        if (ff) {
+          const fp = ff.properties as { name: string; zone: string; km?: number | null; mce?: number | null };
+          const bits = [`รอยเลื่อน${fp.name}`];
+          if (fp.km != null) bits.push(`ยาว ${fp.km} กม.`);
+          if (fp.mce != null) bits.push(`MCE ${fp.mce}`);
+          show(`fault:${fp.zone}:${fp.name}`, e.lngLat, tipCard(`<span class="mt__fault" aria-hidden="true"></span>`, `กลุ่มรอยเลื่อน${fp.zone}`, [bits.join(" · ")]));
+          return;
+        }
+        out();
+      };
+      map.getCanvas().addEventListener("mouseleave", () => {
+        cancelAnimationFrame(hoverRaf);
+        hoverRaf = 0;
+        out();
+      });
+      let hoverProv = "";
+      const setProv = (name: string) => {
+        if (name === hoverProv) return;
+        hoverProv = name;
+        for (const id of ["province-hover-fill", "province-hover-line"]) map.setFilter(id, ["==", ["get", "name"], name]);
+      };
+      let provRaf = 0;
+      let provName = "";
+      map.on("mousemove", "province-hit", (e) => {
+        provName = (e.features?.[0]?.properties as { name?: string } | undefined)?.name ?? "";
+        if (!provRaf) provRaf = requestAnimationFrame(() => {
+          provRaf = 0;
+          setProv(provName);
+        });
+      });
+      map.on("mouseleave", "province-hit", () => {
+        cancelAnimationFrame(provRaf);
+        provRaf = 0;
+        setProv("");
+      });
+      for (const id of SITE_ICON_LAYERS) map.on("click", id, (e) => {
+        const f = e.features?.[0];
+        if (f) latest.current.onSelectSite((f.properties as { siteId: string }).siteId);
+      });
+      map.on("click", "ins-dot", (e) => {
+        const f = e.features?.[0];
+        if (f) latest.current.onSelectSite((f.properties as { siteId: string }).siteId);
+      });
+      for (const id of ["quake-dot", "quake-mark"])
+        map.on("click", id, (e) => {
+          const f = e.features?.[0];
+          if (f) latest.current.onSelectQuake((f.properties as { id: string }).id);
+        });
+
+      latest.current.onReady({
+        zoomIn: () => map.zoomIn({ duration: 300 }),
+        zoomOut: () => map.zoomOut({ duration: 300 }),
+        resetNorth: () => map.easeTo({ bearing: 0, pitch: 0, duration: latest.current.reducedMotion ? 0 : 800 }),
+        resetView: () => map.fitBounds(HOME, { ...HOME_CAM, duration: latest.current.reducedMotion ? 0 : 1600, padding: 40 }),
+      });
+      setReady(true);
+
+      // Opening flight: the whole globe first, then one smooth flight in to HOME. It waits until the
+      // globe's basemap tiles have drawn (at most 4 s), holds a beat, and flies with the 3D terrain off so DEM tiles do not
+      // stall it. Any landing (or a drag/zoom that cuts it short) puts the fences and the terrain on.
+      const land = () => {
+        if (intro.current === "done") return;
+        intro.current = "done";
+        unreveal();
+        latest.current.onLanded?.();
+        map.setMaxBounds(PAN_BOX);
+        fitView();
+        map.getCanvasContainer().style.opacity = "1";
+        // the elevation tiles (hillshade and 3D terrain) are the heaviest load; they wait until the flight
+        // has landed and the panels have come in, then the relief eases in (user, 13 Dec 2026: no stutter)
+        setTimeout(() => {
+          if (!mapRef.current) return;
+          const ex = map.getPaintProperty("hillshade", "hillshade-exaggeration");
+          map.setPaintProperty("hillshade", "hillshade-exaggeration", 0);
+          map.setLayoutProperty("hillshade", "visibility", "visible");
+          requestAnimationFrame(() => {
+            map.setPaintProperty("hillshade", "hillshade-exaggeration-transition" as never, { duration: 700, delay: 0 } as never);
+            map.setPaintProperty("hillshade", "hillshade-exaggeration", ex as never);
+          });
+          syncTerrain();
+        }, latest.current.reducedMotion ? 0 : 750);
+      };
+      const home = () => ({ ...map.cameraForBounds(HOME, { padding: 40 }), ...HOME_CAM });
+      if (latest.current.reducedMotion) {
+        map.jumpTo(home());
+        land();
+      } else {
+        // the opening: hillshade off and the globe hidden until its land and names are ready, so nothing
+        // pops in or stalls; then the globe fades in as the flight starts
+        map.setLayoutProperty("hillshade", "visibility", "none");
+        const cv = map.getCanvasContainer();
+        cv.style.opacity = "0";
+        {
+          const gz = map.getZoom();
+          const hz = home().zoom ?? gz + 3;
+          reveal(gz + (hz - gz) * 0.45, gz + (hz - gz) * 0.9);
+        }
+        let started = false;
+        const fly = () => {
+          if (started || intro.current === "done") return;
+          started = true;
+          cv.style.transition = "opacity 0.45s ease-out";
+          cv.style.opacity = "1";
+          setTimeout(() => {
+            if (intro.current === "done") return;
+            map.once("moveend", land);
+            // a straight ease (no zoom-out arc like flyTo) asks for far fewer tile levels on the way in
+            map.easeTo({ ...home(), duration: 2800, easing: smooth, essential: true });
+          }, 250);
+        };
+        // "idle" never comes while the epicentre waves animate, so watch the basemap's own tiles instead
+        const baseSrc = () => {
+          const { basemap, theme } = latest.current;
+          return basemap === "plain" ? (theme === "dark" ? "b-dark" : "b-light") : `b-${basemap}`;
+        };
+        const t0 = performance.now();
+        const wait = () => {
+          if (started) return;
+          // the local continents must be drawn (never an empty disc); the remote tiles get a short grace
+          const lo = map.isSourceLoaded("world-lo");
+          const all = lo && map.isSourceLoaded(baseSrc()) && map.isSourceLoaded("world") && map.getLayer("lbl-0");
+          if (all || (lo && performance.now() - t0 > 1500) || performance.now() - t0 > 5000) fly();
+          else setTimeout(wait, 50);
+        };
+        setTimeout(wait, 50);
+        // a drag, wheel or key before the flight starts ends the opening where the user took over
+        map.on("movestart", (e) => {
+          if (intro.current !== "done" && (e as { originalEvent?: Event }).originalEvent) land();
+        });
+      }
+    });
+
+    return () => {
+      popup.remove();
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  const { theme, basemap, layers, quakes, readings, now, selectedQuake, selectedSiteId, reducedMotion } = props;
+
+  // the covered edges change at the layout breakpoints
+  const { top, left, right, bottom } = props.padding;
+  useEffect(() => {
+    if (ready) fitViewRef.current();
+  }, [ready, top, left, right, bottom]);
+
+  // basemap + theme
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const active = basemap === "plain" ? (theme === "dark" ? "b-dark" : "b-light") : `b-${basemap}`;
+    for (const id of ["b-light", "b-dark", "b-streets", "b-satellite", "b-terrain"]) map.setLayoutProperty(id, "visibility", id === active ? "visible" : "none");
+    // our own labels (Thai inside Thailand) replace the English reference layer; streets and
+    // OpenTopoMap carry their own baked-in names, so ours step aside there
+    LABEL_LAYERS.forEach((_, i) => {
+      if (!map.getLayer(`lbl-${i}`)) return;
+      map.setLayoutProperty(`lbl-${i}`, "text-field", labelLayout(theme)["text-field"]);
+      map.setLayoutProperty(`lbl-${i}`, "visibility", basemap === "plain" || basemap === "satellite" ? "visible" : "none");
+    });
+    const p = PALETTE[theme];
+    // the pale steel Thailand tint belongs to the light map; the dark map shows Thailand by its own unshaded ground
+    map.setLayoutProperty("thai-tint", "visibility", theme === "light" && basemap === "plain" ? "visible" : "none");
+    map.setPaintProperty("provinces-halo", "line-color", p.provinceHalo);
+    map.setPaintProperty("hillshade", "hillshade-shadow-color", p.shadow);
+    map.setPaintProperty("hillshade", "hillshade-highlight-color", p.highlight);
+    // relief fades out as the view widens: at globe and country scale the coarse DEM shades whole
+    // mountain ranges near-black, which turns the light grey map dark on a phone's wider opening view
+    map.setPaintProperty("hillshade", "hillshade-exaggeration", basemap === "satellite" ? 0.15 : ["interpolate", ["linear"], ["zoom"], 4, 0, 4.7, 0.32, 7, 0.45]);
+    map.setPaintProperty("faults", "line-color", faultColour(theme));
+    map.setPaintProperty("faults-casing", "line-color", p.faultCasing);
+    map.setPaintProperty("icold-fill", "fill-color", p.icold);
+    map.setPaintProperty("icold-line", "line-color", p.icold);
+    if (intro.current === "done") map.setPaintProperty("shake", "raster-opacity", p.shakeOpacity);
+    map.setPaintProperty("quake-sel", "circle-stroke-color", p.qStroke);
+    for (let i = 0; i < WAVES; i++) {
+      map.setPaintProperty(`quake-wave-${i}`, "circle-color", WAVE_COLOUR[theme]);
+      map.setPaintProperty(`quake-wave-${i}`, "circle-stroke-color", WAVE_COLOUR[theme]);
+    }
+    map.setPaintProperty("ins-dot", "circle-color", ["match", ["get", "level"], "alarm", p.alarm, "watch", p.watch, "offline", "rgba(0,0,0,0)", p.normal]);
+    map.setPaintProperty("ins-dot", "circle-stroke-color", ["match", ["get", "level"], "offline", p.offline, p.stroke]);
+    for (const id of [...SITE_ICON_LAYERS, "sel-lift-sites"]) map.setLayoutProperty(id, "icon-image", siteIcon(theme, latest.current.layers.columns));
+    map.setLayoutProperty("quake-epi", "icon-image", quakeIcon(theme));
+    map.setLayoutProperty("quake-mark", "icon-image", quakeIcon(theme));
+    map.setPaintProperty("columns", "fill-extrusion-color", ["match", ["get", "level"], "alarm", p.alarm, "watch", p.watch, p.normal]);
+    map.setPaintProperty("focus-mask", "fill-color", p.outside);
+    map.setPaintProperty("focus-mask", "fill-opacity", p.outsideOpacity);
+    map.setPaintProperty("focus-thai-halo", "line-color", p.thai);
+    map.setPaintProperty("focus-thai", "line-color", p.thai);
+    map.setPaintProperty("provinces", "line-color", p.province);
+    for (const id of ["province-hover-fill", "province-hover-line"]) map.setPaintProperty(id, id.endsWith("fill") ? "fill-color" : "line-color", p.select);
+    map.setPaintProperty("region-provinces", "line-color", p.regionProvince);
+    map.setPaintProperty("region-countries", "line-color", p.countryLine);
+    map.setPaintProperty("land-outside", "fill-color", p.land);
+    map.setPaintProperty("land-outside", "fill-opacity", p.landOpacity);
+    map.setSky({ "sky-color": p.sky, "horizon-color": p.horizon, "fog-color": p.fog, "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.4, "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 6, 0.4, 9, 0] });
+  }, [ready, theme, basemap]);
+
+  // layer toggles
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const vis = (id: string, on: boolean) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+    vis("faults", layers.faults);
+    vis("faults-casing", layers.faults);
+    vis("faults-hit", layers.faults);
+    const shown = layers.faultsHidden.length ? (["!", ["in", ["get", "zone"], ["literal", layers.faultsHidden]]] as never) : null;
+    for (const id of ["faults", "faults-casing", "faults-hit"]) map.setFilter(id, shown);
+    vis("icold-fill", layers.icold);
+    vis("icold-line", layers.icold);
+    // the 3D pins carry the PGA as their pole; the per-instrument extrusions stay off
+    vis("columns", false);
+    for (const id of [...SITE_ICON_LAYERS, "sel-lift-sites"]) map.setLayoutProperty(id, "icon-image", siteIcon(theme, layers.columns));
+    vis("focus-mask", layers.focus);
+    vis("land-outside", layers.focus);
+    vis("land-lo", layers.focus);
+    terrainSync.current();
+    map.setProjection({ type: layers.globe ? "globe" : "mercator" });
+  }, [ready, layers]);
+
+  // data
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    (map.getSource("quakes") as GeoJSONSource).setData(quakeFC(quakes, now));
+  }, [ready, quakes, now]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    (map.getSource("readings") as GeoJSONSource).setData(readingFC(readings));
+    (map.getSource("sites") as GeoJSONSource).setData(siteFC(readings, !!props.levelFiltered));
+    (map.getSource("columns") as GeoJSONSource).setData(columnFC(readings));
+    // filtered, every badge of the picked statuses shows, even where they touch, and a badge that stands
+    // for more than one instrument carries their number, so the map adds up to the count in the status bar
+    map.setLayoutProperty("site-icon", "icon-allow-overlap", !!props.levelFiltered);
+    map.setLayoutProperty("site-count", "visibility", props.levelFiltered ? "visible" : "none");
+  }, [ready, readings, props.levelFiltered]);
+
+  // focus on the points of one status: dim the map, glow under each point, frame them all
+  const focusLevel = props.focusLevel ?? null;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const rings = Array.from({ length: FOCUS_RINGS }, (_, i) => ["sites", "readings"].flatMap((s) => [`focus-${s}-${i}`, `focus-${s}-halo-${i}`])).flat();
+    for (const id of rings) map.setLayoutProperty(id, "visibility", "none");
+    map.setLayoutProperty("focus-dim", "visibility", focusLevel ? "visible" : "none");
+    if (!focusLevel) return;
+    // the symbols alone mark the picked status (user, 13 Dec 2026): no glow or coloured plate under them,
+    // only the map dims a little so they stand out
+    const paint = (k: number) => map.setPaintProperty("focus-dim", "fill-opacity", 0.32 * k);
+    // frame every point of the status (the visible readings are exactly those)
+    const pts = latest.current.readings.map((r) => SITE_BY_ID.get(r.instrument.siteId)).filter((x): x is NonNullable<typeof x> => !!x);
+    if (pts.length && intro.current === "done") {
+      const lngs = pts.map((p) => p.lng), lats = pts.map((p) => p.lat);
+      map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 70, pitch: 0, bearing: 0, maxZoom: 8, duration: reducedMotion ? 0 : 1200 });
+    }
+    if (reducedMotion) {
+      paint(1);
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / 600);
+      paint(1 - Math.pow(1 - k, 3));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [ready, focusLevel, reducedMotion]);
+
+  // selected event: ICOLD ring grows from the epicentre, camera frames it
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    map.setFilter("quake-sel", ["==", ["get", "id"], ""]);
+    // the map keeps to the events that matter (user, 13 Dec 2026): M4+ as badges with ripples, M3–3.9 as
+    // plain dots, and nothing under M3 (those stay in the event list)
+    map.setFilter("quake-dot", ["all", ["!=", ["get", "id"], selectedQuake?.id ?? ""], [">=", ["get", "mag"], QUAKE_DOT_MIN], ["<", ["get", "mag"], QUAKE_MARK_MIN]]);
+    for (let i = 0; i < RIPPLES; i++)
+      for (const l of [`quake-ripple-${i}`, `quake-ripple-halo-${i}`]) map.setFilter(l, ["all", ["!=", ["get", "id"], selectedQuake?.id ?? ""], [">=", ["get", "mag"], QUAKE_MARK_MIN]]);
+    map.setFilter("quake-mark", ["all", [">=", ["get", "mag"], QUAKE_MARK_MIN], ["!=", ["get", "id"], selectedQuake?.id ?? ""]]);
+    map.setFilter("quake-epi", ["==", ["get", "id"], selectedQuake?.id ?? ""]);
+    for (let i = 0; i < WAVES; i++) {
+      map.setFilter(`quake-wave-${i}`, ["==", ["get", "id"], selectedQuake?.id ?? ""]);
+      map.setFilter(`quake-wave-halo-${i}`, ["==", ["get", "id"], selectedQuake?.id ?? ""]);
+    }
+    const src = map.getSource("icold") as GeoJSONSource;
+    if (!selectedQuake) {
+      src.setData(empty);
+      return;
+    }
+    const q = selectedQuake;
+    const R = icoldRadiusKm(q.mag);
+    const ring = (km: number) => ({ type: "FeatureCollection" as const, features: km > 0 ? [{ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [circlePolygon(q.lng, q.lat, km)] } }] : [] });
+    const frame = Math.max(R, 30) * 1.9;
+    const outer = circlePolygon(q.lng, q.lat, frame, 16);
+    const lngs = outer.map((c) => c[0]);
+    const lats = outer.map((c) => c[1]);
+    // the opening flight owns the camera until it lands; the selected event is framed when picked
+    if (!latest.current.selectedSiteId && intro.current === "done") {
+      map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 40, pitch: 50, bearing: -10, duration: reducedMotion ? 0 : 1600, maxZoom: 10 });
+    }
+    if (reducedMotion || R === 0) {
+      src.setData(ring(R));
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now() + 500;
+    const step = (t: number) => {
+      const k = Math.min(1, Math.max(0, (t - t0) / 1100));
+      const e = 1 - Math.pow(1 - k, 4);
+      src.setData(ring(Math.max(0.5, R * e)));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [ready, selectedQuake, reducedMotion]);
+
+  // Ripples on every M4+ epicentre and the waves of the selected event are HTML markers animated in CSS
+  // (user, 13 Dec 2026: "กระตุก"). Driving them through layer paint meant redrawing the whole WebGL globe
+  // 25-30 times a second for ever; now the map draws only when the camera moves. The look is the same:
+  // ripples in the magnitude colour, sized by magnitude, faded by age, each on its own phase; the selected
+  // event sends white rings on a dark casing. Under reduced motion the rings stand still.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const markers: Marker[] = [];
+    const ring = (el: HTMLElement, delayMs: number) => {
+      const r = document.createElement("span");
+      r.style.animationDelay = `${delayMs}ms`;
+      el.append(r);
+    };
+    const place = (q: Quake, el: HTMLElement) =>
+      markers.push(new Marker({ element: el, pitchAlignment: "map", rotationAlignment: "map" }).setLngLat([q.lng, q.lat]).addTo(map));
+    for (const q of quakes) {
+      if (q.id === selectedQuake?.id || q.mag < QUAKE_MARK_MIN) continue;
+      let colour: string = MAG_CLASSES[0].colour;
+      for (const m of MAG_CLASSES) if (q.mag >= m.min) colour = m.colour;
+      const age = now - q.time;
+      const el = document.createElement("div");
+      el.className = "qrip";
+      el.setAttribute("aria-hidden", "true");
+      el.style.setProperty("--c", colour);
+      el.style.setProperty("--span", `${40 + Math.min(1, (q.mag - 4) / 2) * 22}px`);
+      el.style.setProperty("--op", String(age < DAY ? 0.95 : age < 7 * DAY ? 0.82 : 0.55));
+      const ph = phaseOf(q.id);
+      for (let i = 0; i < RIPPLES; i++) ring(el, -((ph + i / RIPPLES) % 1) * RIPPLE_MS);
+      place(q, el);
+    }
+    if (selectedQuake) {
+      const el = document.createElement("div");
+      el.className = "qwave";
+      el.setAttribute("aria-hidden", "true");
+      for (let i = 0; i < WAVES; i++) ring(el, -(i / WAVES) * WAVE_MS);
+      place(selectedQuake, el);
+    }
+    return () => markers.forEach((m) => m.remove());
+  }, [ready, quakes, now, selectedQuake]);
+
+  // shaking field of the selected event
+  const shakeOn = layers.heat === "shake";
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const show = shakeOn && !!selectedQuake;
+    if (show) (map.getSource("shake") as unknown as { updateImage(o: { url: string; coordinates: Corners }): void }).updateImage({ url: shakeImage(selectedQuake), coordinates: shakeCorners(selectedQuake) });
+    map.setLayoutProperty("shake", "visibility", show ? "visible" : "none");
+  }, [ready, shakeOn, selectedQuake]);
+
+  // selected site
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const id = selectedSiteId ?? "";
+    const is = ["==", ["get", "siteId"], id] as never;
+    const not = ["!=", ["get", "siteId"], id] as never;
+    for (const src of ["sites", "readings"]) for (const k of ["glow", "core", "ripple", "beam", "lift"]) map.setFilter(`sel-${k}-${src}`, is);
+    for (const l of SITE_ICON_LAYERS) map.setFilter(l, ["all", SITE_ICON_FILTER[l], not] as never);
+    map.setFilter("ins-dot", id ? not : null);
+    // rise: the symbol lifts with a small overshoot while the cone fades in, then floats gently and the
+    // ripple keeps spreading on the ground; reduced motion shows the risen state still
+    let raf = 0;
+    const t0 = performance.now();
+    const set = (lift: number, beam: number, ring: number, glow: number) => {
+      // only the layers drawn at this zoom are painted: dam badges below SITE_ZOOM, instrument dots above
+      const zoomedIn = map.getZoom() >= SITE_ZOOM;
+      if (zoomedIn) map.setPaintProperty("sel-lift-readings", "circle-translate", [0, -SEL_LIFT_DOT * lift]);
+      else map.setPaintProperty("sel-lift-sites", "icon-translate", [0, -SEL_LIFT * lift]);
+      for (const src of [zoomedIn ? "readings" : "sites"]) {
+        map.setPaintProperty(`sel-beam-${src}`, "icon-opacity", beam);
+        map.setPaintProperty(`sel-glow-${src}`, "circle-opacity", glow);
+        map.setPaintProperty(`sel-ripple-${src}`, "circle-radius", (src === "sites" ? 12 : 9) + ring * (src === "sites" ? 30 : 22));
+        map.setPaintProperty(`sel-ripple-${src}`, "circle-stroke-opacity", ring > 0 ? 0.85 * (1 - ring) : 0);
+      }
+    };
+    const back = (t: number) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+    if (id && reducedMotion) set(1, 1, 0, 0.45);
+    else if (id) {
+      let last = 0;
+      const tick = (now: number) => {
+        raf = requestAnimationFrame(tick);
+        const t = (now - t0) / 1000;
+        // the rise runs every frame; the float after it is slow, so 30 fps and nothing while the camera moves
+        if (t > 0.6 && (document.hidden || now - last < 33 || map.isMoving())) return;
+        last = now;
+        const rise = Math.min(1, t / 0.55);
+        const float = t > 0.55 ? Math.sin((t - 0.55) * 2.4) * 0.08 : 0;
+        set(back(rise) + float, Math.min(1, t / 0.4) * (0.85 + 0.15 * Math.sin(t * 3)), (t % 1.8) / 1.8, 0.42 + 0.12 * Math.sin(t * 2.4));
+      };
+      raf = requestAnimationFrame(tick);
+    }
+    const stop = () => cancelAnimationFrame(raf);
+    if (!selectedSiteId) return stop;
+    const s = SITE_BY_ID.get(selectedSiteId);
+    if (!s) return stop;
+    // a short glide, not a dive (user, 13 Dec 2026): zoom 12 at a steep tilt pulled in many new tiles and
+    // stuttered. Go to zoom 9 (or stay, if already closer), keep the bearing, tilt gently; easeTo has no
+    // zoom-out arc, so fewer tile levels load on the way
+    const zoom = Math.min(Math.max(map.getZoom(), 9), 10);
+    map.easeTo({ center: [s.lng, s.lat], zoom, pitch: 40, duration: reducedMotion ? 0 : 900, essential: true });
+    return stop;
+  }, [ready, selectedSiteId, reducedMotion]);
+
+  return <div ref={box} className="map-canvas" role="region" aria-label="แผนที่สามมิติ แสดงเหตุการณ์แผ่นดินไหวและเครื่องวัดที่เขื่อน" />;
+}

@@ -1,0 +1,552 @@
+---
+name: EWIM (demo)
+description: RID earthquake and dam-safety system. Public entry is a real dam under a navy shade with a seismograph running beneath it; the operations console (/map) is a full-screen 3D map with floating glass panes, in one light theme of blue, grey and white, as อุทกเหนือ (user's call, 13 Dec 2026; brown removed).
+colors:
+  rid-blue: "#004490"
+  rid-blue-lift: "#0a56ad"
+  night-reservoir: "#04121f"
+  on-photo: "#ffffff"
+  on-photo-soft: "rgba(255, 255, 255, 0.84)"
+  on-photo-muted: "rgba(255, 255, 255, 0.68)"
+  hairline: "rgba(255, 255, 255, 0.28)"
+  focus-sky: "#7dd3fc"
+  # operations console (/map): one light theme
+  console-bg: "#eceef1"
+  console-surface: "#ffffff"
+  console-surface-2: "#f4f5f7"
+  console-raise: "#ffffff"
+  console-ink: "#1c2229"
+  console-ink-2: "#4a525b"
+  console-ink-3: "#5d656e"
+  water-blue: "#0b4a8f"
+  water-blue-hover: "#083a72"
+  water-blue-soft: "#e6eef7"
+  seis: "#1d5fa8"
+  seis-soft: "#e6eef7"
+  seis-ink: "#0b4a8f"
+  quake-24h: "#1f5fa6"
+  quake-7d: "#6b8fb8"
+  quake-30d: "#a9bccf"
+  status-normal: "#1b7038"
+  status-watch: "#7d5a00"
+  status-alarm: "#b42318"
+  status-offline: "#5f666e"
+  status-normal-soft: "#e3f2e9"
+  status-watch-soft: "#fcf3cc"
+  status-alarm-soft: "#fde4e1"
+  status-offline-soft: "#eceef0"
+  # console: glass and the selected-event head
+  hero-from: "#0b4a8f"
+  hero-to: "#082f5e"
+typography:
+  display:
+    fontFamily: "Sarabun, Leelawadee UI, Tahoma, sans-serif"
+    fontSize: "clamp(30px, 3.5vw, 64px)"
+    fontWeight: 800
+    lineHeight: 1.45
+    letterSpacing: "-0.01em"
+  headline:
+    fontFamily: "Sarabun, Leelawadee UI, Tahoma, sans-serif"
+    fontSize: "0.62em"
+    fontWeight: 600
+  numeral:
+    fontFamily: "Sarabun, Leelawadee UI, Tahoma, sans-serif"
+    fontSize: "clamp(30px, 2.6vw, 48px)"
+    fontWeight: 800
+    lineHeight: 1
+    fontFeature: "tnum"
+  title:
+    fontFamily: "Sarabun, Leelawadee UI, Tahoma, sans-serif"
+    fontSize: "clamp(16px, 1.15vw, 21px)"
+    fontWeight: 700
+  body:
+    fontFamily: "Sarabun, Leelawadee UI, Tahoma, sans-serif"
+    fontSize: "clamp(15px, 1.1vw, 19px)"
+    fontWeight: 500
+    lineHeight: 1.55
+  label:
+    fontFamily: "Sarabun, Leelawadee UI, Tahoma, sans-serif"
+    fontSize: "clamp(14px, 1.05vw, 18px)"
+    fontWeight: 600
+  caption:
+    fontFamily: "Sarabun, Leelawadee UI, Tahoma, sans-serif"
+    fontSize: "clamp(13px, 0.95vw, 15px)"
+    fontWeight: 500
+rounded:
+  hairline: "2px"
+  sm: "6px"
+  control: "10px"
+  md: "12px"
+  panel: "14px"
+  sheet: "16px"
+  pill: "9999px"
+spacing:
+  inline: "10px"
+  cluster: "clamp(18px, 2vw, 36px)"
+  page-gutter: "clamp(28px, 5vw, 96px)"
+components:
+  button-primary:
+    backgroundColor: "{colors.rid-blue}"
+    textColor: "{colors.on-photo}"
+    typography: "{typography.title}"
+    rounded: "{rounded.md}"
+    padding: "clamp(13px, 1vw, 18px) clamp(24px, 2vw, 36px)"
+  button-primary-hover:
+    backgroundColor: "{colors.rid-blue-lift}"
+  login-pill:
+    backgroundColor: "rgba(255, 255, 255, 0.94)"
+    textColor: "{colors.rid-blue}"
+    rounded: "{rounded.pill}"
+    height: "42px"
+    padding: "0 18px"
+  login-pill-hover:
+    backgroundColor: "{colors.rid-blue}"
+    textColor: "{colors.on-photo}"
+---
+
+# Design System: EWIM (demo)
+
+## Overview
+
+**Creative North Star: "The Dam at Dusk, Listening"**
+
+The world is a real dam, photographed full bleed, with the night drawn over it from the left and from below. Everything the visitor reads sits directly on that photograph in white, anchored bottom left, and a thin seismograph line runs across the full width beneath it like a drum recorder that never stops. The photograph is the surface; there is no card, panel or modal between the visitor and the dam.
+
+The system is RID's: one institutional blue (the brand blue shared with ewim-admin-web) is spent on the single action that matters, and Sarabun carries every word, heavy for the name and the numbers, quieter for the labels. The welcome layout follows the sibling demo demo-rio-northern, pinned by the user; the build differs from the direction contract in small values (title 30 to 64px instead of 32 to 68px, a 700ms rise instead of 600ms, the photo settling from 1.07 instead of 1.06), and the build values are the ones recorded here.
+
+The old EWIM site's modal over a blurred map is the confirmed rejection: the entry is the place itself, not a dialog floating over a placeholder.
+
+**Key Characteristics:**
+- Full-bleed dam photograph under a navy gradient shade, content bottom left.
+- White type on photo, with hierarchy by white opacity rather than by hue.
+- RID blue reserved for the primary action, the login pill's hover and text selection.
+- Sarabun at 800 for the title and the figures; tabular numerals.
+- A live seismograph strip as the one continuous motion; all motion off under reduced motion.
+
+## Colors
+
+A night palette: one deep navy shade, one institutional blue, and a ladder of whites laid over a photograph.
+
+### Primary
+- **RID Blue** (`rid-blue`): the brand blue of RID and ewim-admin-web. Fills the primary "enter" button, colours the login pill's label, fills the pill on hover, and is the text-selection colour.
+- **RID Blue, Lifted** (`rid-blue-lift`): hover state of the primary button only; a slightly lighter, brighter step so the press reads against the dark shade.
+
+### Neutral
+- **Night Reservoir** (`night-reservoir`): the page ground, the browser theme colour, and the colour of the shade gradients over the photograph (at 0.86 to 0.08 alpha from the left, 0.88 to 0 from the bottom; 0.95 to 0.45 bottom-up on narrow screens).
+- **On-Photo White** (`on-photo`): the title, the figures and button labels.
+- **On-Photo Soft** (`on-photo-soft`): the subtitle line and fact labels.
+- **On-Photo Muted** (`on-photo-muted`): tertiary detail such as the event timestamp.
+- **Hairline** (`hairline`): the vertical dividers between facts.
+- **Focus Sky** (`focus-sky`): the global focus ring and plain text links on placeholder pages; a light sky blue chosen because RID Blue disappears on the navy shade.
+
+### Named Rules
+**The One Blue Rule.** RID Blue appears on one action per screen (the primary button) plus the login pill's text and hover. It never tints backgrounds, borders or text blocks.
+
+**The White Ladder Rule.** Hierarchy on the photograph comes from white at full, 0.84 and 0.68 opacity. New text on photo picks a rung of that ladder rather than a new hue.
+
+## Typography
+
+**Display Font:** Sarabun (with Leelawadee UI, Tahoma, sans-serif)
+**Body Font:** Sarabun (same stack)
+
+**Character:** One Thai-first humanist family across every role, loaded at weights 400 to 800 with Thai and Latin subsets. Weight does the work that a second family would: 800 for the system name and the figures, 500 to 600 for everything that explains them.
+
+### Hierarchy
+- **Display** (800, clamp(30px, 3.5vw, 64px), 1.45, -0.01em): the product name; Thai tone marks and tails (ฐ ญ) need the taller line so stacked lines never touch, and the subtitle sits 0.4em below at 1.5; balanced wrapping and a soft text shadow so it holds over any part of the photograph. 27px under 720px.
+- **Headline** (600, 0.62em of the display, On-Photo Soft): the second line of the product name, set as a block span inside the title.
+- **Numeral** (800, clamp(30px, 2.6vw, 48px), 1, tabular figures): the fact figures (instruments, dams, magnitude).
+- **Title** (700, clamp(16px, 1.15vw, 21px)): primary button label; the login pill uses 700 at 15px.
+- **Label** (600, clamp(14px, 1.05vw, 18px)): fact labels, set after their figure on the baseline.
+- **Caption** (500, clamp(13px, 0.95vw, 15px)): the simulated-data note; the photo credit drops to 12px.
+
+### Named Rules
+**The Heavy Name Rule.** Only the product name and the figures take weight 800. Everything else stays at 700 or below so the two heavy elements read as the page's subject and its evidence.
+
+**The Tabular Figures Rule.** Every figure that may be compared or updated uses tabular numerals.
+
+## Layout
+
+A single full-viewport stage (100dvh), content anchored bottom left in a block of at most 1100px. Page padding is the page gutter on the sides, 96px at the top (84px narrow) and clamp(88px, 13vh, 150px) at the bottom (132px narrow), which leaves a band for the seismograph strip under the content. The login pill is absolutely placed top right at clamp(20px, 3vw, 40px) by clamp(20px, 3vw, 48px); the photo credit sits in the bottom-right corner, 14px by 10px from the edges. The login pill does not leave the page: as in อุทกเหนือ, it opens a sign-in card (src/app/login-pop.tsx) that grows out of the pill (460ms, Web Animations) and shrinks back into it on close (Escape, the × button, or a click on the dimmed photo). The card is the same size as อุทกเหนือ's: white, 440px wide and at least 640px tall (both capped by the viewport), 20px radius, set 14px under the pill and inset from the screen edge on desktop (full width with 12px margins on phones); the photo dims (no blur) behind it while the pill stays above the shade. It holds the RID logo, "เข้าสู่ระบบเจ้าหน้าที่", two read-only demo fields and the blue "เข้าสู่ระบบ" button, which opens /map.
+
+From 1100px the block is centred on one axis inside the left half of the photo; from 1400px that column runs from clamp(24px, 9vw, 200px) to 56% of the width, which moves the block in from the left edge so it balances the dam and the sign-in card on the right (user's call, 12 Dec 2026). The content stacks: logo lockup (logo, 3px vertical rule, title), facts row (clamp(32px, 3.6vw, 60px) below the name; the developer credit line was removed at the user's request, 12 Dec 2026), simulated-data note, actions. The facts row is a wrapping flex row; each fact is figure then label on a shared baseline, separated by hairline dividers with the cluster gap on each side.
+
+At 720px and below: the lockup stacks vertically and drops its rule, the shade switches to a single bottom-up gradient, the photo shifts its focal point to 70% 40%, and the third fact (the latest event) wraps to its own full-width line without a divider. All sizes in between are fluid clamps tied to viewport width, so the layout scales to control-room displays without a breakpoint.
+
+## Elevation & Depth
+
+Depth comes from the photograph and the shade, not from stacked surfaces. The only shadows separate an object from the photograph behind it: the login pill, the primary button, the logo (as a drop-shadow filter) and the white type (as text shadows). The seismograph sits between the shade and the content (z-index -1 above the shade's -2 and the photo's -3).
+
+### Shadow Vocabulary
+- **Pill lift** (`box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28)`): the near-white login pill.
+- **Action lift** (`box-shadow: 0 8px 22px rgba(0, 20, 50, 0.45)`): the primary button; navy-tinted so it sinks into the shade.
+- **Logo lift** (`filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.45))`): the RID logo.
+- **Type halo** (`text-shadow: 0 2px 16px rgba(0, 0, 0, 0.45)`): the display title; the photo credit uses a tight `0 1px 3px rgba(0, 0, 0, 0.6)`.
+
+### Named Rules
+**The Lift-Off-Photo Rule.** A shadow exists only to pull one object off the photograph. No panels, no layered cards, no shadow used for state.
+
+## Shapes
+
+Soft but institutional. The primary action has gently rounded corners (12px); the login pill is fully round (9999px); the lockup's rule is a 3px bar with 2px rounding. Dividers are 1px hairlines. The seismograph is the one organic line: a 1.3px non-scaling white stroke with rounded joins, faded out at both ends by a horizontal mask (transparent to solid over the outer 6%).
+
+## Components
+
+### Buttons
+Confident and few: one primary per screen, one pill for sign-in.
+- **Shape:** gently rounded (12px).
+- **Primary:** RID Blue fill, white 700 label, padding clamp(13px, 1vw, 18px) by clamp(24px, 2vw, 36px), 12px gap to a trailing arrow icon at 1.15em, action lift shadow.
+- **Hover / Focus:** fill steps to RID Blue, Lifted over 150ms; the arrow slides 4px right over 200ms on the expo ease-out. Focus is the global 3px Focus Sky ring at 3px offset.
+
+### Login Pill
+- **Style:** near-white fill (white at 0.94), RID Blue 700 label at 15px, 42px tall, 18px horizontal padding, an 18px stroked sign-in icon with 8px gap, pill lift shadow.
+- **Hover:** inverts to RID Blue fill with white label over 150ms.
+- **Placement:** always top right, fades in at 500ms.
+
+### Logo Lockup (signature)
+The RID logo at clamp(84px, 7.5vw, 136px), a 3px white rule at 0.55 opacity stretched to the title's height, then the two-line product name. Gap clamp(18px, 2vw, 32px). Under 720px it stacks and the rule is hidden.
+
+### Facts Row (signature)
+Figure-first pairs: the numeral sits before its label on a shared baseline, 10px apart; facts are divided by hairlines. The event fact pairs its magnitude with a two-line label (place, then the timestamp in On-Photo Muted at 0.82em). Directly beneath it sits the simulated-data note in caption type, because demo figures must never read as live.
+
+### Seismic Trace (signature)
+A deterministic seismogram (background noise with one P and S arrival and a decaying coda), drawn as a white polyline at 0.62 opacity over a faint 1px baseline at 0.12. It spans the full width, clamp(60px, 9vh, 96px) tall and 34px above the bottom (52px tall, 68px up on narrow screens). It is decorative and hidden from assistive tech.
+- **Motion:** draws in left to right by clip over 2.2s, then scrolls as a drum (two tiled copies, 48s linear loop). The event burst, overdrawn at 2.2px full white, flashes once at 2.7s.
+
+### Entrance
+The photo settles from scale 1.07 with blur and dimming over 2.4s. Content blocks rise 18px with a 4px blur clearing over 700ms, staggered 90ms apart from 250ms. Everything uses `cubic-bezier(0.16, 1, 0.3, 1)` and is switched off under `prefers-reduced-motion`.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** put content straight onto the shaded photograph in white, bottom left, max 1100px wide.
+- **Do** spend RID Blue on exactly one primary action per screen (The One Blue Rule).
+- **Do** build text hierarchy from the white ladder (1, 0.84, 0.68) and Sarabun weight.
+- **Do** set figures in Sarabun 800 with tabular numerals, and place the simulated-data note right under any demo figures.
+- **Do** use the 3px Focus Sky ring at 3px offset for every focusable element.
+- **Do** drive all entrance and signature motion from `cubic-bezier(0.16, 1, 0.3, 1)` and disable it under reduced motion.
+
+### Don't:
+- **Don't** float the entry in a modal or panel over a blurred map; that is the old site's welcome, which this world replaces.
+- **Don't** use RID Blue for backgrounds, borders or body text, or for focus rings on the navy shade.
+- **Don't** add shadows except to lift a single object off the photograph (The Lift-Off-Photo Rule).
+- **Don't** add a second continuous animation alongsid## Operations Console (/map)
+
+**North Star: "The Glass Control Room".** The console keeps the old EWIM arrangement people already know: the 3D map fills the screen and every tool floats over it. The navbar, map controls and camera follow the sibling demo อุทกเหนือ (demo-rio-northern), pinned by the user on 11 Dec 2026. Mode is Operate: stable positions and scanability win, and the spectacle is spent on the selected-event head and its rolling seismograph. An earlier build that framed the map beside a ledger was rejected as too far from EWIM. Violet was tried for seismic data and rejected, and so, later, was dark earth brown, then slate; after a blue-only spell, brown came back on 13 Dec 2026 as the smallest share of one light theme (white > grey > blue > brown); the dark theme and its toggle were removed the same day.
+
+### Composition
+- **Navbar (transparent).** No bar, only a soft scrim from the top edge (white) so the title reads over any basemap. The navbar carries no theme colour of its own. Left: a white glass pill (the same as the search and the right-hand pills) holding the RID logo at 46px, a 1px divider, then the name on two lines; the pill keeps the name readable over the light map and over the black space around the globe (13 Dec 2026). On phones the pill is just a round frame for the logo. Centre: a 46px glass search pill, up to 440px wide. Right: the map-theme switch (one white glass pill holding two buttons, sun "สว่าง" and moon "มืด", the picked one filled RID blue; icons only on phones, 44px each), and a blue "ตารางผลกระทบ" pill. The switch replaced the simulated-data pill on 13 Dec 2026; the "ข้อมูลจำลอง" label lives on in every panel footer.
+- **Left: the event column.** A floating panel built the same way as the tool panel on the right:
+  - 400px wide (360px under 1180px), just under the navbar and above the stats bar
+  - pane surface, 1px line, 20px radius on every corner, the glass shadow; no fade and no side line
+  - a header row: a blue-soft circle with the wave icon, the blue title with a one-line summary, and the ทั้งหมด pill
+  - a scrolling body of cards (the surface, 14px radius), with the scrollbar on the left edge, away from the map: a ช่วงเวลาและขนาด card (range chips and magnitude select; the timeline chart was removed at the user's request on 12 Dec 2026), the selected-event card, then a ลำดับเหตุการณ์ card with the rail
+  - list first, detail on demand: under the filter card the panel shows a summary list of every event in range (count in the card title). Each row is a bordered 56px card with a magnitude tile in its class colour (M and the value in navy), the place, date, time and depth, a blue-soft "ต้องตรวจเขื่อนในรัศมี ICOLD" tag from M4, and the time-ago with a chevron. Choosing a row, or an event on the map, opens the detail (the selected-event card) under a blue-soft "รายการเหตุการณ์" back pill; the back pill returns to the list
+  - every card in both panels has a 1px line on all four edges, and the scroll body leaves 12px under the last card
+  - on mobile it becomes a bottom sheet with rounded top corners
+
+  The user asked for cards inside the panel to match the right side, so the detector's nested-cards finding here is intentional. It holds, top to bottom:
+  - the title "เหตุการณ์แผ่นดินไหว" in an outlined wave icon, and a "ทั้งหมด N" text link that opens the table sheet
+  - the range chips (24 ชม. / 7 วัน / 30 วัน; the active one is filled blue) and the magnitude filter
+  - (timeline chart removed from the panel; the Timeline component stays in console.tsx, unused, with its keyboard model: one tab stop, ←/→ step, Home/End, 24px hit areas)
+  - the magnitude-over-time spikes, drawn at the column's own width so the dates stay legible
+  - the selected-event box (below)
+  - "ลำดับเหตุการณ์": a seismic rail. A faint blue line runs down the list; each event is a node whose size and colour are its magnitude class. The selected one is ringed blue.
+  - Choosing a dam turns the column into the dam page, with a way back to the event.
+- **Selected-event box.** One surface with a 16px radius and a soft shadow. Only its head is drenched in water blue: the white magnitude seal (blue figures, two expanding rings), the place, the time and how long ago, then depth, coordinates and source. Below the head, on the plain surface:
+  - a seismograph strip on surface-2: the caption names the dam and instrument in blue ink; the blue record draws itself, then keeps rolling left under a fixed blue pen on the right edge, like a drum recorder
+  - two plain figures split by a 1px hairline: the ICOLD radius in blue and the dams over 0.02 g in a lighter blue. No boxes and no side stripes
+  - "เขื่อนที่รับแรงสั่นมากที่สุด" with the top three dams
+- **Bottom: the instrument stats bar (as in อุทกเหนือ).** One glass pill, centred, with segments split by hairlines: total instruments (blue figure, dams and stations beside it), the peak PGA in 24 hours (blue figure), then ปกติ, เฝ้าระวัง, เตือนภัย, ออฟไลน์ with glyph and count. เฝ้าระวัง and เตือนภัย sit on their soft status fills. Each status segment toggles that level on the map; a hidden one turns dashed and faded.
+- **Right: the tool rail (as in อุทกเหนือ).** Three 62px tiles stacked down the right edge: แผนที่, ชั้นข้อมูล, เกณฑ์. The active tile is filled blue, and its 300px panel opens to its left:
+  - แผนที่: a 2×2 basemap grid with small swatches (แผนที่เรียบ, ภูมิประเทศ, ดาวเทียม, ถนน), and switches for ภูมิประเทศ 3 มิติ, ลูกโลก and the watch-area shade
+  - ชั้นข้อมูล: the heatmap (ความรุนแรงการสั่น, on by default, or off) with its colour key, and switches for faults, the ICOLD ring and PGA columns
+  - เกณฑ์ (open by default on desktop): the four ICOLD levels with their PGA rules on soft status fills, the magnitude list (class colour, size and ICOLD radius), the age-fade key, and the heatmap key
+- **Map controls.** Bottom right, under the rail: the zoom pair joined in one 40px column, then หันทิศเหนือ (north up and flat), มุมมองรวมประเทศไทย and เต็มจอ (also on the F key). The scale sits bottom left; credits fold into an (i).
+- **Table sheet.** A modal over the map with tabs ผลกระทบรายเขื่อน (the dam × event matrix, sticky dam column, cells with log-scale bars) and รายการเหตุการณ์ (with CSV export). Escape closes it, then the tool panel, then the dam page.
+- **Up to 1180px.** The column narrows to 380px. The stats bar drops the peak-PGA segment and the small notes.
+- **Up to 760px.**
+  - The status segments become a scrolling chip row under the navbar.
+  - The event column becomes a bottom sheet of at most 50dvh, without the spikes.
+  - The tool rail stays on the right under the chip row; its panel opens beside it.
+  - The map controls are hidden, as in อุทกเหนือ.
+  - Targets are 44px.
+
+### Camera (อุทกเหนือ)
+- **Opening:** pitch 45°, bearing −8°; max pitch 80°; terrain exaggeration 1.6.
+- **Zoom buttons:** 300ms.
+- **North:** returns to bearing 0 and pitch 0 over 800ms.
+- **Home:** frames Thailand at 45° / −8° over 1600ms.
+- **Choosing an event:** frames its ICOLD circle at pitch 50° and bearing −10° over 1600ms, maximum zoom 10.
+- **Choosing a dam:** flies to zoom 12, pitch 62°, bearing −18° over 1800ms.
+- **Framing:** every camera move is padded by the panes on screen, so the subject never lands under a pane.
+- **Reduced motion:** every move jumps.
+
+### Colour roles
+- **Water Blue** (`water-blue`) is the theme: dams, reservoirs, the Thailand outline, every action, the event band (`hero-from` to `hero-to`) and pressed controls.
+- **Palette (user's call, 13 Dec 2026): blue, grey and white only, as อุทกเหนือ.** White owns the cards. Grey comes from the map and the frosted glass over it, hairlines and secondary text. RID blue carries actions, headings, icon tiles and the selected-event head. No brown anywhere.
+- **Three steps, never white on white (user, 13 Dec 2026: zoomed in with a panel open the page read all white).** Thailand's ground on the plain basemap is pale steel: the light canvas at brightness 0.92 under a #b9c9dc wash (0.42 at zoom 5 easing to 0.2 at zoom 12), with the hillshade raised to 0.45. The panes (event column, tool panel, left stack head, event detail) are steel glass, rgba(221,230,240,0.9) with a 14px blur, a white 0.55 hairline and a two-step neutral shadow; their round icon tiles turn white. The cards stay flat white on top. This replaces the pale grey 0.84 glass below.
+- **Panes, as อุทกเหนือ** (demo-rio-northern css/cards.css `.mp`; user, 13 Dec 2026): the right tool panel and the left stack's title card are pale grey glass, rgba(244,247,250,0.84) with no blur, a white 0.6 hairline, 20px radius and a soft 0 8px 22px lift. The head has a 40px round #e3edf8 icon tile with a blue glyph, an RID blue title and a blue subtitle (#24507f, the solid form of rio's blue at 0.7, so it keeps 5:1 on glass over the darkest map). The footer is white 0.45 with ink-2 text.
+- **Cards** are flat white, 14px radius, no border and no shadow, one per section. Anything inside a card (toggle rows, the heatmap scale, the fault chips, list rows) sits on #f6f8fa, 10px radius, no border; segmented controls sit on #eef2f6 with the active option filled RID blue. Event cards float on the map on their own, so they keep a soft 0 2px 8px lift; the selected one gets a full 2px blue inset ring. Both sides balance: the two rails and the two stacks start 22px under the navbar and end on the same line 96px above the bottom.
+- **Seismic blue** (`seis`, `seis-ink`, `seis-soft`, the `quake-*` age steps; CSS `--c-seis*`, `--c-q*`) is a brighter step of the water blue for seismic chrome: the seismograph record, the rail's age steps and the ICOLD ring on the map.
+- **Data scales (user-specified, 11 Dec 2026; defined in src/lib/ewim-data.ts):**
+  - Magnitude classes, one per ICOLD radius step: < 4 `#f2ec3a`, 4–4.9 `#f0d200`, 5–5.9 `#f2b400`, 6–6.9 `#d99a26`, 7–7.9 `#fb8a00`, ≥ 8 `#ff5a00`, with a `#2a1d08` outline. Used by quake dots, the selected epicentre, timeline bars and the event rail. Age is shown by fading (24 h 0.95, 7 d 0.82, 30 d 0.55), not by hue.
+  - Station status fills: ปกติ `#1b7a3a`, เฝ้าระวัง `#f5c400`, เตือนภัย `#d92d20` (red, user's call), ออฟไลน์ `#737373` (map badges, glyphs, bars). Text uses the darker `status-*` tokens so it passes 4.5:1; yellow badges carry a dark glyph.
+  - Shaking field (heatmap): estimated PGA on a log scale. Nothing is painted below 0.0017 g (USGS ShakeMap "not felt"); `#6cc46a` fades in from 0.0017 to 0.006 g (alpha 0 → 0.55), then 0.02 g `#f0d23a` (ICOLD watch) → 0.07 g `#f08a2c` → 0.2 g `#d6302a` (ICOLD alarm). No blue: it would read as water and paint the whole country for shaking nobody feels (user decision, 11 Dec 2026).
+- **Status** (`status-*` on their `-soft` grounds) is used only for the four ICOLD levels, and always with a glyph.
+- **Glass:** panes are white at 0.92 to 0.97 with a 14px blur. Shadows are neutral grey, never coloured glows.
+- **Theme through accents, not fills.** Blue shows in type, outlines and icons, never as filled heads. The tool rail, tool panel and map buttons have a 1.5px water-blue outline with blue titles and icons. Every heading is water blue (column, panel and section titles). The brighter seismic blue stays on seismic chrome only. The event column header is a 42px tile holding the wave icon, the title, a one-line summary (count in range and time since the latest event), and a blue-soft "ทั้งหมด" pill; a blue hairline fading to the right sits under it. The active range chip is filled blue. The only drenched surface is the selected-event head.
+- **Light basemap and layering:** the near-white canvas is dimmed (brightness max 0.8, contrast +0.12) and the map ground is blue-grey `#c2ccd7`. Each layer gets its own value: the column `rgba(234,240,247,.95)`, floating glass near-white at 0.97 with a deeper two-step shadow, inner strips surface-2 `#eaeff5`, lines at 0.15 / 0.26. White never sits directly on white.
+- **Never a side stripe.** No thick left or right edge on cards, tiles, rows or callouts, even to carry a theme colour.
+- **Theme:** the panes, cards and controls have one light theme (`<html data-theme="light">` is fixed, ThemeScript clears the old `ewim-theme-2` key; the native list follows `color-scheme: light`). Only the MAP switches (user, 13 Dec 2026): `PALETTE.dark` is the dark map (Esri World_Dark_Gray_Base as `b-dark`, black shade outside Thailand, light labels, blue outline) and is the default; `PALETTE.light` is the earlier light map (World_Light_Gray_Base at brightness 0.92, the steel `thai-tint` on Thailand, dark labels on white halos, brown borders). The choice is kept in localStorage `ewim-map-theme`. Label images and badge sprites are drawn for both themes up front, so switching only changes paint and layout properties.
+
+**The Contrast Floor Rule.** Every text and ground pair holds 4.5:1, including type on the event band and white on the blue range chip.
+
+### Motion
+One grammar, exponential ease-out (`cubic-bezier(0.16, 1, 0.3, 1)`).
+- **Entrance:** the navbar drops in. The event column slides in from the left, the tool rail from the right, and the stats bar rises; rail rows stagger in.
+- **Choosing an event (signature):**
+  - the band re-enters and the magnitude counts up
+  - the seismogram draws over 2.4s
+  - the top-five bars grow in order of distance from the epicentre, about 3ms per km
+  - the camera frames the ring, and the ring grows over 1.1s
+- **Continuous:** two rings expand from the magnitude seal, and the selected timeline spike pulses. Nothing in the navbar loops.
+- **Small:**
+  - lists slide in
+  - cards lift 1px on hover
+  - map buttons scale to 1.06 on hover and 0.95 on press
+  - switches slide their knob
+- **Reduced motion:** nothing travels, scales, draws or loops. Panes, lists, the sheet and table rows fade over 0.25s. The seismogram and bars appear whole, the rings are hidden, and colour transitions stay.
+
+### Type
+Sarabun throughout:
+- navbar name 18px at 800, subtitle 14px at 600
+- pane titles 15 to 17px at 800
+- event place 18px at 800
+- magnitude seal 27px at 800
+- tile counts 24px at 800
+- body 13 to 14px
+- labels 12 to 12.5px
+
+Every figure uses tabular numerals.
+
+### Shape and depth
+Radius scale:
+- `sm` 6px: basemap and heat buttons
+- `control` 10–12px: map buttons, tiles, list cards
+- `panel` 16px: event band, stats bar, tool tiles and panel, sheet
+- `pill`: navbar pills, chips and the search
+
+The magnitude seal and the layers button are circles. Elevation is the glass shadow only. The event band runs edge to edge inside its pane, so it does not read as a card inside a card.
+
+**Scrollbars (whole site, globals.css).** A slim pill thumb in the page ink at about 26%, blue on hover and drag, with no arrow buttons and no track box. Firefox gets the thin native bar in the same ink.
+
+**Dropdowns.** The closed select:
+- a 36px control on the raised surface
+- a blue chevron that turns over when open
+- a blue-soft fill on hover
+- 44px tall on mobile
+
+Where the browser supports a customizable select (appearance: base-select), the open list is our own:
+- a raised surface with a 12px radius and the glass shadow
+- 34px rows with a 10px radius
+- a blue-soft fill on hover and a blue check on the chosen row
+- a short fade-in when it opens
+
+Elsewhere the native list follows the theme through color-scheme.
+
+### Map
+MapLibre with AWS terrarium DEM (terrain exaggeration 1.6, plus hillshade that fades in from zoom 4 to 4.7 so the coarse low-zoom DEM never darkens the grey map). Basemaps: plain (Esri Canvas light grey, neutral (saturation −0.4, brightness 0.96)), terrain (OpenTopoMap), satellite (Esri World Imagery), streets (Esri World Street Map). Space around the globe is black (sky #000, horizon #0a1626, a blue atmosphere haze #4f7fb5; user's call, 13 Dec 2026). The map opens on a clean globe (globe projection, the disc filling ~78% of the shorter side, centred on Thailand): navy sea, slate land, white Thailand, and no names, markers, faults, borders or overlays. The globe always opens as the Earth, never an empty disc: its continents come from a small local file (public/data/world-land-110m.geojson, Natural Earth 1:110m land, 76 KB) that fades out between zoom 3.4 and 4.5 as the detailed country tiles take over. Its islands that straddle 180° (Fiji, Chukotka, Wrangel) are cut into two pieces at the antimeridian, and the world-wide shade outside Thailand draws without antialiasing: a ring that jumped from 179° to −180°, and the shade's own edge along 180°, each drew a thin line round the globe (user, 14 Dec 2026). The canvas is hidden with no transition (a transition set together with it faded the empty disc out, a blue flash); the 0.45 s fade-in is set only when the flight starts. The map canvas is hidden from the moment the map is created (before its style loads, when it would be an empty water-coloured disc) and stays hidden until that file has drawn, plus up to 1.5 s for the remote tiles and names (5 s hard cap), fades in over 0.45 s, and 0.25 s later makes one straight ease in to the home view (no zoom-out arc, so far fewer tile levels load on the way): Thailand whole with the neighbours around it (94–108.5°E, 5–21°N), pitch 30°, bearing −6° (2.8 s, cubic ease-in-out; the hillshade and the 3D terrain stay off during the flight and ease in 0.75 s after landing, because elevation tiles are the heaviest load and made the flight stutter; user, 13 Dec 2026). A drag, wheel or key during the opening ends it where the user took over; reduced motion jumps straight to the home view. During the flight the names, markers, faults, borders and overlays fade in with the zoom (from 45% to 90% of the way from the globe zoom to the home zoom); on landing they are at their normal strength, and only then do the panels come in. They are laid out from the start, hidden with every animation paused, and landing only sets data-intro="done" on the console element (no React re-render on that frame), so nothing heavy lands on the last frames of the flight (navbar, then the left column, the right rail and panel, then the status bar and map buttons, 60 ms apart, a 0.5 s rise and fade). "มุมมองรวมประเทศไทย" returns to the same view. Once landed, the map is fenced to the watch area, as in อุทกเหนือ: zoom-out stops where Thailand and every country whose earthquakes reach it are in view (Myanmar, Laos, Cambodia, Vietnam, Malaysia, the Andaman–Sumatra subduction zone), panning is bounded, and basemap tiles are only fetched near it. Thailand is the one place that stands out: clear of any shade, outlined in Water Blue with a soft halo. Every other country looks the same (user, 13 Dec 2026): the sea is deep navy (#0f2844 at 0.94 over the basemap) and land is slate (#566170 at 0.96, Natural Earth country polygons from the MapLibre demo tiles), so land and water read apart at a glance; country borders are light (#dde3ea) and the islands and coasts carry their own country names (Andaman and Nicobar Islands (India), Sumatra (Indonesia), southern Myanmar), shown only from zoom 6 so the opening view is not crowded; names under it (neighbours' cities, countries, seas) flip to light ink on a dark halo, while Thai province names stay dark on white that the layers card can switch off. Labels are our own, not the English Esri reference layer: Thai province names inside Thailand (the strongest text on the map), Thai country and sea names, and the neighbours' cities in their romanised names, quieter. They are drawn to canvas images in Sarabun because MapLibre's glyph renderer cannot stack Thai vowels and tone marks; they step aside on the streets and OpenTopoMap basemaps, which carry their own names. The image sits inside `text-field` so a name that is blocked by a marker moves round its point (below, above, the sides, the corners) instead of vanishing; names draw above fault lines and under every marker. Province borders (Natural Earth 1:10m admin-1, src/lib/thai-provinces.json) are thin and quiet under the national outline. Faults are the real active-fault traces of the Department of Mineral Resources (กรมทรัพยากรธรณี 2562; 590 lines in 16 zones, from EWIM via demo-fdsn), simplified to ~60 m in public/data/fault-lines.geojson. Each zone has its own colour (FAULT_ZONES in src/lib/ewim-data.ts): none is brown, yellow or orange, which belong to the magnitude scale, and none is the status red. Each line is solid over a thin contrasting casing, with no dashes. The layers panel lists the zones under the fault switch as chips in their map colour; a chip switches its zone off (the chip fades and its swatch goes dashed). The tooltip gives the fault, its zone, length and MCE. Data: src/lib/place-labels.json (Natural Earth 1:10m populated places, Thai names added). Geometry: src/lib/focus-region.json, built from Natural Earth 1:50m. The heatmap is the shaking field of the selected event: PGA estimated from magnitude, depth and distance (the same attenuation the mock readings use), drawn at the same full strength over Thailand and its neighbours (94–107°E, 4.5–23.5°N), so an epicentre across the border reads as clearly as one in Thailand; it fades out over the last 10% toward the edges of that box, so it never ends in a straight cut; it sits above the hillshade and the outside shade, under every border, name and marker, at 0.82 (user, 13 Dec 2026; it used to sit under both and came out washed). Two demo cases show it off: M8.1 in Shan State, Myanmar, near the Chiang Rai border, and M6.4 at Si Sawat, Kanchanaburi, both more than a day old so the 24-h station status is unchanged. It is on by default; it is never interpolated from the stations. There are no PGA columns or poles on the map; the user asked for them removed on 11 Dec 2026. PGA lives in the tooltip, the event column and the dam page.
+
+**Map symbols (src/app/map/site-icons.ts).** Every kind of object has its own silhouette, so it reads before its colour:
+- เขื่อน: a rounded square with a stepped-spillway glyph
+- อ่างเก็บน้ำ: a water drop with two waves
+- สถานีตรวจวัด: a hexagon with signal arcs
+- the selected epicentre: a circle with a seismogram glyph in its magnitude-class colour; other quakes stay plain circles coloured and sized by magnitude
+
+Site fills carry the ICOLD level in deep tones so the white glyph always reads. The outline is white.
+
+Each symbol is a raised 3D badge that always faces the viewer: lit from the top (gradient, gloss, a bevel lip, a glyph with a cast shadow), with a soft contact shadow just under it. No pole or stick under the badge.
+
+Past zoom 10.5 the badges give way to the individual instrument dots.
+
+Other quakes are dots sized and coloured by magnitude class with a crisp navy outline (heavier from M4) and faded by age. From M4, the ICOLD inspection threshold, a dot also carries a small seismogram badge (the epicentre badge at about half size), so it reads as an earthquake without the legend. Hovering any quake names it as แผ่นดินไหว with its magnitude, place, time and depth; a click selects it.
+
+The selected epicentre sends out seismic waves: three solid rings in the event's magnitude colour that spread from the badge and fade, one every ~0.9 s (still rings under reduced motion). The ICOLD radius is a quiet solid line; no dashed rings anywhere. Badges never stack: site badges collide and the worst ICOLD level keeps its spot (the rest appear as you zoom in), the epicentre badge clears the space around itself, and the selected quake drops its plain dot so only the badge marks it.
+
+The เกณฑ์ panel's legend draws the same silhouettes. Selecting an event frames its ICOLD radius and grows the ring over 1.1s; under reduced motion the camera jumps and the ring appears at full size.
+
+### Console do's and don'ts
+- **Do** keep the composition: events on the left, instrument status along the bottom, tools on the right, the map behind everything.
+- **Do** give every on-map object a non-pointer path: search, the status tiles, the top-five list, the event cards, the timeline and the table sheet.
+- **Do** keep the simulated-data badge visible on every console view (the navbar pill; on phones the event band still marks its source as จำลอง).
+- **Don't** make the panes or cards dark: the theme switch changes the map only. Status and magnitude keep their data colours.
+- **Don't** give the navbar a solid bar or a looping indicator.
+- **Don't** box content inside a pane, or introduce a radius outside the scale above.
+
+### Panels v5 (13 Dec 2026)
+
+- **Cards** in both floating panels are a darker grey (`#dde2e8`) with a 1px line on all four edges and a soft two-layer shadow. The header, body and cards share one 12px edge inset; cards sit 10px apart.
+- **No text straight on grey.** Lists, legends, keys, switches and the selected-event card sit on white inner cards (10px radius, hairline border), so text never sinks into the grey.
+- **Headings** (panel titles and card titles) are plain dark blue `#0b3a70`, no outline or shadow (the white outline was dropped with the brown, 13 Dec 2026).
+- **List mode:** the event list scrolls inside its own card, so the card's rounded bottom edge stays in view.
+- **Motion:** cards rise in (8px, 380ms, ease-out-expo) one after another when a panel opens or its view changes; the first ten list rows follow with a 25ms stagger. Rows lift 1px on hover. Everything is off under `prefers-reduced-motion`.
+- The range chips are UI, not seismic data, so they stay blue.
+
+### Left menu v6 (13 Dec 2026)
+
+- The left side mirrors the right: a **rail of two tiles** (`.rail-left`: เหตุการณ์, เครื่องวัด; same `.rtile` as the right rail). Pressing the open tile again closes its view. On phones both views start closed.
+- **เหตุการณ์** opens a floating stack (`.lstack`) with no panel behind it: a white-glass title card (count, latest, "ทั้งหมด"), then one white card per event (`.qcard`), newest first, after old EWIM's event list. Each card has a magnitude tile (64px, magnitude colour), the place and time-ago, the Thai date and time, depth and coordinates, and an ICOLD tag from M4. The selected event has a blue ring. Picking a card (or a quake on the map) opens the detail card in the same stack, with the "รายการเหตุการณ์" back pill.
+- **เครื่องวัด** opens the same stack with instrument status cards (`.gcard`): a total card, then one card per ICOLD level with instrument and site counts. A level card hides or shows that level on the map; a hidden level greys out and reads "ซ่อนอยู่".
+- **Motion:** cards slide in from the left (18px, 420ms, ease-out-expo), each 40ms after the one above (up to 12). On hover a card keeps its size (a width change would jolt the gliding place name); only its edge turns blue and its shadow deepens. Off under reduced motion.
+- No filters for now (range stays 30 days, all magnitudes); they come back later.
+- A dam's detail still opens in the old panel (`.evcol--site`), beside the left rail.
+
+### Left column v9 (13 Dec 2026)
+
+- The left side is one flow column (`.lcol`): the tab bar (เหตุการณ์ / เครื่องวัด) at the top, then the title card, the filter, then the cards. Nothing is positioned on its own, so parts cannot overlap. It ends above the bottom-left map controls.
+- **Filter** replaces "ทั้งหมด": a "ตัวกรอง" pill in the title card (an amber dot when a filter is on) drops open a white card with two segmented controls, ช่วงเวลา (24 ชม. / 7 วัน / 30 วัน) and ขนาดขั้นต่ำ (ทุกขนาด / M 2+ / M 3+ / M 4+, each with its magnitude dot), and a footer with the count shown and "ล้างตัวกรอง". It opens by animating its grid row height.
+- **Event cards** list the biggest magnitude first (ties: newest first). The magnitude is a 98px medallion on the right (a white ring, a magnitude-colour sphere with a highlight and a coloured glow), slightly taller than the card so it breaks the card's top and bottom edges. From M 4 it has a slow pulse ring. On hover the medallion grows a little and tilts.
+- Cards slide out from beyond the screen's left edge, one after another.
+
+### Event card v10 (13 Dec 2026)
+
+- **Three lines, fixed height (78px):** place / Thai date and time · time-ago / depth plus either the ICOLD tag (M 4+) or the coordinates. Each line ends in an ellipsis rather than wrapping.
+- **Medallion on the edge:** the 92px magnitude circle is centred on the card's right edge, half outside the card and taller than it.
+- **Select, then open:** the first press (or picking the quake on the map) selects the card. It stretches about 60px further out over the map (550ms ease-out-expo), its medallion springs up 10% with a soft halo, and a "รายละเอียด ›" link slides in. A second press opens the detail card. Picking on the map scrolls the card into view.
+- The list's scroll box reaches 100px past the column so the stretched card is not clipped. Only the cards catch the pointer there, so the map stays clickable around them.
+
+### Map priority (user, 13 Dec 2026)
+
+- **Symbols before faults.** Fault lines are context: zoomed out (z5) they are thinner and at half strength, reaching full strength by z8. Layer order, bottom to top: faults, quake dots, quake badges, dam and station symbols, the selected epicentre.
+- **Severity first.** Quake dots and badges draw larger magnitudes on top. Station dots draw alarm over watch over normal over offline. When dam badges collide zoomed out, the worst ICOLD level keeps its spot and green gives way, across the whole map: each level is its own symbol layer (alarm above watch above normal and offline), because a sort key only orders badges inside one tile. Badges of the same level can still hide each other where they sit on top of one another. Quake badges and the epicentre never push a dam symbol out.
+- **A picked symbol rises on blue light** (user, 13 Dec 2026; no ring). The picked dam badge (or, zoomed in, its instrument dots) lifts 26px (dots 28px) off the map with a small overshoot, then floats gently. Under it a cone of blue light (#3d9bff, narrow at the symbol, wider and fainter at the ground) lands on a soft blue glow with a bright spot, and a thin blue ripple keeps spreading on the ground every 1.8 s. The picked feature leaves its normal layer while risen, so it is never drawn twice; the risen copy keeps the tooltip and click. Reduced motion shows the risen state without movement.
+- **Hover goes to the symbol.** The fault hit band is 8px, and a fault tooltip only shows when no symbol is under the pointer. The tooltip itself never takes the pointer, so a symbol under it stays clickable.
+- **Province borders read clearly** (user, 13 Dec 2026): #5a6570, 0.7 → 1.9px and 0.5 → 0.9 opacity from z4 to z10. From z5, the province under the pointer gets an RID blue outline (2 → 3.2px) and a 9% blue wash; it clears when the pointer leaves Thailand.
+- **Neighbours' province lines** (user, 13 Dec 2026): solid light grey #c3cad2 on the dark outside shade, 0.7 → 1.6px, fading in from z4 to 0.6 by z4.6 and 0.85 by z10. They stay thinner than the country borders and have no hover.
+
+### Event card v11 (13 Dec 2026)
+
+- No ICOLD tag on the list card (the detail card still covers ICOLD). Lines: place (15.5px bold) / Thai date and time / two quiet grey tags: depth (down-arrow icon) and time-ago (clock icon).
+- Height 86px; medallion 96px on the right edge. The card warms toward the medallion with a faint wash of the magnitude colour (18%, 28% when selected).
+- A place name that does not fit glides left to show the rest, pauses, and glides back (`Marquee`, speed by overflow length), with a soft fade at the right edge. Under reduced motion it ends in "…" instead.
+- Phones: no "รายละเอียด" link and no tag icons, so the text keeps its room; the filter button is 44px tall.
+- Cards and medallions hold on a light, zoomed-in map: the cards have a darker hairline and a two-layer shadow, and each medallion has a dark 1.5px outer ring. The tab bar and title card get the same edge.
+- **Colour without fills (v12):** the date line is RID blue (600 weight). The tags have no fill, only a hairline outline, and each icon has its own colour: depth in deep teal `#0f766e`, time-ago in slate, or green (text `#166a32`) when the event is under 24 hours old. The selected card's place name turns blue.
+- **Relief everywhere** (user, 13 Dec 2026): the hillshade sits over the water shade and the slate land, so the neighbours show their mountains the way Thailand does (the sea picks up a faint seafloor texture but stays navy). Order: basemap, water shade, land, hillshade, shaking field, borders, names, markers.
+
+### Right rail v2 (13 Dec 2026)
+
+- The three tool tiles (แผนที่ / ชั้นข้อมูล / เกณฑ์) sit in one white-glass dock (5px padding, 20px radius, the same edge and shadow as the left tab bar). At rest a tile is transparent: its icon sits in a soft blue disc over a slate label. Hover tints the tile blue-soft and lifts the disc a touch. The open tool fills blue with a white icon on a translucent disc.
+- Changing any event filter replays the list's entrance (the list is keyed on the filter) and scrolls it back to the top.
+
+### Event detail (user, 13 Dec 2026)
+
+Sources: poc-fdsn (KB "EWIM: PoC FDSN ในเบราว์เซอร์") and the event page of ewim-admin-web. All values are simulated (src/lib/ewim-record.ts).
+
+**Opening and placement**
+- The panel opens on a second press of the selected event card, or by picking the selected epicentre on the map.
+- It is a wide pane over the map: min(62vw, 1120px), from the left edge down to 24px above the bottom.
+- The map frames the event on the right. The tool panel, stats bar and zoom buttons step aside, and the left column goes inert.
+- Esc or the close button closes it.
+
+**Scrolling**
+- The whole pane scrolls as one. The tab bar pins at the top, so the event band and the facts scroll away and the tables and records get the full height.
+
+**Sections 1 to 7**
+
+1. **Event band.** On the RID blue hero, with no fill on the meta:
+   - the magnitude medallion
+   - place, date and time-ago
+   - meta: depth, epicentre, magnitude type (ML/Mw), source, event id (monospace) and last update
+2. **Facts.** One white strip of five, split by 1px hairlines:
+   - ICOLD radius
+   - dams in radius out of dams assessed
+   - เฝ้าระวัง count
+   - เตือนภัย count
+   - top dam PGA, with a link that opens that dam
+3. **ผลรายเขื่อน.** Columns: dam, distance, radius, in-radius tag, PGA (5 decimals, with a level bar), level chip, instruments reporting, criteria set, computed time. A "เฉพาะในรัศมีหรือเกินเกณฑ์" checkbox filters the rows.
+4. **PGA รายสถานี.** Columns: X (E), Y (N), Z, the larger horizontal, level, note (S/N, or ใกล้สัญญาณรบกวน below 3), review state. It can be sorted nearest first or by PGA.
+5. **ภาพคลื่น.** A record section, nearest first, with each row scaled to itself.
+   - Controls: Z/N/E switch, a display filter (none, 0.1–8 Hz, 1–5 Hz), a time window (120 s, 300 s by default, all) and group chips (dams or each network).
+   - Markers: an origin line ("เกิดเหตุ" labelled on the first row only), predicted P in seismic blue and S in amber, PGA as a dashed purple line, and a pale blue D5-95 band whose tooltip gives the duration.
+   - Weak stations draw in grey with a "สัญญาณอ่อน" tag. Offline stations read "ไม่มีข้อมูล".
+6. **สเปกตรัม.**
+   - Response spectrum: a full-width log-log chart of Sa (5% damping, 50 periods from 0.05 to 10 s) for the chosen station, with values marked at 0.2 and 1.0 s and a crosshair readout. Under it, a table of PGA, PGV, D5-95, Sa 0.2 and Sa 1.0. A row picks the station.
+   - อัตราขยายของพื้นที่: a station and reference pair. The default is crest against base in the most shaken dam that has both, as the KB requires. Under the pair: ratios of PGA, Sa 0.2 and Sa 1.0 plus the pair's spacing, and a ratio chart on an octave scale with a dashed line at 1.
+7. **Tools.** In the tab bar: the PGA definition (larger horizontal, or an RotD50 estimate), which changes every figure, and ส่งออก CSV for the current tab. Spectrum export includes Sa at all 50 periods. Files have a UTF-8 BOM so Excel reads the Thai.
+
+**Footer**
+- The provenance line: simulated data, ICOLD 1988, the PGA window, and P/S times predicted from a simple velocity model close to IASP91.
+
+### Map popup v2 (13 Dec 2026)
+
+- The hover popup is a white card that holds on white land: a dark hairline, a white halo ring and a two-layer shadow. Its tip has the same edge.
+- The popup opens beside the symbol it describes, never over it (user, 13 Dec 2026): its offset on each side is worked out from that symbol's drawn box at the current zoom (dam pins with their pole, quake badges, station dots), with a 6px gap.
+- Badge images are 36px wide (the 32px badge plus 2px for its shadow) with no icon padding, because MapLibre hides a symbol whose whole image box touches a placed one (user, 14 Dec 2026: badges vanished zoomed out with a clear gap between them). The tooltip hit test tries every symbol under the pointer and counts only the visible badge; badges have no pole while poles are off. While statuses are filtered (status bar or layers panel) the map adds up to the status bar: every badge of the shown statuses is drawn even where it touches another, a badge takes the worst level of its shown instruments (not the foundation judgement), and a badge standing for 2–9 instruments carries a small navy number disc on its top-right corner. Demo stations sit at least ~9 km from any other site (user, 14 Dec 2026).
+- Hover work runs at most once per frame on the latest pointer position (symbol and fault lookup, and the province highlight), so moving the mouse over the map does not stutter.
+- Left badge by kind: a magnitude disc (magnitude colour, dark ring) for quakes; an ICOLD level dot for dams, stations and instruments; a short fault-colour bar for faults. Then the title (14px bold), a blue second line (date or type), and a third line where the level word takes its status colour.
+- Clickable things end in a blue-soft hint row: "กดเพื่อดูเหตุการณ์นี้ ›" or "กดเพื่อดูรายละเอียดเขื่อน ›". It fades in over 180ms (off under reduced motion).
+
+**Event detail v2 (user, 13 Dec 2026)**
+
+- **Tabs.** ภาพคลื่น is the first tab and the default. Arrow keys, Home and End move between tabs.
+- **Head.** There is no colour band. The head and the facts strip form one white card.
+  - Top: the medallion (dark 1.5px ring with a halo in the magnitude colour), the place, the date in RID blue, a time-ago pill, and depth and epicentre tags.
+  - Under a hairline: magnitude type, source, event id and last update, in a four-column row.
+  - The close button is a grey circle.
+- **Head v3 (user, 14 Dec 2026), replaces the two bullets above.** About half the old height, flat white, no colour wash and no tinted tiles.
+  - Top row: a 56px medallion, the place in blue, then one meta line (date, time-ago pill, depth, epicentre). Magnitude type, source, event id and last update are dropped.
+  - Under a hairline, the five facts in one strip split by 1px hairlines, label over value: ICOLD radius, dams in radius as "n / assessed", เฝ้าระวัง, เตือนภัย, top dam PGA with the dam link on the same line. Counts are blue; non-zero status counts take the status ink; zero reads grey. Below 860px the strip wraps to two columns.
+- **Wave marks v3 (user, 14 Dec 2026).** The trace is a muted seismic blue; P is green, S is orange-red, PGA is a magenta dashed line. P and S tags sit in a strip above the trace and PGA (and "เกิดเหตุ") in a strip below it, so no tag sits on the wave. Tags are solid with white text and no glow. PGA is marked on every axis; off its own axis the tag names the axis ("PGA·E").
+- **Dropdowns.** Native selects are replaced by our own listbox (`Dropdown`).
+  - Button: grey label, value in blue, a chevron that turns over.
+  - List: white, 12px radius, a check on the chosen option and a grey hint line under each option.
+  - Keyboard: arrows, Home, End, Enter and Esc.
+- **Scrollbars.** Slim rounded thumbs in grey-blue, turning blue on hover, kept clear of the pane's rounded corners. Firefox falls back to a thin scrollbar.
+- **Wave motion.** Each trace is drawn in from left to right, nearest station first, with a 45ms step between rows. The P, S, PGA and D5-95 marks fade in as the pen passes. It replays when the axis, filter, window or groups change. It runs on the compositor (a white cover that shrinks with scaleX), and reduced motion turns it off.
+- **Spectrum colour.**
+  - Period bands behind the chart: short (blue tint), mid (teal tint) and long (lilac tint).
+  - A blue area fill under the curve, and dotted Ss/S1 lines at 0.2 s and 1.0 s.
+  - Under the plot, a strip coloured on the same shaking scale as the map's heatmap (green, then yellow at 0.02 g, orange, red at 0.2 g). The table's Sa cells carry swatches on the same scale.
+  - The ratio chart tints amplification warm above 1 and reduction cool below.
+- **Loading.** The pane and head paint first and the records follow a frame later. The facts hold their places with grey bars, and the body says it is computing.
+- **Data.** Stations more than 250 km away are generated at 10 Hz.
+- **Keyboard and touch (audit follow-up).**
+  - Tab and Shift+Tab stay inside the open pane.
+  - Closing the pane, with the close button or Esc, returns focus to the event card. Closing it by opening a dam keeps focus in the dam panel.
+  - Each record row's label shows the D5-95 duration as text, not in a tooltip.
+  - On touch screens, every pane control is at least 44px.
+- **CSS.** The pane's styles are now one block in `console.css`, headed "Event detail pane". It holds the base rules first, then `@supports`, then max-width queries from widest to narrowest, with reduced motion last.
+- While the pointer is on another card, the open card eases back to the normal width, its medallion settles and its "รายละเอียด" link hides; the card under the pointer lifts its medallion a little. It stretches out again when the pointer leaves (pointer devices only).
+- **Head v4 (user, 13 Dec 2026): separate cards, colour without fills.**
+  - The head is its own white card.
+  - Provenance (magnitude type, source, event id, last update) sits below it as four small outlined cards. Each card has a 28px icon ring in its own hue: blue, teal, indigo or sky. On phones the rings are dropped.
+  - The impact facts are five separate outlined cards. Each card has:
+    - its own icon ring: blue for the radius, teal for dams in the radius, amber for watch, red for alarm, indigo for the top dam PGA;
+    - the figure in the same hue, turning grey when a count is zero;
+    - one qualifier line beneath: the radius basis, the assessed total, the PGA range, or the dam as a link.
+  - The PGA figure carries a swatch on the map's shaking scale.
+  - Colour only ever appears as rings, figures and swatches, never as a background fill.
+
+### Status focus v2 (13 Dec 2026)
+
+- Pressing a status in the bottom bar shows that status alone: events, the shaking field, fault lines and the ICOLD ring step off the map, and the camera frames every instrument of that status (flat, north up, 70px margin).
+- No pulse rings. The map dims (navy wash at 32%), and each point sits on a solid plate in its status colour with a white rim, over a soft glow of the same colour. Plate and glow grow in over 600ms (static under reduced motion). Pressing the status again brings everything back and returns to the selected event.
+
+### Event list head v2 (13 Dec 2026)
+
+- No head card and no title line on screen (the title stays for screen readers). Only the filter button remains: a white pill (42px tall, dark hairline, two-layer shadow) floating on the column's left line, flush with the tab bar and the cards. The medallions keep the right side to themselves. Its filter panel still opens beside the column.
+- v3: the filter button is a small floating pill (34px tall, 16px icon, 13px label) with no strip behind it, and a 44px hit area kept round it. The column steps tab bar, 12px, button, 12px, first card. It fills blue while its panel is open or a filter is on.
+- Hover v2: the card under the pointer now slides out to the right as far as the open card does, while the open card eases back. A closed card's text block keeps its resting width (container units off the list row), so the card grows into empty space and the scrolling place name never restarts mid-glide.
+
+### Performance rules (13 Dec 2026)
+
+- No backdrop blur on anything over the map. The map redraws continuously (ripples, waves, 3D terrain on a globe), and each blur was recomputed on every one of those frames. Panes carry their contrast with opacity instead (white panes 93%, steel panes 96%).
+- Map ripple and wave loops run at about 25 fps and hold still while the camera moves. The selected-site float runs at 30 fps after its first rise.
+- Event-card text that scrolls is measured once its box stops changing (220ms after the last resize), never per frame of a width glide. Crossing the gap between cards does not pump the open card: it waits 200ms before stretching out again.
+- 3D terrain switches on only from zoom 8 in (with its layer on). In the overview the relief is the hillshade; terrain there doubled every frame's drawing (render to texture, then drape). MSAA is off on the map canvas.
+- Epicentre ripples and the selected event's waves are HTML markers (`.qrip`, `.qwave`) animated in CSS, not WebGL layer paint. The map draws only when the camera moves (measured: 0 draw calls in 4s while still, with 12 ripples and the waves running). The old `quake-ripple-*` and `quake-wave-*` layers stay in the style but stay transparent. Never drive a looping effect through `setPaintProperty` again.
+
+### Event list hover v3 (14 Dec 2026)
+
+Cards never change `width` on hover any more: a width transition re-lays-out and repaints on the main thread every frame and stuttered whenever the map or React was busy ("กระตุกตอนยืดหด รายการ"). The hovered card slides right with `translateX(32px)` and the open card eases to `scale(.94)` from its left edge; widths stay at their resting values. Hover motion in the list is transform-only from here on.
