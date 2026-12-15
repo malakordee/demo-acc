@@ -59,13 +59,17 @@ import {
   type MapTheme,
 } from "./map-view";
 import { Waveform } from "./waveform";
-import { EventDetail } from "./event-detail";
+import { Dropdown, EventDetail, FILTERS, type FilterId } from "./event-detail";
+import { bandpass } from "@/lib/ewim-record";
 import "./console.css";
 import { asset } from "@/lib/base-path";
 
 /** the map has a light and a dark theme (user, 13 Dec 2026); panes and cards stay light in both.
  *  Light is the default (user, 14 Dec 2026); the key moved to "-2" so a stored "dark" from before no longer wins. */
 const THEME_KEY = "ewim-map-theme-2";
+/** Up to this width the left pane and the right tool panel cannot both fit beside each other
+ *  (audit, 15 Dec 2026: they overlapped at 761–900px), so opening one closes the other. */
+const NARROW = 900;
 type Range = "24h" | "7d" | "30d";
 /** the event list opens on the last 7 days (user, 15 Dec 2026); "ล้างตัวกรอง" returns here */
 const DEFAULT_RANGE: Range = "7d";
@@ -157,6 +161,10 @@ export function Console() {
   const [hidden, setHidden] = useState<Set<Level>>(new Set());
   // nothing is selected when the map opens, and the selection can be cleared (user, 15 Dec 2026)
   const [quakeId, setQuakeId] = useState<string | null>(null);
+  // the card's selected state. It follows quakeId at once: holding the map's flight and the brief back
+  // until the card had stretched (tried 15 Dec 2026) read as a slow, late zoom ("ซูมแผนที่ช้า delay
+  // เกินไป ทำให้เหมือนตอนเเรก"), so the selection's work runs on the press again
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const [siteId, setSiteId] = useState<string | null>(null);
   const [left, setLeft] = useState<LeftView | null>("events");
   const [sheet, setSheet] = useState<Tab | null>(null);
@@ -177,6 +185,18 @@ export function Console() {
   useEffect(() => {
     if (evOpen) setTool(null);
   }, [evOpen]);
+  // and the map frames the event again in what is left of it: on the right while the detail is open,
+  // back above the brief once it closes (user, 15 Dec 2026)
+  const framedOpen = useRef(evOpen);
+  useEffect(() => {
+    if (framedOpen.current === evOpen) return;
+    framedOpen.current = evOpen;
+    if (!quakeId || siteId) return;
+    const q = QUAKES.find((x) => x.id === quakeId);
+    // after the render that set the new padding, and after the tool panel has stepped aside
+    const t = window.setTimeout(() => q && api.current?.frameQuake(q), 60);
+    return () => window.clearTimeout(t);
+  }, [evOpen, quakeId, siteId]);
   // however the detail closes (close button, Esc), focus goes back to the event's card;
   // closing by opening a dam leaves focus with the dam panel
   const wasOpen = useRef(false);
@@ -200,7 +220,7 @@ export function Console() {
     if (window.innerWidth <= 760) {
       setTool(null);
       setLeft(null);
-    }
+    } else if (window.innerWidth <= NARROW) setTool(null);
     rm.addEventListener("change", sync);
     window.addEventListener("resize", size);
     return () => {
@@ -236,7 +256,14 @@ export function Console() {
     return () => window.removeEventListener("keydown", onKey);
   }, [evOpen, sheet, tool, siteId, toggleFullscreen]);
 
-  const allReadings = useMemo(() => computeReadings(), []);
+  // with an event selected, every badge and count shows what that event did; with none, the 24 h peak.
+  // (An all-green map with nothing selected was tried and dropped, 15 Dec 2026: it read as "checked and
+  // safe" an hour after a 5.6 put five instruments on watch. The tooltip names the source event instead.)
+  const allReadings = useMemo(
+    () => computeReadings(DAY_MS, quakeId ? (QUAKES.find((q) => q.id === quakeId) ?? null) : null),
+    [quakeId],
+  );
+  const scopeText = quakeId ? "จากเหตุการณ์ที่เลือก" : "ใน 24 ชม.";
   const siteLevel = useMemo(() => {
     const m = new Map<string, Level>();
     for (const s of SITES)
@@ -271,24 +298,26 @@ export function Console() {
   const contextQuake = quake ?? QUAKES.find((q) => q.id === DEFAULT_QUAKE_ID) ?? QUAKES[0];
 
   const selectQuake = useCallback((id: string) => {
-    // picking the already selected event (its card or its epicentre on the map) opens the detail
-    if (id === quakeId) setEvOpen(true);
+    // picking the already selected event (its epicentre on the map) opens the detail
+    if (id === pickedId) setEvOpen(true);
+    setPickedId(id);
     setQuakeId(id);
     setSiteId(null);
     setSheet(null);
     setLeft("events");
-  }, [quakeId]);
-  // ✕ on the selected card: no event, the map goes back to the whole of Thailand and focus stays
-  // on the card that was selected
+  }, [pickedId]);
+  // the brief's round ✕ (the card's own ✕ was removed, user 15 Dec 2026): no event, the map goes back to the whole of Thailand and focus
+  // lands on the card that was selected
   const clearQuake = useCallback(() => {
-    const was = quakeId;
+    const was = pickedId;
+    setPickedId(null);
     setQuakeId(null);
     setEvOpen(false);
     api.current?.resetView();
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>(`.qcard[data-id="${was}"]`)?.focus(),
     );
-  }, [quakeId]);
+  }, [pickedId]);
   const selectSite = useCallback((id: string) => {
     setEvOpen(false);
     setSiteId(id);
@@ -304,6 +333,45 @@ export function Console() {
     [],
   );
 
+  const briefOpen = !!quake && !evOpen && !siteId && !solo;
+  // one axis for the navbar capsule and the event brief (user, 15 Dec 2026, marked between two red
+  // lines): with the right-hand pane open, the middle of the map between the event column's right
+  // edge and that pane; with it closed, the middle of the screen. The capsule slides toward it (as
+  // --hub-dx) but stops short of the logo and the theme switch; the brief centres on where the
+  // capsule lands (as --eb-axis). Layout offsets, not rects, so running transitions don't skew it.
+  useEffect(() => {
+    const host = consoleRef.current;
+    if (!host) return;
+    const sync = () => {
+      const nav = host.querySelector<HTMLElement>(".nav");
+      const hub = host.querySelector<HTMLElement>(".navhub");
+      const col = host.querySelector<HTMLElement>(".lcol");
+      const pane = host.querySelector<HTMLElement>("#tool-panel");
+      if (!nav || !hub || !col || host.clientWidth <= 760) {
+        host.style.removeProperty("--hub-dx");
+        host.style.removeProperty("--eb-axis");
+        return;
+      }
+      // with the right-hand pane closed, both sit in the middle of the screen (user, 15 Dec 2026)
+      const axis = pane ? (col.offsetLeft + col.offsetWidth + pane.offsetLeft) / 2 : host.clientWidth / 2;
+      const half = hub.offsetWidth / 2;
+      const home = nav.offsetLeft + hub.offsetLeft + half;
+      const brand = host.querySelector<HTMLElement>(".nav .brand");
+      const end = host.querySelector<HTMLElement>(".nav__end");
+      const lo = brand ? nav.offsetLeft + brand.offsetLeft + brand.offsetWidth + 16 + half : -Infinity;
+      const hi = end ? nav.offsetLeft + end.offsetLeft - 16 - half : Infinity;
+      const at = Math.round(Math.min(Math.max(axis, lo), Math.max(lo, hi)));
+      host.style.setProperty("--hub-dx", `${at - Math.round(home)}px`);
+      host.style.setProperty("--eb-axis", `${at}px`);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, [vw, tool, left, siteId, evOpen, briefOpen]);
+  // the brief reports its real height, so a selected event is framed in the middle of the map that is
+  // left between the navbar and the brief (user, 15 Dec 2026: the epicentre sat too low)
+  const [briefH, setBriefH] = useState(320);
   // keep the camera's framing clear of the floating parts
   const padding = useMemo(
     () =>
@@ -318,10 +386,12 @@ export function Console() {
                   ? 380
                   : 420
                 : 24,
-            right: tool ? 400 : 96,
-            bottom: 96,
+            // the tool panel (340px) and its rail (78px) from the right edge, plus a gap
+            right: tool ? 460 : 96,
+            // the status bar moved into the navbar; only the event brief sits over the bottom now
+            bottom: briefOpen ? briefH + 24 + 16 : 40,
           },
-    [vw, tool, left, siteId, evOpen],
+    [vw, tool, left, siteId, evOpen, briefOpen, briefH],
   );
 
   return (
@@ -363,7 +433,14 @@ export function Console() {
             <span>สำหรับงานด้านความปลอดภัยเขื่อน</span>
           </span>
         </Link>
-        <SiteSearch onPick={selectSite} />
+        <NavHub
+          readings={allReadings}
+          hidden={hidden}
+          setHidden={setHidden}
+          scopeText={scopeText}
+          reducedMotion={reducedMotion}
+          onPick={selectSite}
+        />
         <div className="nav__end">
           <div className="themeseg" role="group" aria-label="ธีมแผนที่">
             {(
@@ -399,7 +476,9 @@ export function Console() {
               aria-controls="left-view"
               onClick={() => {
                 setSiteId(null);
-                setLeft(left === v.id && !siteId ? null : v.id);
+                const next = left === v.id && !siteId ? null : v.id;
+                setLeft(next);
+                if (next && vw <= NARROW) setTool(null);
               }}
             >
               <Icon name={v.icon} />
@@ -417,6 +496,7 @@ export function Console() {
                 (r) => r.instrument.siteId === siteId,
               )}
               contextQuake={contextQuake}
+              scopeText={scopeText}
               onBack={() => setSiteId(null)}
             />
           </aside>
@@ -426,11 +506,10 @@ export function Console() {
             quakes={quakes}
             range={range}
             selected={quake}
+            pickedId={pickedId}
             reducedMotion={reducedMotion}
             onSelectQuake={selectQuake}
-            onClearQuake={clearQuake}
             onSelectSite={selectSite}
-            onOpenDetail={() => setEvOpen(true)}
             setRange={setRange}
             days={days}
             setDays={setDays}
@@ -443,6 +522,7 @@ export function Console() {
             readings={allReadings}
             hidden={hidden}
             setHidden={setHidden}
+            scopeText={scopeText}
           />
         ) : null}
       </div>
@@ -455,7 +535,17 @@ export function Console() {
         />
       )}
 
-      <StatsBar readings={allReadings} hidden={hidden} setHidden={setHidden} />
+      {briefOpen && quake && (
+        <EventBrief
+          onHeight={setBriefH}
+          q={quake}
+          reducedMotion={reducedMotion}
+          onOpen={() => setEvOpen(true)}
+          onClose={clearQuake}
+          onSelectSite={selectSite}
+        />
+      )}
+
 
       <nav className="rail-tools" aria-label="เครื่องมือแผนที่">
         {TOOLS.map((t) => (
@@ -464,7 +554,14 @@ export function Console() {
             className="rtile"
             aria-pressed={tool === t.id}
             aria-controls="tool-panel"
-            onClick={() => setTool(tool === t.id ? null : t.id)}
+            onClick={() => {
+              const next = tool === t.id ? null : t.id;
+              setTool(next);
+              if (next && vw <= NARROW && vw > 760) {
+                setLeft(null);
+                setSiteId(null);
+              }
+            }}
           >
             <Icon name={t.icon} />
             <span>{t.label}</span>
@@ -607,14 +704,74 @@ function soloLevel(hidden: Set<Level>): Level | null {
   return shown.length === 1 ? shown[0] : null;
 }
 
+/** A count that runs from its last value to the new one (an event picked or cleared changes every
+ *  count at once) and gives a small bump when it lands, so the change is noticed without a flash. */
+function Tally({ n, still }: { n: number; still: boolean }) {
+  const [v, setV] = useState(n);
+  const from = useRef(n);
+  const el = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const a = from.current;
+    if (still || a === n) {
+      from.current = n;
+      setV(n);
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / 520);
+      const x = a + (n - a) * (1 - Math.pow(1 - k, 3));
+      from.current = x;
+      setV(x);
+      if (k < 1) raf = requestAnimationFrame(tick);
+      else
+        el.current?.animate(
+          [{ transform: "scale(1)" }, { transform: "scale(1.22)" }, { transform: "scale(1)" }],
+          { duration: 360, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+        );
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [n, still]);
+  return (
+    <span ref={el} className="tally">
+      {Math.round(v)}
+    </span>
+  );
+}
+
+/** The navbar's centre (user, 15 Dec 2026): search and the instrument status share one white capsule.
+ *  While the search is in use it widens and the status chips fold to a dot and a number. */
+function NavHub(props: {
+  readings: Reading[];
+  hidden: Set<Level>;
+  setHidden(fn: (h: Set<Level>) => Set<Level>): void;
+  scopeText: string;
+  reducedMotion: boolean;
+  onPick(id: string): void;
+}) {
+  const [searching, setSearching] = useState(false);
+  return (
+    <div className={`navhub${searching ? " is-searching" : ""}`}>
+      <SiteSearch onPick={props.onPick} onActive={setSearching} />
+      <StatsBar {...props} />
+    </div>
+  );
+}
+
 function StatsBar({
   readings,
   hidden,
   setHidden,
+  scopeText,
+  reducedMotion,
 }: {
   readings: Reading[];
   hidden: Set<Level>;
   setHidden(fn: (h: Set<Level>) => Set<Level>): void;
+  scopeText: string;
+  reducedMotion: boolean;
 }) {
   const stats = useMemo(() => {
     const c = {} as Record<Level, { ins: number; sites: Set<string> }>;
@@ -628,41 +785,60 @@ function StatsBar({
   // a status pressed here is shown alone on the map; pressing it again brings every status back
   const solo = soloLevel(hidden);
   return (
+    <>
+    {/* names what the chips count (user, 15 Dec 2026: "เขียนว่า เครื่องวัด ด้วย") */}
+    <span className="hstats__cap" aria-hidden="true">
+      เครื่องวัด
+    </span>
     <div
-      className={`stats${solo ? " has-solo" : ""}`}
+      className={`hstats${solo ? " has-solo" : ""}`}
       role="group"
-      aria-label="สถานะเครื่องวัดใน 24 ชม. กดสถานะเพื่อแสดงเฉพาะสถานะนั้นบนแผนที่"
+      aria-label={`สถานะเครื่องวัด${scopeText} กดสถานะเพื่อแสดงเฉพาะสถานะนั้นบนแผนที่`}
     >
-      <div className="stats__seg">
-        <Icon name="dam" />
-        <span>เครื่องวัดทั้งหมด</span>
+      {/* a segmented choice in the อุทกเหนือ style (user, 15 Dec 2026): "ทั้งหมด" leads and is picked when
+          the map opens; picking it shows every status, the same as no status picked */}
+      <button
+        type="button"
+        className="hstats__lv hstats__all"
+        data-lv="all"
+        aria-pressed={!solo}
+        aria-label={`ทั้งหมด ${INSTRUMENTS.length} เครื่อง`}
+        title={`เครื่องวัดทั้งหมด ${INSTRUMENTS.length} เครื่อง · ${DAM_COUNT} เขื่อน · ${NETWORK_STATION_COUNT} สถานี · กดเพื่อแสดงทุกสถานะ`}
+        onClick={() => setHidden(() => new Set())}
+      >
+        <span className="hstats__lbl">ทั้งหมด</span>
         <strong className="num">{INSTRUMENTS.length}</strong>
-        <span>เครื่อง</span>
-        <small>
-          {DAM_COUNT} เขื่อน · {NETWORK_STATION_COUNT} สถานี
-        </small>
-      </div>
-      {BAR_LEVELS.map((l) => (
-        <button
-          key={l}
-          className={`stats__seg stats__lv stats__lv--${l}`}
-          aria-pressed={solo === l}
-          title={`${LEVEL_TEXT[l]} (${LEVEL_EN[l]}): ${LEVEL_RULE[l]} · ${stats.c[l].sites.size} แห่ง · ${solo === l ? "กดอีกครั้งเพื่อแสดงทุกสถานะ" : "กดเพื่อแสดงเฉพาะสถานะนี้บนแผนที่"}`}
-          onClick={() =>
-            setHidden(() =>
-              solo === l
-                ? new Set()
-                : new Set(BAR_LEVELS.filter((x) => x !== l)),
-            )
-          }
-        >
-          <LevelGlyph level={l} />
-          <span>{LEVEL_TEXT[l]}</span>
-          <strong className="num">{stats.c[l].ins}</strong>
-          <span>เครื่อง</span>
-        </button>
-      ))}
+      </button>
+      {BAR_LEVELS.map((l, i) => {
+        const n = stats.c[l].ins;
+        return (
+          <button
+            key={l}
+            type="button"
+            className={`hstats__lv${n > 0 ? " is-on" : ""}`}
+            data-lv={l}
+            style={{ "--i": i } as CSSProperties}
+            aria-pressed={solo === l}
+            aria-label={`${LEVEL_TEXT[l]} ${n} เครื่อง`}
+            title={`${LEVEL_TEXT[l]} (${LEVEL_EN[l]}): ${LEVEL_RULE[l]} · ${n} เครื่อง ${stats.c[l].sites.size} แห่ง · ${solo === l ? "กดอีกครั้งเพื่อแสดงทุกสถานะ" : "กดเพื่อแสดงเฉพาะสถานะนี้บนแผนที่"}`}
+            onClick={() =>
+              setHidden(() =>
+                solo === l
+                  ? new Set()
+                  : new Set(BAR_LEVELS.filter((x) => x !== l)),
+              )
+            }
+          >
+            <i className="hstats__dot" aria-hidden="true" />
+            <span className="hstats__lbl">{LEVEL_TEXT[l]}</span>
+            <strong className="num">
+              <Tally n={n} still={reducedMotion} />
+            </strong>
+          </button>
+        );
+      })}
     </div>
+    </>
   );
 }
 
@@ -1343,11 +1519,11 @@ function EventStack(props: {
   minMag: number;
   setMinMag(m: number): void;
   selected: Quake | null;
+  /** the card to show as selected: set on the press, ahead of `selected` */
+  pickedId: string | null;
   reducedMotion: boolean;
   onSelectQuake(id: string): void;
-  onClearQuake(): void;
   onSelectSite(id: string): void;
-  onOpenDetail(): void;
 }) {
   const {
     quakes,
@@ -1358,11 +1534,10 @@ function EventStack(props: {
     minMag,
     setMinMag,
     selected: q,
+    pickedId,
     reducedMotion,
     onSelectQuake,
-    onClearQuake,
     onSelectSite,
-    onOpenDetail,
   } = props;
   const [filterOpen, setFilterOpen] = useState(false);
   const filtered = days !== null || range !== DEFAULT_RANGE || minMag > 0;
@@ -1392,7 +1567,7 @@ function EventStack(props: {
   }, [filterOpen]);
   const [detail, setDetail] = useState(false);
   const [order, setOrder] = useState<Order>("mag");
-  const selId = q?.id ?? null;
+  const selId = pickedId;
   const firstId = useRef(selId);
   useEffect(() => {
     if (selId && selId !== firstId.current)
@@ -1609,20 +1784,16 @@ function EventStack(props: {
                   className={`qcard${x.id === selId ? " is-sel" : ""}`}
                   data-id={x.id}
                   onClick={() => {
-                    // first press selects and stretches the card; a second press opens the detail
-                    if (x.id === selId) onOpenDetail();
-                    else onSelectQuake(x.id);
+                    // a press only selects; the full detail opens from the brief's "รายละเอียดทั้งหมด" alone
+                    // (user, 15 Dec 2026: "กด 2 ครั้งที่ รายการ เปิดรายละเอียดทั้งหมดไม่ได้ ให้มากดที่ กล่องล่างเเทน")
+                    if (x.id !== selId) onSelectQuake(x.id);
                   }}
                   aria-current={x.id === selId ? "true" : undefined}
-                  aria-label={`${x.place} ขนาด ${x.mag.toFixed(1)}${x.id === selId ? " · กดเพื่อดูรายละเอียด" : ""}`}
+                  aria-label={`${x.place} ขนาด ${x.mag.toFixed(1)}`}
                 >
                   <span className="qcard__body">
                     <span className="qcard__l1">
                       <Marquee text={x.place} />
-                      <span className="qcard__go" aria-hidden="true">
-                        รายละเอียด
-                        <Icon name="chevronDown" />
-                      </span>
                     </span>
                     <span className="qcard__l2 num">
                       {thaiDateTime(x.time)}
@@ -1648,17 +1819,6 @@ function EventStack(props: {
                     <b className="num">{x.mag.toFixed(1)}</b>
                   </span>
                 </button>
-                {x.id === selId && (
-                  <button
-                    type="button"
-                    className="qcard__clear"
-                    onClick={onClearQuake}
-                    aria-label={`ยกเลิกการเลือก ${x.place}`}
-                    title="ยกเลิกการเลือก"
-                  >
-                    <Icon name="close" />
-                  </button>
-                )}
               </li>
             ))}
           </ol>
@@ -1674,10 +1834,12 @@ function GaugeStack({
   readings,
   hidden,
   setHidden,
+  scopeText,
 }: {
   readings: Reading[];
   hidden: Set<Level>;
   setHidden(fn: (h: Set<Level>) => Set<Level>): void;
+  scopeText: string;
 }) {
   const c = useMemo(() => {
     const m = {} as Record<Level, { ins: number; sites: Set<string> }>;
@@ -1693,7 +1855,7 @@ function GaugeStack({
       <header className="lstack__head">
         <div className="lstack__ttl">
           <h2 id="gstack-title">สถานะเครื่องวัด</h2>
-          <p className="num">ค่า PGA ใน 24 ชม. · กดการ์ดเพื่อซ่อนหรือแสดงบนแผนที่</p>
+          <p className="num">ค่า PGA {scopeText} · กดการ์ดเพื่อซ่อนหรือแสดงบนแผนที่</p>
         </div>
       </header>
       <div className="lstack__scroll">
@@ -2025,6 +2187,344 @@ function EventHero({
         })}
       </ol>
     </article>
+  );
+}
+
+// ---------------------------------------------------------------- bottom: brief of the selected event
+
+// 20 samples a second keeps the 2–8 Hz filter's upper edge under Nyquist
+const BRIEF_HZ = 20;
+const fmtClock = new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+const BRIEF_AXES = ["Z", "N", "E"] as const;
+type BriefAxis = (typeof BRIEF_AXES)[number];
+/** Bottom brief of the selected event (user, 15 Dec 2026). The waves lead: the Z trace at the three
+ *  dams that felt it most, on one time axis from the origin and nearest first, so the eye follows the
+ *  P and S arrivals sweeping out from the epicentre. The key figures sit under them, coloured by
+ *  status with small dots, no icons and no tinted blocks; "ปิด" clears the event like the card's ✕. */
+function EventBrief({
+  onHeight,
+  q,
+  reducedMotion,
+  onOpen,
+  onClose,
+  onSelectSite,
+}: {
+  onHeight(h: number): void;
+  q: Quake;
+  reducedMotion: boolean;
+  onOpen(): void;
+  onClose(): void;
+  onSelectSite(id: string): void;
+}) {
+  const live = useMemo(() => liveBySite(), []);
+  // the same axis and filter controls as the full detail, with its defaults: Z and 2–8 Hz
+  // (user, 15 Dec 2026: "เพิ่ม Filter")
+  const [axis, setAxis] = useState<BriefAxis>("Z");
+  const [filter, setFilter] = useState<FilterId>("bp2-8");
+  // the graph holds still and its readings refresh every 5 s (user, 15 Dec 2026, was 3 s), like a feed polled on a timer
+  // (user, 15 Dec 2026: "ไม่ต้องขยับแล้ว แต่ให้ Refresh ค่าใหม่ ทุกๆ 3 วิ"). Pointing at the graph
+  // holds the current reading; a hidden tab does not refresh.
+  const [gen, setGen] = useState(0);
+  const [stamp, setStamp] = useState("");
+  const held = useRef(false);
+  useEffect(() => {
+    const clock = () => setStamp(fmtClock.format(new Date()));
+    clock();
+    const t = setInterval(() => {
+      if (document.hidden || held.current) return;
+      setGen((g) => g + 1);
+      clock();
+    }, 5000);
+    return () => clearInterval(t);
+  }, []);
+  // the side panes stop above the brief: its height goes on the console as --brief-h
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    const host = el?.closest<HTMLElement>(".console");
+    if (!el || !host) return;
+    let lastH = 0;
+    // the right-hand tool panel only stops short when the brief actually runs in under it; where the
+    // brief ends left of the panel, the panel keeps its full length (user, 15 Dec 2026). The panel's
+    // place is fixed by CSS (right: --edge + 78px, 340px wide), so it can be worked out while closed.
+    const sync = () => {
+      host.style.setProperty("--brief-h", `${el.offsetHeight}px`);
+      // only real changes reach the camera (this runs twice a second)
+      const h = Math.round(el.offsetHeight / 8) * 8;
+      if (h !== lastH) onHeight((lastH = h));
+      const edge = parseFloat(getComputedStyle(host).getPropertyValue("--edge")) || 24;
+      const toolLeft = window.innerWidth - edge - 78 - 340;
+      host.toggleAttribute("data-brief-clash", el.getBoundingClientRect().right + 16 > toolLeft);
+    };
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    window.addEventListener("resize", sync);
+    // the brief also moves without resizing (the left pane opening or closing): check twice a second
+    const iv = setInterval(sync, 500);
+    return () => {
+      clearInterval(iv);
+      ro.disconnect();
+      window.removeEventListener("resize", sync);
+      host.style.removeProperty("--brief-h");
+      host.removeAttribute("data-brief-clash");
+    };
+  }, []);
+  const d = useMemo(() => {
+    const sites = (
+      SITES.map((s) => ({
+        s,
+        pga: sitePga(s, q, live),
+        dist: distanceKm(q.lat, q.lng, s.lat, s.lng),
+      })).filter((x) => x.pga !== null) as { s: Site; pga: number; dist: number }[]
+    ).sort((a, b) => b.pga - a.pga);
+    const top = sites
+      .slice(0, 3)
+      .map((x) => {
+        const ins = [...(live.get(x.s.id) ?? [])].sort(
+          (a, b) => pgaFor(q, b.lat, b.lng, b.amp) - pgaFor(q, a.lat, a.lng, a.amp),
+        )[0];
+        const R = Math.hypot(distanceKm(q.lat, q.lng, ins.lat, ins.lng), q.depthKm);
+        return { ...x, ins, tp: R / 6.2, ts: R / 3.6 };
+      })
+      .sort((a, b) => a.dist - b.dist);
+    // one time axis for all rows, in seconds after the origin: the window shown runs from just before
+    // the first P to the end of the last coda (far events would otherwise spend most of it on silence)
+    const t0 = Math.floor(Math.max(0, Math.min(...top.map((x) => x.tp)) - 6) / 5) * 5;
+    const t1 = Math.ceil((Math.max(...top.map((x) => x.ts)) + 2.2 * (4 + q.mag)) / 5) * 5;
+    const span = t1 - t0;
+    // The waves scroll like a live recorder (Earthworm Wave Viewer's auto-scroll; user, 15 Dec 2026):
+    // new time enters on the right and leaves on the left, nothing is wiped and redrawn. The record is
+    // one loop of the event, P seconds from the noise before the first P to the noise after the last
+    // coda, drawn twice side by side; sliding the pair left by exactly one loop joins without a seam.
+    const tEnd = Math.ceil((Math.max(...top.map((x) => x.ts)) + 3.4 * (4 + q.mag)) / 5) * 5;
+    const P = Math.max(span + 10, tEnd - t0);
+    const N = Math.round(P * BRIEF_HZ);
+    const XS = (t: number) => ((t - t0) / (2 * P)) * 100; // % across the two-loop strip
+    const ai = BRIEF_AXES.indexOf(axis);
+    const fl = FILTERS.find((f) => f.id === filter)!;
+    const BUCKETS = 700; // per loop: a min and a max each, so every peak survives at any width
+    const rows = top.map((x, ri) => {
+      const start = Math.max(0, x.tp - 8);
+      const src = waveform(x.ins, q, Math.ceil(t0 + P - start) + 1, BRIEF_HZ).axes[ai].values;
+      // the quiet seconds before P set the noise that fills the gaps and the loop's join
+      const pre = src.slice(0, Math.max(10, Math.round((x.tp - start - 1) * BRIEF_HZ)));
+      const rms = Math.sqrt(pre.reduce((a, b) => a + b * b, 0) / (pre.length || 1)) || 1e-6;
+      let seed = (ri + 1) * 9301 + Math.round(q.mag * 100) + 7 + gen * 7919;
+      const rnd = () => {
+        seed = (seed * 16807) % 2147483647;
+        return seed / 2147483647 - 0.5;
+      };
+      const raw = new Float32Array(N);
+      const fade = N * 0.86;
+      for (let i = 0; i < N; i++) {
+        const j = Math.round((t0 + i / BRIEF_HZ - start) * BRIEF_HZ);
+        const noise = rnd() * rms * 3.46;
+        let val = j >= 0 && j < src.length ? src[j] : noise;
+        // the last stretch eases into noise so the end of the loop meets its start
+        if (i > fade) {
+          const wgt = 0.5 + 0.5 * Math.cos((Math.PI * (i - fade)) / (N - fade));
+          val = val * wgt + noise * (1 - wgt);
+        }
+        // each refresh brings a fresh reading: new sensor noise over the same event
+        raw[i] = val + rnd() * rms * 1.7;
+      }
+      // filtered three loops end to end, keeping the middle one: no start-up transient at the join
+      let v: Float32Array;
+      if (fl.lo > 0) {
+        const tri = new Float32Array(N * 3);
+        tri.set(raw, 0);
+        tri.set(raw, N);
+        tri.set(raw, 2 * N);
+        v = bandpass(tri, BRIEF_HZ, fl.lo, Math.min(fl.hi, BRIEF_HZ * 0.45)).slice(N, 2 * N);
+      } else {
+        const mean = raw.reduce((a, b) => a + b, 0) / N;
+        v = raw.map((y) => y - mean);
+      }
+      let k = 0;
+      for (let i = 1; i < N; i++) if (Math.abs(v[i]) > Math.abs(v[k])) k = i;
+      const m = Math.abs(v[k]) || 1;
+      const loop: [number, number][] = [];
+      for (let b = 0; b < BUCKETS; b++) {
+        const ia = Math.floor((b * N) / BUCKETS);
+        const ib = Math.max(ia + 1, Math.floor(((b + 1) * N) / BUCKETS));
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (let i = ia; i < ib; i++) {
+          if (v[i] < lo) lo = v[i];
+          if (v[i] > hi) hi = v[i];
+        }
+        loop.push([((b + 0.25) / BUCKETS) * 1000, 22 - (hi / m) * 19], [((b + 0.75) / BUCKETS) * 1000, 22 - (lo / m) * 19]);
+      }
+      const pts = [0, 1000]
+        .flatMap((dx) => loop.map(([px, py]) => `${(px + dx).toFixed(1)},${py.toFixed(1)}`))
+        .join(" ");
+      const pk = t0 + k / BRIEF_HZ;
+      return {
+        ...x,
+        pts,
+        lv: levelFor(x.pga),
+        marks: [0, 50].flatMap((o) => [
+          { c: "p", at: XS(x.tp) + o },
+          { c: "s", at: XS(x.ts) + o },
+          { c: "pga", at: XS(pk) + o },
+        ]),
+      };
+    });
+    const R = icoldRadiusKm(q.mag);
+    return {
+      rows,
+      t0,
+      span,
+      P,
+      XS,
+      R,
+      strip: (2 * P * 100) / span,
+    };
+  }, [q, live, axis, filter, gen]);
+  // at most four steps, so the labels never touch on a phone
+  const step = [5, 10, 15, 20, 30, 60, 120].find((s) => d.span / s <= 4) ?? 300;
+  // axis: a labelled tick every step, four unlabelled ones between, and a faint gridline through the
+  // traces at each labelled tick
+  const ticks: { t: number; at: number }[] = [];
+  const minor: number[] = [];
+  for (let t = Math.ceil(d.t0 / step) * step; t <= d.t0 + d.span; t += step) ticks.push({ t, at: d.XS(t) });
+  for (let t = Math.ceil(d.t0 / (step / 5)) * (step / 5); t <= d.t0 + d.span; t += step / 5)
+    if (Math.abs(t / step - Math.round(t / step)) > 1e-6) minor.push(d.XS(t));
+  return (
+    <section
+      ref={ref}
+      className={`ebrief${reducedMotion ? " is-still" : ""}`}
+      aria-label={`สรุปเหตุการณ์ ${q.place} ขนาด ${q.mag.toFixed(1)}`}
+    >
+      <header className="ebrief__head">
+        <span className={`ebrief__mag num mag--${magClass(q.mag)}`} aria-hidden="true">
+          {q.mag.toFixed(1)}
+        </span>
+        <div className="ebrief__title">
+          {/* text too long for the box glides to show the rest, as on the event cards (user, 15 Dec 2026) */}
+          <h2>
+            <Marquee text={q.place} />
+          </h2>
+          <p className="num">
+            <Marquee text={`${thaiDateTime(q.time)} · ${ago(q.time)} · ลึก ${q.depthKm} กม. · ${q.source}`} />
+          </p>
+        </div>
+        <div className="ebrief__acts">
+          <div className="ebrief__ctl">
+            <div className="evd__seg" role="radiogroup" aria-label="แกนของคลื่น">
+              {BRIEF_AXES.map((a) => (
+                <button key={a} type="button" role="radio" aria-checked={axis === a} onClick={() => setAxis(a)}>
+                  {a}
+                </button>
+              ))}
+            </div>
+            <Dropdown
+              label="ตัวกรอง"
+              value={filter}
+              options={FILTERS.map((f) => ({ value: f.id, label: f.label, hint: f.hint }))}
+              onChange={setFilter}
+              align="end"
+            />
+          </div>
+          <button type="button" className="ebrief__more" onClick={onOpen}>
+            รายละเอียดทั้งหมด
+          </button>
+        </div>
+        {/* a round ✕ on the card's top-right corner, as on the event card's medallion (user, 15 Dec 2026) */}
+        <button
+          type="button"
+          className="ebrief__close"
+          onClick={onClose}
+          aria-label="ปิดเหตุการณ์นี้"
+          title="ปิดเหตุการณ์นี้ กลับไปดูทั้งประเทศ"
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+
+      <figure
+        className="ebrief__waves"
+        key={`${q.id}|${axis}|${filter}`}
+        style={{ "--strip": `${d.strip.toFixed(2)}%` } as CSSProperties}
+        onMouseEnter={() => (held.current = true)}
+        onMouseLeave={() => (held.current = false)}
+      >
+        <figcaption>
+          <span>
+            คลื่นแกน {axis} ที่ {d.rows.length} เขื่อนที่สั่นแรงที่สุด · เรียงจากใกล้ไปไกล
+          </span>
+          <span className="ebrief__live num" title="ชี้ค้างที่กราฟเพื่อหยุดรีเฟรช">
+            <i key={gen} className="ebrief__pulse" aria-hidden="true" />
+            อัปเดตล่าสุด · {stamp}
+          </span>
+          <span className="ebrief__key" aria-hidden="true">
+            <i className="k--p" />P
+            <i className="k--s" />S
+            <i className="k--pga" />PGA
+          </span>
+        </figcaption>
+        <div className="ebrief__plot">
+          <ol>
+            {d.rows.map((r, i) => (
+              <li key={r.s.id} style={{ "--i": i } as CSSProperties}>
+                <button
+                  type="button"
+                  className="ebrief__row"
+                  data-lv={r.lv}
+                  onClick={() => onSelectSite(r.s.id)}
+                  aria-label={`${r.s.name} ห่าง ${Math.round(r.dist)} กม. PGA ${fmtG(r.pga)} ${LEVEL_TEXT[r.lv]}${d.R > 0 ? ` ${r.dist <= d.R ? "ในรัศมี" : "นอกรัศมี"} ICOLD ${d.R} กม.` : ""} กดเพื่อดูเขื่อน`}
+                >
+                  <span className="ebrief__site">
+                    <strong>
+                      <i className="ebrief__dot" />
+                      {r.s.name}
+                    </strong>
+                    <small className="num">
+                      {/* each number says what it is (user, 15 Dec 2026: "บอกด้วยว่าคืออะไร") */}
+                      ห่าง {Math.round(r.dist)} กม. · PGA <b>{fmtG(r.pga)}</b>
+                    </small>
+                    {/* each dam says whether it falls inside the ICOLD radius (user, 15 Dec 2026: replaces the totals strip) */}
+                    {d.R > 0 && (
+                      <small className={`ebrief__icold num${r.dist <= d.R ? " is-in" : ""}`}>
+                        {r.dist <= d.R ? "ในรัศมี" : "นอกรัศมี"} ICOLD {d.R} กม.
+                      </small>
+                    )}
+                  </span>
+                  <span className="ebrief__trace">
+                    {/* a new key each refresh replays the left-to-right draw (user, 15 Dec 2026) */}
+                    <span className="ebrief__strip" key={gen}>
+                      <svg viewBox="0 0 2000 44" preserveAspectRatio="none" aria-hidden="true">
+                        {ticks.map(({ at }) => (
+                          <line key={at} className="ebrief__grid" x1={at * 20} x2={at * 20} y1={0} y2={44} vectorEffect="non-scaling-stroke" />
+                        ))}
+                        <polyline points={r.pts} vectorEffect="non-scaling-stroke" />
+                      </svg>
+                      {r.marks.map((mk, n) => (
+                        <i key={n} className={`mk mk--${mk.c}`} style={{ left: `${mk.at}%` }} />
+                      ))}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="ebrief__axis num" aria-hidden="true">
+          <span className="ebrief__strip">
+            {minor.map((at) => (
+              <i key={at} className="ebrief__tick is-minor" style={{ left: `${at}%` }} />
+            ))}
+            {ticks.map(({ t, at }) => (
+              <span key={at} className={`ebrief__lbl${t === 0 ? " is-zero" : ""}`} style={{ left: `${at}%` }}>
+                <i className="ebrief__tick" />
+                {t === 0 ? "เกิดเหตุ" : `+${t}`}
+              </span>
+            ))}
+          </span>
+          <span className="ebrief__unit">วินาที</span>
+        </div>
+      </figure>
+    </section>
   );
 }
 
@@ -2374,9 +2874,17 @@ function EventsTable({
 
 // ---------------------------------------------------------------- search
 
-function SiteSearch({ onPick }: { onPick(id: string): void }) {
+function SiteSearch({
+  onPick,
+  onActive,
+}: {
+  onPick(id: string): void;
+  onActive?(active: boolean): void;
+}) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => onActive?.(focused || q.trim() !== ""), [focused, q, onActive]);
   const [active, setActive] = useState(0);
   const results = useMemo(() => {
     const s = q.trim();
@@ -2402,7 +2910,7 @@ function SiteSearch({ onPick }: { onPick(id: string): void }) {
       <input
         type="search"
         value={q}
-        placeholder="ค้นหาเขื่อน จังหวัด หรือรหัสเครื่องวัด"
+        placeholder="ค้นหาเขื่อน จังหวัด รหัส"
         aria-label="ค้นหาเขื่อน จังหวัด หรือรหัสเครื่องวัด"
         role="combobox"
         aria-expanded={open && results.length > 0}
@@ -2412,8 +2920,14 @@ function SiteSearch({ onPick }: { onPick(id: string): void }) {
           setOpen(true);
           setActive(0);
         }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onFocus={() => {
+          setOpen(true);
+          setFocused(true);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          setTimeout(() => setOpen(false), 120);
+        }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown")
             setActive((a) => Math.min(a + 1, results.length - 1));
@@ -2680,11 +3194,13 @@ function SitePanel({
   siteId,
   readings,
   contextQuake,
+  scopeText,
   onBack,
 }: {
   siteId: string;
   readings: Reading[];
   contextQuake: Quake;
+  scopeText: string;
   onBack(): void;
 }) {
   const site = SITE_BY_ID.get(siteId)!;
@@ -2758,7 +3274,7 @@ function SitePanel({
       </TCard>
 
       <section className="tcard">
-        <h3>เครื่องวัดความเร่ง · ค่าสูงสุดใน 24 ชม.</h3>
+        <h3>เครื่องวัดความเร่ง · ค่าสูงสุด{scopeText}</h3>
         <div className="ins-list" role="radiogroup" aria-label="เลือกเครื่องวัด">
           {readings.map((x) => (
             <button

@@ -6,9 +6,10 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
-import { assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
+import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
 import { W as IMG_W, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
+import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
 
 export type BasemapId = "plain" | "satellite" | "terrain" | "streets";
 export type HeatMode = "off" | "shake";
@@ -28,6 +29,8 @@ export interface MapApi {
   zoomOut(): void;
   resetView(): void;
   resetNorth(): void;
+  /** frame the event again with the current padding (the full detail opened or closed) */
+  frameQuake(q: Quake): void;
 }
 
 /** the map's theme (user, 13 Dec 2026): a light and a dark map; panes and cards stay light in both */
@@ -173,6 +176,8 @@ function baseStyle(theme: Theme): StyleSpecification {
   return {
     version: 8,
     projection: { type: "globe" },
+    // a low sun behind the opening globe lights its atmosphere from one side (see globe-space.ts)
+    light: SUN_LIGHT,
     glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
     sources: {
       "b-light": raster([esri("Canvas/World_Light_Gray_Base")], esriAttr, 16),
@@ -429,30 +434,64 @@ const SITE_ZOOM = 10.5; // below this one symbol per site; above it the individu
 const SEL_BLUE = "#3d9bff";
 const SEL_LIFT = 26; // px the picked dam badge rises
 const SEL_LIFT_DOT = 28; // px a picked instrument dot rises
-/** the light cone: narrow under the badge, wider and fainter at the ground, soft edged */
-function selBeam(): ImageData {
-  const W = 56, H = 34, px = 2;
+/** the light cone, upright (user, 15 Dec 2026: "กรวยหงาย"): it rises from a point on the ground and opens
+ *  up to the risen badge, brightest where it leaves the ground. Thin edges and the rim of its open mouth
+ *  draw the funnel so it reads on the busy relief; the badge sits in the mouth. Each theme has its own
+ *  blues: the light map needs a deeper, saturated blue (a pale one turns to a grey smudge on the relief),
+ *  the dark map a bright one that reads as light. */
+type BeamFill = [rgb: string, ground: number, top: number];
+const SEL_BEAM: Record<MapTheme, { soft: BeamFill; core: BeamFill; edge: number; spot: string }> = {
+  light: { soft: ["37,128,240", 0.55, 0.2], core: ["20,100,215", 0.9, 0.36], edge: 0.55, spot: "#2a8cff" },
+  dark: { soft: ["61,155,255", 0.6, 0.22], core: ["160,210,255", 0.95, 0.38], edge: 0.45, spot: "#8fc6ff" },
+};
+function selBeam(theme: MapTheme): ImageData {
+  const W = 56, H = 34, px = 2, MOUTH = 36, LIP = 3; // LIP: the mouth's height in the image
   const c = document.createElement("canvas");
   c.width = W * px;
   c.height = H * px;
   const g = c.getContext("2d")!;
   g.scale(px, px);
-  g.filter = "blur(1.6px)";
-  const cone = (top: number, bottom: number, a0: number, a1: number) => {
-    const gr = g.createLinearGradient(0, 0, 0, H);
-    gr.addColorStop(0, `rgba(120,190,255,${a0})`);
-    gr.addColorStop(1, `rgba(61,155,255,${a1})`);
+  const t = SEL_BEAM[theme];
+  const rgb = t.soft[0];
+  const upward = (a0: number, a1: number) => {
+    const gr = g.createLinearGradient(0, H, 0, 0);
+    gr.addColorStop(0, `rgba(${rgb},${a0})`);
+    gr.addColorStop(1, `rgba(${rgb},${a1})`);
+    return gr;
+  };
+  const cone = ([fill, ground, top]: BeamFill, apex: number, mouth: number) => {
+    const gr = g.createLinearGradient(0, H, 0, 0);
+    gr.addColorStop(0, `rgba(${fill},${ground})`);
+    gr.addColorStop(1, `rgba(${fill},${top})`);
     g.fillStyle = gr;
     g.beginPath();
-    g.moveTo(W / 2 - top / 2, 0);
-    g.lineTo(W / 2 + top / 2, 0);
-    g.lineTo(W / 2 + bottom / 2, H - 2);
-    g.lineTo(W / 2 - bottom / 2, H - 2);
+    g.moveTo(W / 2 - apex / 2, H - 2);
+    g.lineTo(W / 2 + apex / 2, H - 2);
+    g.lineTo(W / 2 + mouth / 2, LIP);
+    g.lineTo(W / 2 - mouth / 2, LIP);
     g.closePath();
     g.fill();
   };
-  cone(16, 46, 0.75, 0.22); // the wide soft cone
-  cone(7, 18, 0.95, 0.4); // a brighter core
+  g.filter = "blur(1.4px)";
+  cone(t.soft, 5, MOUTH); // the wide soft cone, as wide as the badge at the top
+  cone(t.core, 2, 13); // a brighter core
+  // its edges, faint at the ground and firmer toward the mouth
+  g.filter = "blur(0.5px)";
+  g.lineWidth = 1;
+  g.strokeStyle = upward(t.edge * 0.3, t.edge);
+  g.beginPath();
+  g.moveTo(W / 2 - 2.5, H - 2);
+  g.lineTo(W / 2 - MOUTH / 2, LIP);
+  g.moveTo(W / 2 + 2.5, H - 2);
+  g.lineTo(W / 2 + MOUTH / 2, LIP);
+  g.stroke();
+  // the open mouth the badge sits in: its rim shows either side of the badge
+  g.fillStyle = `rgba(${rgb},${t.soft[2] * 1.4})`;
+  g.strokeStyle = `rgba(${rgb},${t.edge})`;
+  g.beginPath();
+  g.ellipse(W / 2, LIP + 0.6, MOUTH / 2, 2.8, 0, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
   return g.getImageData(0, 0, W * px, H * px);
 }
 /** a small navy disc with a white number: how many instruments a badge stands for */
@@ -483,19 +522,28 @@ const FOCUS_PULSES = 3; // then the rings settle
 /** One feature per site: its worst level and its peak PGA. While statuses are filtered, the badge takes the
  *  worst level among its shown instruments, as the status bar counts them: a dam judged normal at its
  *  foundation but with a crest instrument at watch is a watch badge when watch is picked (user, 14 Dec 2026). */
+/** "จากเหตุการณ์ขนาด 5.6 อ.แม่ลาว จ.เชียงราย · 1 ชม. ที่แล้ว": where a reading's peak came from, so a yellow
+ *  badge with no event selected says why it is yellow (user, 15 Dec 2026) */
+function sourceOf(q: Quake | null) {
+  return q ? `จากเหตุการณ์ขนาด ${q.mag.toFixed(1)} ${q.place} · ${ago(q.time)}` : "";
+}
+
 function siteFC(rs: Reading[], byInstrument = false) {
   const group = new Map<string, Reading[]>();
   for (const r of rs) group.set(r.instrument.siteId, [...(group.get(r.instrument.siteId) ?? []), r]);
   // judged at the dam foundation, not the crest (see assessedPga); offline only when every instrument is
-  const by = new Map<string, { level: Level; pga: number; n: number }>();
+  const by = new Map<string, { level: Level; pga: number; n: number; src: string }>();
   for (const [id, list] of group) {
+    // the event behind the site's strongest live reading, named in the tooltip of a watch or alarm badge
+    const top = list.filter((r) => r.level !== "offline").reduce<Reading | null>((a, b) => (!a || b.pga > a.pga ? b : a), null);
+    const src = sourceOf(top?.quake ?? null);
     if (byInstrument) {
       const worst = list.reduce((a, b) => (LEVEL_RANK[b.level] > LEVEL_RANK[a.level] ? b : a));
-      by.set(id, { level: worst.level, pga: Math.max(0, ...list.filter((r) => r.level !== "offline").map((r) => r.pga)), n: list.length });
+      by.set(id, { level: worst.level, pga: Math.max(0, ...list.filter((r) => r.level !== "offline").map((r) => r.pga)), n: list.length, src });
       continue;
     }
     const a = assessedPga(list.filter((r) => r.level !== "offline"), (r) => r.instrument, (r) => r.pga);
-    by.set(id, { level: a ? levelFor(a.pga) : "offline", pga: a?.pga ?? 0, n: list.length });
+    by.set(id, { level: a ? levelFor(a.pga) : "offline", pga: a?.pga ?? 0, n: list.length, src });
   }
   return {
     type: "FeatureCollection" as const,
@@ -505,7 +553,7 @@ function siteFC(rs: Reading[], byInstrument = false) {
       return [
         {
           type: "Feature" as const,
-          properties: { siteId: id, cls: siteClass(s), level: v.level, pga: v.pga, n: v.n, rank: LEVEL_RANK[v.level], pole: poleBucket(v.pga, v.level) },
+          properties: { siteId: id, cls: siteClass(s), level: v.level, pga: v.pga, n: v.n, src: v.src, rank: LEVEL_RANK[v.level], pole: poleBucket(v.pga, v.level) },
           geometry: { type: "Point" as const, coordinates: [s.lng, s.lat] },
         },
       ];
@@ -516,7 +564,7 @@ function siteFC(rs: Reading[], byInstrument = false) {
 // the pin's pole is the PGA column: its height bucket comes from the site's peak PGA; with the layer off, a short neck only
 const POLE_ZOOM = 7; // zoomed out: badges only; zoomed in: badges stand on their PGA poles
 const WAVES = 3;
-const WAVE_MS = 2600;
+const WAVE_MS = 3200;
 // the faint magnitude-coloured rings on every event when none is selected (.qsoft, 3.2s in console.css)
 const SOFT_RINGS = 2;
 const SOFT_MS = 3200;
@@ -572,7 +620,7 @@ function readingFC(rs: Reading[]) {
     type: "FeatureCollection" as const,
     features: rs.map((r) => ({
       type: "Feature" as const,
-      properties: { id: r.instrument.id, siteId: r.instrument.siteId, level: r.level, pga: r.pga, code: r.instrument.code, position: r.instrument.position },
+      properties: { id: r.instrument.id, siteId: r.instrument.siteId, level: r.level, pga: r.pga, code: r.instrument.code, position: r.instrument.position, src: sourceOf(r.quake) },
       geometry: { type: "Point" as const, coordinates: [r.instrument.lng, r.instrument.lat] },
     })),
   };
@@ -604,6 +652,13 @@ type Pad = { top: number; left: number; right: number; bottom: number };
 // camera centre (what drag-rotate, pitch and keyboard zoom turn around) sits in the middle of the map
 // that is still visible, not behind the drawer. Every fitBounds then only adds a 40px margin on top.
 // A canvas too small for it (e.g. a very short window) gets none, or nothing could fit.
+/** What a selected event is framed on: its ICOLD ring (30 km at least) with room around it. */
+function quakeFrame(q: Quake): [[number, number], [number, number]] {
+  const outer = circlePolygon(q.lng, q.lat, Math.max(icoldRadiusKm(q.mag), 30) * 1.9, 16);
+  const lngs = outer.map((c) => c[0]);
+  const lats = outer.map((c) => c[1]);
+  return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
+}
 const mapPad = (p: Pad, c: HTMLElement): Pad => (c.clientWidth > p.left + p.right + 120 && c.clientHeight > p.top + p.bottom + 120 ? p : { top: 0, left: 0, right: 0, bottom: 0 });
 
 export function MapView(props: {
@@ -692,8 +747,24 @@ export function MapView(props: {
       // no (i) credits button on the map (user, 13 Dec 2026): the basemap and data credits are listed
       // in the footer of the "แผนที่" tool panel instead
       const p = PALETTE[latest.current.theme];
+      // Opening or closing a panel changes the padding. setPadding on its own moves the camera centre, so
+      // the whole map jumped sideways by half the panel's width in one frame (user, 15 Dec 2026:
+      // "แผนที่เลื่อนไว เเล้วเหมือนกระตุก"). The ground now stays still: the new centre is whatever is
+      // already under the middle of the newly visible area. Mid-flight (a fit, or the user dragging), the
+      // padding waits until the camera stops, so the move in progress is not cut short.
+      const applyPad = () => {
+        const next = mapPad(latest.current.padding, map.getContainer());
+        const cur = map.getPadding();
+        if (cur.top === next.top && cur.left === next.left && cur.right === next.right && cur.bottom === next.bottom) return;
+        if (intro.current !== "done") return void map.setPadding(next);
+        if (map.isMoving()) return void map.once("moveend", applyPad);
+        const c = map.getContainer();
+        const mid = map.unproject([next.left + (c.clientWidth - next.left - next.right) / 2, next.top + (c.clientHeight - next.top - next.bottom) / 2]);
+        // on a tilted map the perspective shifts with the padding, so a few pixels remain: glide them
+        map.easeTo({ center: mid, padding: next, duration: latest.current.reducedMotion ? 0 : 420, easing: (t) => 1 - Math.pow(1 - t, 3) });
+      };
       const fitView = () => {
-        map.setPadding(mapPad(latest.current.padding, map.getContainer()));
+        applyPad();
         // farthest zoom-out: the watch area fits the visible map (the padding keeps it clear of the panels);
         // not while the opening flight is still coming in from the globe
         if (intro.current !== "done") return;
@@ -701,7 +772,8 @@ export function MapView(props: {
         // +0.4: the pitched camera sees past the box toward the horizon
         // and never tighter than HOME, so the default view is always reachable without a snap
         const home = map.cameraForBounds(HOME, { padding: 40 });
-        if (cam?.zoom !== undefined) map.setMinZoom(Math.max(2, Math.min(cam.zoom + 0.4, (home?.zoom ?? 99) - 0.25)));
+        // never above the current zoom: raising the floor past it made the map snap in as a panel opened
+        if (cam?.zoom !== undefined) map.setMinZoom(Math.min(map.getZoom(), Math.max(2, Math.min(cam.zoom + 0.4, (home?.zoom ?? 99) - 0.25))));
       };
       fitView();
       fitViewRef.current = fitView;
@@ -1127,14 +1199,14 @@ export function MapView(props: {
 
       // selection: ground glow, ripple, light cone, then the risen symbol itself (all above the badges,
       // under the selected epicentre). The picked feature leaves its normal layer while it is risen.
-      if (!map.hasImage("sel-beam")) map.addImage("sel-beam", selBeam(), { pixelRatio: 2 });
+      for (const t of ["light", "dark"] as const) if (!map.hasImage(`sel-beam-${t}`)) map.addImage(`sel-beam-${t}`, selBeam(t), { pixelRatio: 2 });
       const none = ["==", ["get", "siteId"], ""] as never;
       for (const [src, z, r0, r1] of [["sites", { maxzoom: SITE_ZOOM }, ["interpolate", ["linear"], ["zoom"], 4, 15, 10, 26], 1], ["readings", { minzoom: SITE_ZOOM }, ["interpolate", ["linear"], ["zoom"], 10, 16, 14, 22], 0.85]] as const) {
         map.addLayer({ id: `sel-glow-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": r0 as never, "circle-color": SEL_BLUE, "circle-opacity": 0.5, "circle-blur": 0.85, "circle-pitch-alignment": "map" } }, "quake-epi");
         // a bright spot where the light meets the ground
-        map.addLayer({ id: `sel-core-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": src === "sites" ? 6 : 5, "circle-color": "#8fc6ff", "circle-opacity": 0.9, "circle-blur": 0.6, "circle-pitch-alignment": "map" } }, "quake-epi");
+        map.addLayer({ id: `sel-core-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": src === "sites" ? 6 : 5, "circle-color": SEL_BEAM[latest.current.theme].spot, "circle-opacity": 0.9, "circle-blur": 0.6, "circle-pitch-alignment": "map" } }, "quake-epi");
         map.addLayer({ id: `sel-ripple-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": 10, "circle-opacity": 0, "circle-stroke-color": SEL_BLUE, "circle-stroke-width": 2.6, "circle-stroke-opacity": 0, "circle-pitch-alignment": "map" } }, "quake-epi");
-        map.addLayer({ id: `sel-beam-${src}`, type: "symbol", source: src, ...z, filter: none, layout: { "icon-image": "sel-beam", "icon-anchor": "bottom", "icon-size": r1, "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": 0 } }, "quake-epi");
+        map.addLayer({ id: `sel-beam-${src}`, type: "symbol", source: src, ...z, filter: none, layout: { "icon-image": `sel-beam-${latest.current.theme}`, "icon-anchor": "bottom", "icon-size": r1, "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": 0 } }, "quake-epi");
       }
       map.addLayer({
         id: "sel-lift-readings",
@@ -1155,8 +1227,10 @@ export function MapView(props: {
       }, "quake-epi");
 
       // popup card: a coloured badge (magnitude or ICOLD level), a title, detail lines, an optional hint
-      const tipCard = (badge: string, title: string, lines: string[], hint?: string) =>
-        `<div class="mt">${badge}<div class="mt__body"><strong>${title}</strong>${lines.map((l) => `<span>${l}</span>`).join("")}</div></div>${hint ? `<em class="mt__go">${hint}</em>` : ""}`;
+      const tipCard = (badge: string, title: string, lines: string[], hint?: string, src?: string) =>
+        `<div class="mt">${badge}<div class="mt__body"><strong>${title}</strong>${lines.map((l) => `<span>${l}</span>`).join("")}${src ? `<small class="mt__src">${src}</small>` : ""}</div></div>${hint ? `<em class="mt__go">${hint}</em>` : ""}`;
+      // only a watch or alarm level needs its cause named; a normal one is the noise floor
+      const srcFor = (level: string, src?: string) => (level === "watch" || level === "alarm" ? src : undefined);
       const levelBadge = (level: keyof typeof LEVEL_TEXT) =>
         `<span class="mt__lv" style="--lv:${LEVEL_FILL[level]}" aria-hidden="true"></span>`;
       const magBadge = (mag: number) => {
@@ -1263,18 +1337,18 @@ export function MapView(props: {
         if (f) {
           const lid = f.layer.id;
           if (lid === "ins-dot" || lid === "sel-lift-readings") {
-            const pr = f.properties as { id: string; siteId: string; code: string; level: keyof typeof LEVEL_TEXT; pga: number; position: string };
+            const pr = f.properties as { id: string; siteId: string; code: string; level: keyof typeof LEVEL_TEXT; pga: number; position: string; src?: string };
             const site = SITE_BY_ID.get(pr.siteId);
             const val = pr.level === "offline" ? "ไม่มีข้อมูล" : `PGA ${fmtG(pr.pga)}`;
-            show(`ins:${pr.id ?? pr.code}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${pr.code} · ${pr.position}`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`]), dotBox(zi([[4, 4.2], [8, 6], [12, 8]]) + 1.4));
+            show(`ins:${pr.id ?? pr.code}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${pr.code} · ${pr.position}`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], undefined, srcFor(pr.level, pr.src)), dotBox(zi([[4, 4.2], [8, 6], [12, 8]]) + 1.4));
           } else if (lid === "quake-mark" || lid === "quake-dot") {
             const pr = f.properties as { id: string; mag: number; place: string; depth: number; time: number };
             show(`q:${pr.id}`, pointOf(f, e), tipCard(magBadge(pr.mag), pr.place, [`${thaiDateTime(pr.time)}`, `ลึก ${pr.depth} กม.`], "กดเพื่อดูเหตุการณ์นี้"), lid === "quake-mark" ? quakeBox() : dotBox(8));
           } else {
-            const pr = f.properties as { siteId: string; cls: keyof typeof SYMBOL_TEXT; level: keyof typeof LEVEL_TEXT; pga: number; n: number; pole: number };
+            const pr = f.properties as { siteId: string; cls: keyof typeof SYMBOL_TEXT; level: keyof typeof LEVEL_TEXT; pga: number; n: number; pole: number; src?: string };
             const site = SITE_BY_ID.get(pr.siteId);
             const val = pr.level === "offline" ? "ไม่มีข้อมูล" : `PGA สูงสุด ${fmtG(pr.pga)}`;
-            show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${SYMBOL_TEXT[pr.cls]} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], site?.kind === "network" ? "กดเพื่อดูรายละเอียดสถานี" : "กดเพื่อดูรายละเอียดเขื่อน"), siteBox(pr.cls, Number(pr.pole) || 0));
+            show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${SYMBOL_TEXT[pr.cls]} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], site?.kind === "network" ? "กดเพื่อดูรายละเอียดสถานี" : "กดเพื่อดูรายละเอียดเขื่อน", srcFor(pr.level, pr.src)), siteBox(pr.cls, Number(pr.pole) || 0));
           }
           return;
         }
@@ -1333,15 +1407,21 @@ export function MapView(props: {
         zoomOut: () => map.zoomOut({ duration: 300 }),
         resetNorth: () => map.easeTo({ bearing: 0, pitch: 0, duration: latest.current.reducedMotion ? 0 : 800 }),
         resetView: () => map.fitBounds(HOME, { ...HOME_CAM, duration: latest.current.reducedMotion ? 0 : 1600, padding: 40 }),
+        frameQuake: (q) => {
+          map.setPadding(mapPad(latest.current.padding, map.getContainer()));
+          map.fitBounds(quakeFrame(q), { padding: 40, pitch: 50, bearing: -10, duration: latest.current.reducedMotion ? 0 : 1200, maxZoom: 10 });
+        },
       });
       setReady(true);
 
       // Opening flight: the whole globe first, then one smooth flight in to HOME. It waits until the
       // globe's basemap tiles have drawn (at most 4 s), holds a beat, and flies with the 3D terrain off so DEM tiles do not
       // stall it. Any landing (or a drag/zoom that cuts it short) puts the fences and the terrain on.
+      let spaceOff = () => {};
       const land = () => {
         if (intro.current === "done") return;
         intro.current = "done";
+        spaceOff();
         unreveal();
         latest.current.onLanded?.();
         map.setMaxBounds(PAN_BOX);
@@ -1371,6 +1451,8 @@ export function MapView(props: {
         map.setLayoutProperty("hillshade", "visibility", "none");
         const cv = map.getCanvasContainer();
         cv.style.opacity = "0";
+        // stars, the sunrise line and the sun's glare round the opening globe; gone on landing
+        spaceOff = attachGlobeSpace(map);
         {
           const gz = map.getZoom();
           const hz = home().zoom ?? gz + 3;
@@ -1463,6 +1545,10 @@ export function MapView(props: {
     for (const id of [...SITE_ICON_LAYERS, "sel-lift-sites"]) map.setLayoutProperty(id, "icon-image", siteIcon(theme, latest.current.layers.columns));
     map.setLayoutProperty("quake-epi", "icon-image", quakeIcon(theme));
     map.setLayoutProperty("quake-mark", "icon-image", quakeIcon(theme));
+    for (const src of ["sites", "readings"]) {
+      map.setLayoutProperty(`sel-beam-${src}`, "icon-image", `sel-beam-${theme}`);
+      map.setPaintProperty(`sel-core-${src}`, "circle-color", SEL_BEAM[theme].spot);
+    }
     map.setPaintProperty("columns", "fill-extrusion-color", ["match", ["get", "level"], "alarm", p.alarm, "watch", p.watch, p.normal]);
     map.setPaintProperty("focus-mask", "fill-color", p.outside);
     map.setPaintProperty("focus-mask", "fill-opacity", p.outsideOpacity);
@@ -1474,7 +1560,7 @@ export function MapView(props: {
     map.setPaintProperty("region-countries", "line-color", p.countryLine);
     map.setPaintProperty("land-outside", "fill-color", p.land);
     map.setPaintProperty("land-outside", "fill-opacity", p.landOpacity);
-    map.setSky({ "sky-color": p.sky, "horizon-color": p.horizon, "fog-color": p.fog, "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.4, "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 6, 0.4, 9, 0] });
+    map.setSky({ "sky-color": p.sky, "horizon-color": p.horizon, "fog-color": p.fog, "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.4, "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 3, 1, 6, 0.4, 9, 0] });
   }, [ready, theme, basemap]);
 
   // layer toggles
@@ -1576,13 +1662,13 @@ export function MapView(props: {
     const q = selectedQuake;
     const R = icoldRadiusKm(q.mag);
     const ring = (km: number) => ({ type: "FeatureCollection" as const, features: km > 0 ? [{ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [circlePolygon(q.lng, q.lat, km)] } }] : [] });
-    const frame = Math.max(R, 30) * 1.9;
-    const outer = circlePolygon(q.lng, q.lat, frame, 16);
-    const lngs = outer.map((c) => c[0]);
-    const lats = outer.map((c) => c[1]);
+
     // the opening flight owns the camera until it lands; the selected event is framed when picked
     if (!latest.current.selectedSiteId && intro.current === "done") {
-      map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 40, pitch: 50, bearing: -10, duration: reducedMotion ? 0 : 1600, maxZoom: 10 });
+      // the event brief opens in the same render: take its padding now, before the fit, or the fit used
+      // the old bottom and the later still-ground padding change left the epicentre low (user, 15 Dec 2026)
+      map.setPadding(mapPad(latest.current.padding, map.getContainer()));
+      map.fitBounds(quakeFrame(q), { padding: 40, pitch: 50, bearing: -10, duration: reducedMotion ? 0 : 1600, maxZoom: 10 });
     }
     if (reducedMotion || R === 0) {
       src.setData(ring(R));

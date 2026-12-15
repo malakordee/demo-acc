@@ -1,5 +1,6 @@
 /* EWIM demo console. One light theme in blue, grey and white, as อุทกเหนือ. */
 
+
 :root {
   /* magnitude classes: < 4, 4–4.9, 5–5.9, 6–6.9, 7–7.9, ≥ 8 (src/lib/ewim-data.ts MAG_CLASSES) */
   --c-m0: #f2ec3a;
@@ -6096,10 +6097,10 @@ button.qdates.is-on {
   min-height: 0;
   padding: 10px 58px 10px 16px;
   transition:
-    width 0.55s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.2s,
-    box-shadow 0.3s,
-    background-color 0.2s;
+    width 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.35s,
+    box-shadow 0.5s,
+    background-color 0.35s;
 }
 button.qcard:hover {
   transform: none;
@@ -6164,34 +6165,6 @@ button.qcard:hover:not(.is-sel) {
   font-size: 11px;
   font-style: normal;
   font-weight: 700;
-}
-
-/* "รายละเอียด" appears only on the stretched card */
-.qcard__go {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  max-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  color: var(--c-blue);
-  font-size: 12px;
-  font-weight: 700;
-  opacity: 0;
-  transition:
-    max-width 0.45s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.25s;
-}
-.qcard__go svg {
-  width: 14px;
-  height: 14px;
-  transform: rotate(-90deg);
-}
-.qcard.is-sel .qcard__go {
-  max-width: 96px;
-  opacity: 1;
-  transition-delay: 0.15s;
 }
 
 /* the medallion: centred on the card's right edge, taller than the card */
@@ -6286,7 +6259,6 @@ button.qcard:hover .qcard__mag {
 }
 @media (prefers-reduced-motion: reduce) {
   .qcard,
-  .qcard__go,
   .qcard__mag {
     transition: none;
   }
@@ -6804,10 +6776,6 @@ button.qcard:hover .qcard__mag {
 @media (max-width: 760px) {
   .fbtn {
     height: 44px;
-  }
-  /* narrow cards: the stretch itself says "selected"; keep the text room */
-  .qcard__go {
-    display: none;
   }
   .qtag svg {
     display: none;
@@ -8808,6 +8776,17 @@ button.qcard:hover:not(.is-sel) {
   color: var(--c-blue);
   font-weight: 600;
 }
+/* the event behind a watch or alarm reading (user, 15 Dec 2026): its own quieter line under the level */
+.map-tip .mt__body .mt__src {
+  max-width: 230px;
+  margin-top: 3px;
+  padding-top: 4px;
+  border-top: 1px solid rgb(var(--rgb-navy) / 0.12);
+  color: var(--c-ink-2);
+  font-size: 12px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
 .mt__mag {
   display: grid;
   flex: none;
@@ -8909,11 +8888,6 @@ button.qcard:hover:not(.is-sel) {
   }
   .lcol .qcards:has(.qcard:not(.is-sel):hover) .qcard.is-sel .qcard__mag {
     transform: translateY(-50%);
-  }
-  .lcol .qcards:has(.qcard:not(.is-sel):hover) .qcard.is-sel .qcard__go {
-    max-width: 0;
-    opacity: 0;
-    transition-delay: 0s;
   }
   .lcol .qcards .qcard:not(.is-sel):hover .qcard__mag {
     transform: translateY(-50%) scale(1.06);
@@ -9574,32 +9548,43 @@ button.qcard:hover:not(.is-sel) {
     opacity: 0;
   }
 }
+/* the selected event's waves, v2 (user, 15 Dec 2026: "วงคลื่นปรับให้ดูสมูทกว่านี้ ตอนนี้เหมือนกระพริบ").
+   They grew by width and height, which re-lays-out and repaints on the main thread every frame, so they
+   stuttered whenever the map or React was busy. Now they are sized by transform only (the compositor
+   runs them), ease out as they spread, and fade on a second, even clock, so each ring melts away at the
+   edge instead of blinking off, the way the unselected rings (.qsoft) do. Three rings, a third of a
+   cycle apart (WAVES and WAVE_MS in map-view.tsx). */
 .qwave > span {
-  border: 2px solid #fff;
+  top: -102px;
+  left: -102px;
+  width: 204px;
+  height: 204px;
+  border: 2.4px solid #fff;
   box-shadow:
-    0 0 1.5px 1.3px rgba(26, 18, 8, 0.38),
-    inset 0 0 1.5px 1.3px rgba(26, 18, 8, 0.38);
-  animation-name: qwave;
-  animation-duration: 2.6s;
+    0 0 0 1px rgb(26 18 8 / 0.4),
+    inset 0 0 0 1px rgb(26 18 8 / 0.4);
+  transform: scale(0.18);
+  will-change: transform, opacity;
+  animation:
+    qwave-grow 3.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite,
+    qwave-fade 3.2s linear infinite;
 }
-@keyframes qwave {
+@keyframes qwave-grow {
+  from {
+    transform: scale(0.18);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes qwave-fade {
   0% {
-    width: 36px;
-    height: 36px;
     opacity: 0;
   }
-  18% {
-    opacity: 0.69;
-  }
-  45% {
-    opacity: 0.37;
-  }
-  75% {
-    opacity: 0.1;
+  10% {
+    opacity: 0.75;
   }
   100% {
-    width: 204px;
-    height: 204px;
     opacity: 0;
   }
 }
@@ -9969,9 +9954,6 @@ button.qcard:hover:not(.is-sel) {
     width: calc(100% - 130px);
     transform: scale(0.94);
   }
-  .lcol .qcards:has(.qcard:not(.is-sel):hover) .qcard.is-sel .qcard__go {
-    max-width: none;
-  }
   /* only the 200ms wait in the gap between cards, on the way back out */
   .lcol .qcards .qcard.is-sel {
     transition-delay: 0.2s, 0s, 0s, 0s;
@@ -9993,6 +9975,59 @@ button.qcard:hover:not(.is-sel) {
   .lcol .qcards:has(.qcard:not(.is-sel):hover) .qcard__clear {
     transform: translate(calc(-0.06 * (100cqw - 130px) - 5.6px), 5.6px);
     transition-delay: 0s;
+  }
+}
+
+/* selecting v2 (user, 15 Dec 2026: "เวลากดเลือก animation ไวไป เเล้วเหมือนกระตุก"). The width set on
+   selecting had no transition here, so the card snapped 60px wider while its hover slide eased back:
+   two motions at odds. Width now eases too, slower and on a softer curve. Hover never changes a width
+   (both resting widths match their hover widths), so only a selection pays for the layout. The text
+   block is sized off the row in both states, so the gliding place name is never re-measured mid-stretch. */
+@media (hover: hover) and (min-width: 761px) {
+  .lcol .qcards .qcard {
+    transition:
+      width 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.35s,
+      box-shadow 0.5s,
+      background-color 0.35s;
+  }
+  .lcol .qcards .qcard.is-sel {
+    transition-delay: 0s, 0.2s, 0s, 0s, 0s;
+  }
+  /* the card just pressed is still under the pointer: its hover nudge (32px right) eases back together
+     with the stretch, so the right edge only ever moves out. With the 200ms wait it stretched first and
+     then pulled the 32px back (user, 15 Dec 2026: "ยืดไป เเล้วหดกลับ ไม่ต้องให้หดกลับ"). The wait stays
+     for the pointer crossing the gap between other cards; the medallion follows the same rule. */
+  .lcol .qcards:has(.qcard:not(.is-sel):hover) .qcard.is-sel,
+  .lcol .qcards .qcard.is-sel:hover {
+    transition-delay: 0s;
+  }
+  .lcol .qcard.is-sel .qcard__body {
+    flex: none;
+    width: calc(100cqw - 130px - 78px);
+  }
+  .lcol .qcards .qcard .qcard__mag {
+    transition:
+      transform 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.5s;
+  }
+  .lcol .qcards .qcard.is-sel .qcard__mag {
+    transition-delay: 0.2s;
+  }
+  .lcol .qcards:has(.qcard:not(.is-sel):hover) .qcard.is-sel .qcard__mag,
+  .lcol .qcards .qcard.is-sel:hover .qcard__mag {
+    transition-delay: 0s;
+  }
+  .lcol .qcards .qcard__clear {
+    animation-duration: 0.4s;
+    animation-delay: 0.45s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lcol .qcards .qcard,
+  .lcol .qcards .qcard .qcard__mag {
+    transition: none;
   }
 }
 
@@ -10031,4 +10066,1366 @@ button.qcard:hover:not(.is-sel) {
   box-shadow:
     0 0 0 1.5px rgb(var(--rgb-navy) / 0.4),
     0 0 0 7px color-mix(in srgb, var(--mag) 30%, transparent);
+}
+
+/* Event brief (user, 15 Dec 2026): picking an event opens a short brief over the bottom of the map.
+   The waves lead (the user's call): Z traces at the three dams that felt it most on one time axis,
+   nearest first, revealed left to right like a playback. Colour lives in the figures, the arrival
+   marks and small dots, never in icons or tinted blocks. "ปิด" clears the event like the card's ✕. */
+.console .ebrief {
+  --rs-p: #08703d;
+  --rs-s: #b93c0b;
+  --rs-pga: #c2189b;
+  --eb-l: max(calc(var(--edge) + 400px), calc(50% - 450px));
+  --eb-site: 176px;
+  position: absolute;
+  margin: 0;
+  z-index: 12;
+  left: var(--eb-l);
+  bottom: 24px;
+  width: min(900px, calc(100% - var(--eb-l) - 112px));
+  /* layered like the right-hand menu (user, 15 Dec 2026): the same blue-grey pane, with the waves
+     and the figures each on a white card inside it */
+  padding: 12px;
+  border: 0.8px solid rgb(var(--rgb-white) / 0.55);
+  border-radius: 20px;
+  background: rgba(226, 234, 243, 0.96);
+  box-shadow:
+    0 2px 4px rgb(var(--rgb-shade) / 0.1),
+    0 18px 36px -14px rgb(var(--rgb-shade) / 0.42);
+  color: var(--c-ink);
+  animation: ebrief-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* beside the event list, the brief centres on the navbar capsule's axis (--eb-axis, measured in
+   EventBrief) so the bar on top and the brief below read as one column; where the list or the
+   right-hand rail leaves less room on one side, the brief narrows evenly instead of drifting off it. */
+@media (min-width: 1101px) {
+  .console .ebrief {
+    --eb-c: var(--eb-axis, 50%);
+    --eb-lo: calc(var(--edge) + 400px);
+    /* never under 640px, where the place name still fits beside the controls: on a screen too
+       narrow to keep that centred, the brief keeps its width and sits by the list instead */
+    --eb-w: min(
+      max(
+        640px,
+        min(900px, calc(2 * (var(--eb-c) - var(--eb-lo))), calc(2 * (100% - 112px - var(--eb-c))))
+      ),
+      calc(100% - var(--eb-lo) - 112px)
+    );
+    left: max(var(--eb-lo), calc(var(--eb-c) - var(--eb-w) / 2));
+    width: var(--eb-w);
+    /* moves with the capsule when a side pane opens or closes */
+    transition:
+      left 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+      width 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+@media (min-width: 1101px) and (prefers-reduced-motion: reduce) {
+  .console .ebrief {
+    transition: none;
+  }
+}
+/* the tool panel ends above the brief instead of the brief squeezing beside it, but only when the brief
+   runs in under it (data-brief-clash, set by EventBrief); otherwise it keeps its full length */
+.console[data-brief-clash]:has(.ebrief) .tpanel {
+  /* the panel starts at nav + 22px, and 28px clears the round close that sits 14px over the brief's
+     top-right corner */
+  max-height: calc(100dvh - var(--nav-h) - 22px - 24px - var(--brief-h, 300px) - 28px);
+}
+@keyframes ebrief-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.console .ebrief__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* lines the medallion up with the cards' own inner edge; the right side leaves room for the round
+     close on the corner, so "รายละเอียดทั้งหมด" never crowds it (user, 15 Dec 2026) */
+  padding: 2px 34px 0 4px;
+}
+.console .ebrief__mag {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--mag);
+  box-shadow: inset 0 0 0 2px rgb(var(--rgb-navy) / 0.85);
+  color: var(--c-m-stroke);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.console .ebrief__title {
+  flex: 1;
+  min-width: 0;
+}
+.console .ebrief__title h2 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--pane-title);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.console .ebrief__title p {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--c-ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.console .ebrief__acts {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+.console .ebrief__acts button {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.console .ebrief__more {
+  border: 2px solid var(--c-blue);
+  background: var(--c-blue);
+  color: var(--c-on-blue);
+}
+.console .ebrief__more:hover {
+  border-color: var(--c-blue-hover);
+  background: var(--c-blue-hover);
+}
+/* close (user, 15 Dec 2026: an icon, then "a nice round one" on the corner): a white disc sitting on
+   the card's top-right corner, the same family as the ✕ on the event card's medallion but larger,
+   since it is the brief's one way out. Hover fills it navy and lifts it a little. */
+.console .ebrief__close {
+  position: absolute;
+  z-index: 2;
+  top: -14px;
+  right: -14px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1.5px solid rgb(var(--rgb-navy) / 0.28);
+  border-radius: 50%;
+  background: var(--c-surface);
+  box-shadow:
+    0 6px 14px -4px rgb(var(--rgb-shade) / 0.45),
+    0 1px 3px rgb(var(--rgb-shade) / 0.2);
+  color: var(--c-navy);
+  cursor: pointer;
+  animation: qclear-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.25s backwards;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.console .ebrief__close svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.6;
+}
+.console .ebrief__close:hover {
+  border-color: var(--c-navy);
+  background: var(--c-navy);
+  color: var(--c-on-blue);
+  transform: scale(1.08);
+}
+.console .ebrief__close:active {
+  transform: scale(0.94);
+}
+.console .ebrief__close:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 3px;
+}
+.console .ebrief__acts button:focus-visible,
+.console .ebrief__row:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
+}
+
+.console .ebrief__waves {
+  margin: 10px 0 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--c-surface);
+}
+.console .ebrief__waves {
+  padding-bottom: 6px;
+}
+.console .ebrief__waves figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+  color: var(--c-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.console .ebrief__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--c-ink-3);
+  font-weight: 600;
+}
+.console .ebrief__key i {
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+}
+.console .ebrief__key .k--p {
+  background: var(--rs-p);
+}
+.console .ebrief__key .k--s {
+  background: var(--rs-s);
+}
+.console .ebrief__key .k--pga {
+  background: var(--rs-pga);
+}
+.console .ebrief__waves ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.console .ebrief__waves li + li {
+  border-top: 1px solid var(--c-line);
+}
+.console .ebrief__row {
+  display: grid;
+  grid-template-columns: var(--eb-site) 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 3px 6px;
+  margin: 0 -6px;
+  width: calc(100% + 12px);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.console .ebrief__row:hover {
+  background: var(--c-surface-2);
+}
+.console .ebrief__site {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.console .ebrief__site strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* "ห่าง 199 กม. · PGA 0.0042 g" on one line: the unit never drops to a line of its own */
+.console .ebrief__site small {
+  padding-left: 14px;
+  overflow: hidden;
+  color: var(--c-ink-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.console .ebrief__site b {
+  color: var(--eb-ink);
+  font-weight: 800;
+}
+/* per-dam ICOLD line: blue when the dam is inside the radius, quiet when outside */
+.console .ebrief__site .ebrief__icold {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+.console .ebrief__site .ebrief__icold.is-in {
+  color: var(--c-blue);
+  font-weight: 700;
+}
+.console .ebrief__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--eb-dot);
+  box-shadow: 0 0 0 1px rgb(var(--rgb-navy) / 0.18);
+}
+.console .ebrief [data-lv="normal"] {
+  --eb-dot: var(--f-normal);
+  --eb-ink: var(--c-normal);
+}
+.console .ebrief [data-lv="watch"] {
+  --eb-dot: var(--f-watch);
+  --eb-ink: var(--c-watch);
+}
+.console .ebrief [data-lv="alarm"] {
+  --eb-dot: var(--f-alarm);
+  --eb-ink: var(--c-alarm);
+}
+.console .ebrief__trace {
+  position: relative;
+  display: block;
+  height: 38px;
+  animation: ebrief-play 2.6s linear 0.3s both;
+}
+.console .ebrief__trace::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dashed rgb(var(--rgb-ink) / 0.14);
+}
+@keyframes ebrief-play {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.console .ebrief__trace svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.console .ebrief__trace polyline {
+  fill: none;
+  stroke: var(--c-seis);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.console .ebrief .mk {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-left: 2px solid;
+}
+.console .ebrief .mk--p {
+  border-color: var(--rs-p);
+}
+.console .ebrief .mk--s {
+  border-color: var(--rs-s);
+}
+.console .ebrief .mk--pga {
+  border-left-style: dashed;
+  border-color: var(--rs-pga);
+}
+.console .ebrief__axis {
+  position: relative;
+  height: 16px;
+  margin: 2px 0 0 calc(var(--eb-site) + 12px);
+  color: var(--c-ink-3);
+  font-size: 10.5px;
+}
+.console .ebrief__axis span {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.console .ebrief__axis span:first-child {
+  transform: none;
+}
+.console .ebrief__axis span:last-child {
+  transform: translateX(-100%);
+}
+
+.console .ebrief.is-still,
+.console .ebrief.is-still .ebrief__trace {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .ebrief,
+  .console .ebrief__trace,
+  .console .ebrief__close {
+    animation: none;
+  }
+}
+/* too narrow to sit beside the event list: the brief spans the map and the list stops above it */
+@media (max-width: 1100px) {
+  .console .ebrief {
+    --eb-l: var(--edge);
+    /* room for "ห่าง 199 กม. · PGA 0.0042 g" in full (user, 15 Dec 2026) */
+    --eb-site: 172px;
+    width: calc(100% - 2 * var(--edge) - 64px);
+  }
+  .console:has(.ebrief) .lcol {
+    bottom: calc(24px + var(--brief-h, 300px) + 12px);
+  }
+}
+@media (max-width: 760px) {
+  .console .ebrief {
+    left: 10px;
+    right: 10px;
+    /* the status bar sits at the top on phones, so the brief takes the bottom edge */
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: auto;
+    padding: 12px;
+    --eb-site: 104px;
+  }
+  .console:has(.ebrief) .lcol {
+    bottom: calc(10px + var(--brief-h, 300px) + 10px);
+  }
+  .console .ebrief__acts button {
+    height: 44px;
+  }
+  .console .ebrief__close {
+    top: -12px;
+    right: -6px;
+    width: 40px;
+    height: 40px;
+  }
+  .console .ebrief__site small {
+    white-space: nowrap;
+  }
+  .console .ebrief__head {
+    padding-right: 4px;
+  }
+  .console .ebrief__title {
+    padding-right: 30px;
+  }
+  .console .ebrief__head {
+    flex-wrap: wrap;
+  }
+  .console .ebrief__acts {
+    width: 100%;
+  }
+  .console .ebrief__acts button {
+    flex: 1;
+  }
+  .console .ebrief__key {
+    display: none;
+  }
+}
+
+/* ================================================================
+   Status in the navbar (user, 15 Dec 2026). The bottom status bar moved up into the navbar's centre,
+   sharing one white capsule with the search, the same white glass as the theme switch and the
+   ledger chip on the right; the logo and title stay on the dark shade at the left.
+   The status chips are coloured by what they say: a soft tint only when watch or alarm has
+   instruments in it, so colour on the bar always means "look here". While the search is in use it
+   widens and the chips fold to a dot and a number; their counts run to the new value when an event
+   is picked or cleared.
+   ================================================================ */
+.console .nav {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.console .navhub {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  /* one steady width: the search takes whatever the status leaves, so when the chips fold
+     the field grows into the space and the capsule itself never jumps */
+  width: min(100%, 770px);
+  height: 46px;
+  padding: 4px;
+  border-radius: 9999px;
+  background: var(--glass-strong);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.18);
+  pointer-events: auto;
+  /* slides onto the open map's middle (--hub-dx, set in Console) and follows it when a side pane
+     opens or closes; `translate` so it never fights the navbar's own entrance transform */
+  translate: var(--hub-dx, 0px) 0;
+  transition: translate 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .navhub {
+    transition: none;
+  }
+}
+/* search: a field inside the capsule. It is wide enough for its whole placeholder, and a white well with
+   a hairline reads as a box to type in (user, 15 Dec 2026: "ให้ข้อความไม่ถูกตัด เเล้วให้ดูออกว่าเป็นช่อง
+   ค้นหา"); the pale grey fill alone melted into the white capsule. */
+.console .nav .navhub .search {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 204px;
+}
+.console .nav .navhub .search input {
+  width: 100%;
+  height: 38px;
+  padding-left: 40px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--c-surface);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--rgb-navy) / 0.24),
+    inset 0 1px 2px rgb(var(--rgb-shade) / 0.12);
+  color: var(--c-ink);
+  font-size: 14.5px;
+  font-weight: 500;
+}
+.console .nav .navhub .search input::placeholder {
+  color: var(--c-ink-3);
+  text-shadow: none;
+}
+.console .nav .navhub .search input:hover {
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--rgb-navy) / 0.4),
+    inset 0 1px 2px rgb(var(--rgb-shade) / 0.12);
+}
+.console .nav .navhub .search:focus-within input {
+  background: var(--c-surface);
+  box-shadow: inset 0 0 0 2px var(--c-blue);
+}
+.console .nav .navhub .search__icon {
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  color: var(--c-blue);
+}
+.console .nav .navhub .search__list {
+  min-width: 340px;
+  box-shadow: 0 16px 36px -10px rgb(var(--rgb-shade) / 0.45);
+}
+
+.console .hstats {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding-right: 2px;
+}
+.console .hstats__total,
+.console .hstats__lv {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--c-ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  animation: hstats-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(0.25s + var(--i, -1) * 0.06s + 0.06s);
+}
+@keyframes hstats-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.console .hstats__total {
+  position: relative;
+  margin: 0 4px 0 6px;
+  padding-left: 14px;
+}
+.console .hstats__total::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: var(--c-line-2);
+}
+.console .hstats strong {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--hs-ink, var(--c-blue));
+}
+.console .hstats .tally {
+  display: inline-block;
+  min-width: 1ch;
+}
+.console .hstats__lbl {
+  display: inline-block;
+  max-width: 7em;
+  overflow: hidden;
+  transition:
+    max-width 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.2s;
+}
+.console .navhub.is-searching .hstats__lbl {
+  max-width: 0;
+  opacity: 0;
+}
+.console .navhub.is-searching .hstats__lv,
+.console .navhub.is-searching .hstats__total {
+  gap: 0;
+}
+.console .navhub.is-searching .hstats__dot {
+  margin-right: 5px;
+}
+.console .hstats__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--hs-dot);
+  box-shadow: 0 0 0 1px rgb(var(--rgb-navy) / 0.15);
+}
+.console .hstats__lv[data-lv="normal"] {
+  --hs-dot: var(--f-normal);
+  --hs-ink: var(--c-normal);
+  --hs-soft: var(--c-normal-soft);
+}
+.console .hstats__lv[data-lv="watch"] {
+  --hs-dot: var(--f-watch);
+  --hs-ink: var(--c-watch);
+  --hs-soft: var(--c-watch-soft);
+}
+.console .hstats__lv[data-lv="alarm"] {
+  --hs-dot: var(--f-alarm);
+  --hs-ink: var(--c-alarm);
+  --hs-soft: var(--c-alarm-soft);
+}
+.console .hstats__lv[data-lv="offline"] {
+  --hs-dot: transparent;
+  --hs-ink: var(--c-offline);
+  --hs-soft: var(--c-offline-soft);
+}
+.console .hstats__lv[data-lv="offline"] .hstats__dot {
+  box-shadow: inset 0 0 0 2px var(--f-offline);
+}
+.console .hstats__lv {
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s,
+    opacity 0.2s,
+    gap 0.35s;
+}
+.console .hstats__lv:hover {
+  background: var(--c-surface-2);
+}
+/* watch and alarm with instruments in them carry their tint at rest */
+.console .hstats__lv:is([data-lv="watch"], [data-lv="alarm"]).is-on {
+  background: var(--hs-soft);
+}
+.console .hstats__lv:is([data-lv="watch"], [data-lv="alarm"]).is-on .hstats__dot {
+  animation: hstats-beat 2.4s ease-in-out infinite;
+}
+@keyframes hstats-beat {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgb(var(--rgb-navy) / 0.15),
+      0 0 0 0 color-mix(in srgb, var(--hs-dot) 55%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgb(var(--rgb-navy) / 0.15),
+      0 0 0 5px color-mix(in srgb, var(--hs-dot) 0%, transparent);
+  }
+}
+/* a status shown alone: its chip holds a ring, the others step back */
+.console .hstats__lv[aria-pressed="true"] {
+  background: var(--hs-soft);
+  box-shadow: inset 0 0 0 2px var(--hs-dot);
+}
+.console .hstats__lv[data-lv="offline"][aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--f-offline);
+}
+.console .hstats.has-solo .hstats__lv[aria-pressed="false"] {
+  opacity: 0.5;
+}
+.console .hstats.has-solo .hstats__lv[aria-pressed="false"]:hover {
+  opacity: 1;
+}
+.console .hstats__lv:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
+}
+
+/* segmented v2, in the อุทกเหนือ style (user, 15 Dec 2026: "กดเลือกเเล้ว เป็นแบบ อุทกเหนือ เเล้วมี ทั้งหมด
+   ให้กดด้วย"): the chips sit on a soft grey track, and the picked one, "ทั้งหมด" when the map opens, rises
+   as a white pill with a shadow while its dot gains a white ring and a halo. Nothing dims any more: the
+   raised pill alone says which is shown. */
+.console .hstats {
+  gap: 2px;
+  height: 38px;
+  padding: 2px;
+  border-radius: 9999px;
+  /* no grey track (user, 15 Dec 2026: "ลองปรับเป็นพื้นหลังโปร่งใส"): the chips sit on the capsule itself. */
+  background: transparent;
+}
+.console .hstats__lv {
+  height: 34px;
+}
+.console .hstats__all {
+  --hs-ink: var(--c-blue);
+  --hs-soft: var(--c-surface);
+}
+.console .hstats__lv[aria-pressed="true"],
+.console .hstats__lv[data-lv="offline"][aria-pressed="true"],
+.console .hstats__lv:is([data-lv="watch"], [data-lv="alarm"]).is-on[aria-pressed="true"] {
+  background: var(--c-surface);
+  box-shadow:
+    0 1px 2px rgb(var(--rgb-shade) / 0.18),
+    0 4px 10px -4px rgb(var(--rgb-shade) / 0.4);
+}
+.console .hstats__lv[aria-pressed="true"] .hstats__dot {
+  box-shadow:
+    0 0 0 2px var(--c-surface),
+    0 0 0 4px color-mix(in srgb, var(--hs-dot) 35%, transparent);
+}
+.console .hstats__lv[data-lv="offline"][aria-pressed="true"] .hstats__dot {
+  box-shadow:
+    inset 0 0 0 2px var(--f-offline),
+    0 0 0 2px var(--c-surface),
+    0 0 0 4px color-mix(in srgb, var(--f-offline) 30%, transparent);
+}
+.console .hstats.has-solo .hstats__lv[aria-pressed="false"] {
+  opacity: 1;
+}
+.console .hstats__lv[aria-pressed="false"]:hover {
+  background: rgb(var(--rgb-shade) / 0.06);
+}
+/* the caption before the track (user, 15 Dec 2026: "เขียนว่า เครื่องวัด ด้วย"); it folds with the
+   chip labels while the search is in use, and on phones, where the chips run as their own strip */
+.console .hstats__cap {
+  flex: none;
+  max-width: 6em;
+  margin: 0 4px 0 6px;
+  overflow: hidden;
+  color: var(--c-ink-2);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    max-width 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    margin 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.2s;
+}
+.console .navhub.is-searching .hstats__cap {
+  max-width: 0;
+  margin: 0;
+  opacity: 0;
+}
+@media (max-width: 760px) {
+  .console .hstats__cap {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .hstats__cap {
+    transition: none;
+  }
+}
+/* "ทั้งหมด" keeps its word at every width: a bare number would not say what it counts. */
+@media (max-width: 1600px) {
+  .console .navhub:not(.is-searching) .hstats__all .hstats__lbl {
+    max-width: 7em;
+    opacity: 1;
+  }
+  .console .navhub:not(.is-searching) .hstats__all {
+    gap: 6px;
+  }
+}
+
+/* the space the old bottom bar held goes back to the panes */
+.console .lcol {
+  bottom: 24px;
+}
+.console .tpanel {
+  max-height: calc(100dvh - var(--nav-h) - 22px - 24px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console .hstats__total,
+  .console .hstats__lv,
+  .console .hstats__dot {
+    animation: none !important;
+  }
+  .console .nav .navhub .search,
+  .console .hstats__lbl {
+    transition: none;
+  }
+}
+/* narrower desktops: the total folds away, then the chip labels (from 1600px since 15 Dec 2026). */
+@media (max-width: 1500px) {
+  .console .hstats__total {
+    display: none;
+  }
+}
+@media (max-width: 1600px) {
+  .console .hstats__lv .hstats__lbl {
+    max-width: 0;
+    opacity: 0;
+  }
+  .console .hstats__lv {
+    gap: 0;
+    padding: 0 10px;
+  }
+  .console .hstats__dot {
+    margin-right: 5px;
+  }
+}
+/* small tablets: the title folds to the logo so the capsule keeps its search and all five chips
+   (the page's h1 and the logo link's label still name the system). From 1100px since "ทั้งหมด" joined
+   the chips (15 Dec 2026): at 1024px "ออฟไลน์" was pushed out of the capsule by 50px.
+   From 1420px with "เครื่องวัด" and a search wide enough for its placeholder: between 1101 and 1420px
+   the title left the capsule 480–560px for 615px of content (measured). */
+@media (max-width: 1420px) {
+  .console .nav .brand__text {
+    display: none;
+  }
+}
+/* small tablets (761–1000px): the capsule is under 500px, so the caption steps out, the chips pack
+   tighter and the search may narrow below its placeholder, which then ends in "…" rather than being
+   sliced. Without this the capsule overflowed by up to 122px at 820px (15 Dec 2026). */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .console .hstats__cap {
+    display: none;
+  }
+  .console .hstats__lv {
+    padding: 0 8px;
+  }
+  .console .nav .navhub .search {
+    min-width: 150px;
+  }
+}
+.console .nav .navhub .search input {
+  text-overflow: ellipsis;
+}
+/* phones: the capsule keeps the search; the status runs as its own strip under the navbar */
+@media (max-width: 760px) {
+  .console .navhub {
+    justify-self: stretch;
+    height: 44px;
+    padding: 3px;
+  }
+  .console .nav .navhub .search,
+  .console .nav .navhub.is-searching .search {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .console .hstats {
+    position: absolute;
+    top: calc(var(--nav-h) + 2px);
+    left: var(--edge);
+    right: var(--edge);
+    justify-content: space-between;
+    height: 40px;
+    padding: 2px;
+    border-radius: 9999px;
+    background: var(--glass-strong);
+    box-shadow: 0 6px 16px rgb(0 0 0 / 0.18);
+  }
+  .console .hstats__lv {
+    flex: 1;
+    justify-content: center;
+    height: 36px;
+    padding: 0 6px;
+  }
+  .console .hstats__lv .hstats__lbl,
+  .console .navhub.is-searching .hstats__lbl {
+    max-width: 7em;
+    opacity: 1;
+    font-size: 12px;
+  }
+  .console .hstats__lv,
+  .console .navhub.is-searching .hstats__lv {
+    gap: 4px;
+  }
+  .console .hstats__dot,
+  .console .navhub.is-searching .hstats__dot {
+    margin-right: 0;
+  }
+}
+
+/* ================================================================
+   Audit P2 fixes (15 Dec 2026; 2 is in console.tsx: NARROW)
+   ================================================================ */
+/* 1. compact chips (≤1320px): watch and alarm keep their name while they hold instruments, so the
+      chips that ask for attention never rely on colour alone; normal and offline stay a dot */
+@media (min-width: 761px) and (max-width: 1600px) {
+  .console .navhub:not(.is-searching) .hstats__lv:is([data-lv="watch"], [data-lv="alarm"]).is-on .hstats__lbl {
+    max-width: 7em;
+    opacity: 1;
+  }
+  .console .navhub:not(.is-searching) .hstats__lv:is([data-lv="watch"], [data-lv="alarm"]).is-on {
+    gap: 6px;
+  }
+  .console .navhub:not(.is-searching) .hstats__lv:is([data-lv="watch"], [data-lv="alarm"]).is-on .hstats__dot {
+    margin-right: 0;
+  }
+}
+
+/* 3. the criteria cards are white now, so the white boxes inside them were cards in cards: they
+      flatten into the card and the groups part with a hairline instead */
+.console .tpanel .tcard :is(.legend, .shake-key, .fault-key, .age-key, .radius-list, .radius-head) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+.console .tpanel .tcard .radius-head {
+  padding-top: 0;
+  border-bottom: 1px solid var(--c-line);
+}
+.console .tpanel .tcard .radius-list {
+  padding-bottom: 0;
+}
+.console .tpanel .tcard .radius-list + .age-key,
+.console .tpanel .tcard :is(.legend, .shake-key, .fault-key, .age-key, .radius-list, .bmseg, .tgl)
+  + :is(.legend, .shake-key, .fault-key, .age-key) {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--c-line);
+}
+
+/* ================================================================
+   Event brief: axis + filter controls and a live replay (user, 15 Dec 2026)
+   ================================================================ */
+/* header: title on the left; on the right the wave controls, a hairline, then the way to the full
+   detail, so the empty middle the user marked now holds the tools that change the graph */
+.console .ebrief__acts {
+  align-items: center;
+  gap: 12px;
+}
+.console .ebrief__ctl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 12px;
+  border-right: 1px solid rgb(var(--rgb-ink) / 0.14);
+}
+.console .ebrief__ctl .evd__seg {
+  background: rgb(var(--rgb-white) / 0.7);
+}
+.console .ebrief__ctl .dd__btn {
+  height: 36px;
+}
+/* while its list is open the brief rises above the tool panel the list may reach into */
+.console .ebrief:has(.dd[data-open="true"]) {
+  z-index: 14;
+}
+/* the brief sits at the bottom of the screen: its list opens upwards */
+.console .ebrief .dd__list {
+  top: auto;
+  bottom: calc(100% + 6px);
+  min-width: 240px;
+}
+
+/* replay: a white cover over the trace column slides off to the right (transform only, so it stays
+   smooth), its left edge carrying a blue playhead; the traces hold, fade and the sweep starts again */
+.console .ebrief__plot {
+  position: relative;
+}
+.console .ebrief__trace {
+  animation: none;
+}
+.console .ebrief__play {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--eb-site) + 12px);
+  right: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.console .ebrief__cover {
+  position: absolute;
+  inset: 0;
+  background: var(--c-surface);
+  animation: ebrief-sweep var(--loop, 12s) linear infinite;
+  will-change: transform;
+}
+.console .ebrief__cover::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--c-blue);
+  box-shadow: -6px 0 12px -2px rgb(var(--rgb-blue) / 0.35);
+  animation: ebrief-head var(--loop, 12s) linear infinite;
+}
+@keyframes ebrief-sweep {
+  0% {
+    transform: translateX(0);
+  }
+  78%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+@keyframes ebrief-head {
+  0%,
+  74% {
+    opacity: 1;
+  }
+  80%,
+  100% {
+    opacity: 0;
+  }
+}
+/* the drawn waves rest, then dim away just before the cover snaps back */
+.console .ebrief__trace svg,
+.console .ebrief__trace .mk {
+  animation: ebrief-rest var(--loop, 12s) linear infinite;
+}
+@keyframes ebrief-rest {
+  0%,
+  90% {
+    opacity: 1;
+  }
+  97%,
+  100% {
+    opacity: 0;
+  }
+}
+/* hovering a dam: the name turns blue instead of a fill, which the cover would cut through */
+.console .ebrief__row:hover {
+  background: transparent;
+}
+.console .ebrief__row:hover .ebrief__site strong {
+  color: var(--c-blue);
+}
+/* pause while the pointer is on the graph, so a reading can be held */
+.console .ebrief__plot:hover :is(.ebrief__cover, .ebrief__trace svg, .ebrief__trace .mk),
+.console .ebrief__plot:hover .ebrief__cover::before {
+  animation-play-state: paused;
+}
+.console .ebrief.is-still :is(.ebrief__cover, .ebrief__trace svg, .ebrief__trace .mk),
+.console .ebrief.is-still .ebrief__cover::before {
+  animation: none;
+}
+.console .ebrief.is-still .ebrief__play {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .ebrief__play {
+    display: none;
+  }
+  .console .ebrief__trace svg,
+  .console .ebrief__trace .mk {
+    animation: none;
+  }
+}
+/* narrower: the controls take a row of their own under the title */
+@media (max-width: 1100px) {
+  .console .ebrief__head {
+    flex-wrap: wrap;
+  }
+  .console .ebrief__acts {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+}
+@media (max-width: 760px) {
+  .console .ebrief__ctl {
+    padding-right: 0;
+    border-right: 0;
+  }
+  .console .ebrief__acts {
+    flex-wrap: wrap;
+  }
+  .console .ebrief__more {
+    flex: 1 0 100%;
+  }
+  /* the phone rule that stretches the brief's buttons is for the main action, not these controls */
+  .console .ebrief__ctl .evd__seg button {
+    flex: none;
+    height: 30px;
+  }
+  .console .ebrief__ctl .dd__btn {
+    flex: none;
+    height: 36px;
+  }
+}
+
+/* ================================================================
+   Event brief v3 motion (user, 15 Dec 2026): show the whole record quickly, then let the time axis run.
+   1. Reveal: each trace wipes in left to right in 0.9 s, the three rows a beat apart.
+   2. Scroll: after a short hold, a strip of two identical loops slides left by one loop at twice real
+      speed, forever. Only transform moves, so it runs on the compositor; nothing is wiped and
+      redrawn, and the join between loops was built to be seamless. The axis labels ride the same
+      strip. Pointing at the graph holds it still to read.
+   This replaces the v2 playhead-and-cover replay (its markup is gone).
+   ================================================================ */
+.console .ebrief__play {
+  display: none;
+}
+.console .ebrief__trace {
+  position: relative;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 2.5%, #000 97.5%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 2.5%, #000 97.5%, transparent);
+  animation: ebrief-reveal 0.9s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(0.15s + var(--i, 0) * 0.08s);
+}
+.console .ebrief__trace::before {
+  border-top: 1px solid rgb(var(--rgb-ink) / 0.08);
+}
+@keyframes ebrief-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.console .ebrief__strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--strip, 200%);
+  animation: ebrief-scroll var(--period, 40s) linear 2.2s infinite;
+  will-change: transform;
+}
+@keyframes ebrief-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.console .ebrief__trace svg,
+.console .ebrief__trace .mk {
+  animation: none;
+}
+.console .ebrief__strip svg {
+  width: 100%;
+  height: 100%;
+}
+.console .ebrief__axis {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+}
+.console .ebrief__axis .ebrief__strip span,
+.console .ebrief__axis .ebrief__strip span:first-child,
+.console .ebrief__axis .ebrief__strip span:last-child {
+  transform: translateX(-50%);
+}
+.console .ebrief__waves:hover .ebrief__strip {
+  animation-play-state: paused;
+}
+.console .ebrief.is-still :is(.ebrief__trace, .ebrief__strip) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .ebrief__trace,
+  .console .ebrief__strip {
+    animation: none;
+  }
+}
+
+/* ================================================================
+   Station rows in the brief (user, 15 Dec 2026): pointing at a row shows a faint grey fill, nothing
+   more ("เทาจางๆ", no ring). A stronger blue lift with a tag was tried the same day and turned down.
+   ================================================================ */
+.console .ebrief__row {
+  transition: background-color 0.15s;
+}
+.console .ebrief__row:is(:hover, :focus-visible) {
+  background: rgb(var(--rgb-ink) / 0.04);
+}
+.console .ebrief__row:active {
+  background: rgb(var(--rgb-ink) / 0.07);
+}
+.console .ebrief__row:hover .ebrief__site strong {
+  color: inherit;
+}
+
+/* ================================================================
+   Event brief v4 (user, 15 Dec 2026): the waves hold still and their readings refresh every 3 s; the
+   time axis is redrawn as a proper scale. Replaces the v3 scroll; the quick first reveal stays.
+   ================================================================ */
+.console .ebrief__strip {
+  animation: none;
+}
+.console .ebrief__trace,
+.console .ebrief__axis {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* gridlines at each labelled second, behind the trace */
+.console .ebrief__grid {
+  stroke: rgb(var(--rgb-ink) / 0.09);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+/* axis: a hairline baseline, tall ticks with labels under them, short unlabelled ticks between,
+   the unit set in the dam-name column to its left */
+.console .ebrief__axis {
+  position: relative;
+  height: 24px;
+  margin-top: 0;
+  overflow: visible;
+  border-top: 1px solid rgb(var(--rgb-ink) / 0.22);
+  color: var(--c-ink-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.console .ebrief__axis .ebrief__strip {
+  overflow: hidden;
+  right: auto;
+}
+.console .ebrief__tick {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 6px;
+  background: rgb(var(--rgb-ink) / 0.4);
+}
+.console .ebrief__tick.is-minor {
+  height: 3px;
+  background: rgb(var(--rgb-ink) / 0.22);
+}
+.console .ebrief__axis .ebrief__lbl,
+.console .ebrief__axis .ebrief__strip .ebrief__lbl:first-child,
+.console .ebrief__axis .ebrief__strip .ebrief__lbl:last-child {
+  position: absolute;
+  top: 0;
+  padding-top: 8px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.console .ebrief__lbl .ebrief__tick {
+  left: 50%;
+}
+.console .ebrief__lbl.is-zero {
+  color: var(--c-blue);
+  font-weight: 700;
+}
+/* the origin sits on the axis's left edge, so its label reads rightwards from the tick, uncut */
+.console .ebrief__axis .ebrief__strip .ebrief__lbl.is-zero {
+  transform: none;
+}
+.console .ebrief__lbl.is-zero .ebrief__tick {
+  left: 0;
+  height: 8px;
+  background: var(--c-blue);
+}
+.console .ebrief__axis .ebrief__strip {
+  overflow: visible;
+}
+.console .ebrief__unit {
+  position: absolute;
+  top: 8px;
+  right: calc(100% + 12px);
+  color: var(--c-ink-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+/* live note in the caption: a green dot that breathes out once on each refresh */
+.console .ebrief__waves figcaption {
+  align-items: center;
+}
+.console .ebrief__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  margin-right: 14px;
+  color: var(--c-ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.console .ebrief__pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--f-normal);
+  animation: ebrief-tick 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes ebrief-tick {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--f-normal) 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--f-normal) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .ebrief__pulse {
+    animation: none;
+  }
+}
+@media (max-width: 760px) {
+  .console .ebrief__live {
+    display: none;
+  }
+}
+
+/* With the tool panel open the brief stops short of it, so the panel keeps its full length beside it
+   (user, 15 Dec 2026: "ให้เมนูทางขวาเปิดยาวลงมา"). Never narrower than 640px: on screens too tight for
+   that, the brief runs in under the panel and the panel ends above it (data-brief-clash). */
+@media (min-width: 1101px) {
+  .console:has(#tool-panel) .ebrief {
+    width: max(640px, min(900px, calc(100% - var(--eb-l) - var(--edge) - 78px - 340px - 20px)));
+  }
+}
+/* a narrower brief puts its controls on a second line, so the event's name keeps its full width */
+.console .ebrief {
+  container: ebrief / inline-size;
+}
+@container ebrief (max-width: 760px) {
+  .console .ebrief__head {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .console .ebrief__acts {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+}
+
+/* refresh: every 5 s, when the brief takes a new reading, the traces are drawn again left to right,
+   like a fresh pass of the recorder (user, 15 Dec 2026: "refresh animation กราฟทุกๆ 3 วิ"). The
+   dashed baseline stays put, so the row never blanks; a slower 2.6 s draw (user, 15 Dec 2026) still
+   leaves the new reading at rest before the next one, and each dam follows the one above by 90 ms. */
+.console .ebrief__trace .ebrief__strip {
+  animation: ebrief-play 2.6s cubic-bezier(0.3, 0, 0.2, 1) calc(var(--i, 0) * 90ms) both;
+}
+.console .ebrief.is-still .ebrief__trace .ebrief__strip {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .ebrief__trace .ebrief__strip {
+    animation: none;
+  }
+}
+
+/* the brief's title and its date line glide like the event cards when they are too long, with no "…" */
+.console .ebrief__title :is(h2, p) {
+  text-overflow: clip;
+}
+.console .ebrief__title .mq {
+  font-weight: inherit;
 }

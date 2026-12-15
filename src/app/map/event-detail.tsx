@@ -610,14 +610,14 @@ function StationTable({
 // ---------------------------------------------------------------- 5. record section
 
 // the same set and wording as poc-fdsn (user, 14 Dec 2026). lo/hi in Hz; hi Infinity = high pass only
-const FILTERS = [
+export const FILTERS = [
   { id: "none", label: "ไม่กรอง", hint: "ข้อมูลดิบ ลบค่าเฉลี่ย", lo: 0, hi: Infinity },
   { id: "bp2-8", label: "2–8 Hz", hint: "แผ่นดินไหวเล็กใกล้ ๆ (ค่าเริ่มต้น)", lo: 2, hi: 8 },
   { id: "bp1-5", label: "1–5 Hz", hint: "แผ่นดินไหวระดับภูมิภาค", lo: 1, hi: 5 },
   { id: "hp1", label: "ตัดต่ำกว่า 1 Hz", hint: "ตัดคลื่นรบกวนจากทะเล", lo: 1, hi: Infinity },
   { id: "bp-surf", label: "0.02–0.1 Hz", hint: "คลื่นพื้นผิว แผ่นดินไหวใหญ่/ไกล", lo: 0.02, hi: 0.1 },
 ] as const;
-type FilterId = (typeof FILTERS)[number]["id"];
+export type FilterId = (typeof FILTERS)[number]["id"];
 // how many seconds after the origin time the traces show. Not from any source: chosen for display.
 // 120 s is the default and matches the KB PGA window (from P−1 s to S+120 s); 300 s fits stations
 // farther than about 470 km, whose S wave arrives after 120 s
@@ -633,7 +633,7 @@ function groupOf(r: StationRecord) {
 }
 
 function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
-  const [axis, setAxis] = useState<Axis>("N");
+  const [axis, setAxis] = useState<Axis>("Z");
   const [filter, setFilter] = useState<FilterId>("bp2-8");
   const [win, setWin] = useState(120);
   const [off, setOff] = useState<Set<string>>(new Set());
@@ -1250,7 +1250,7 @@ interface Opt<T> {
   hint?: string;
 }
 /** Listbox dropdown in the pane's own style (the native list cannot be styled). */
-function Dropdown<T extends string | number>({
+export function Dropdown<T extends string | number>({
   label,
   value,
   options,

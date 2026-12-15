@@ -339,9 +339,10 @@ export interface Reading {
   level: Level;
 }
 
-/** Peak reading per instrument over the last `windowMs` (default 24 h). */
-export function readings(windowMs = DAY): Reading[] {
-  const recent = QUAKES.filter((q) => q.time > DEMO_NOW - windowMs);
+/** Peak reading per instrument over the last `windowMs` (default 24 h), or from one event when `only` is
+ *  given: the map's badges then show what that event did at each dam (user, 15 Dec 2026). */
+export function readings(windowMs = DAY, only: Quake | null = null): Reading[] {
+  const recent = only ? [only] : QUAKES.filter((q) => q.time > DEMO_NOW - windowMs);
   return INSTRUMENTS.map((ins) => {
     if (ins.offline) return { instrument: ins, pga: 0, quake: null, level: "offline" as const };
     let best = 0;
