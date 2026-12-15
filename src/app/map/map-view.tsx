@@ -517,6 +517,9 @@ function siteFC(rs: Reading[], byInstrument = false) {
 const POLE_ZOOM = 7; // zoomed out: badges only; zoomed in: badges stand on their PGA poles
 const WAVES = 3;
 const WAVE_MS = 2600;
+// the faint magnitude-coloured rings on every event when none is selected (.qsoft, 3.2s in console.css)
+const SOFT_RINGS = 2;
+const SOFT_MS = 3200;
 // seismic waves: white rings on a thin dark halo. The shaking field under them runs blue → red, so any
 // warm or cool ring colour disappears somewhere in it; white-over-dark reads on every part of the scale.
 const WAVE_COLOUR: Record<Theme, string> = { light: "#ffffff", dark: "#ffffff" };
@@ -527,7 +530,6 @@ const WAVE_IN = 0.18; // share of each ring's life spent fading in, so it never 
 // faded by age, each event on its own phase. One expression per layer per frame, so the cost does not
 // grow with the number of events.
 const RIPPLES = 2;
-const RIPPLE_MS = 3400;
 // rings start at the badge's edge (M4+ carry a badge the size of a dam symbol) or the dot's edge below
 const RIPPLE_BASE = ["step", ["get", "mag"], ["interpolate", ["linear"], ["get", "mag"], 1, 4, 3, 6], 4, 13];
 const RIPPLE_SPAN = ["interpolate", ["linear"], ["get", "mag"], 1, 12, 3, 18, 4, 40, 6, 62];
@@ -541,8 +543,9 @@ const rippleOpacity = (k: unknown, on: boolean) =>
 
 // from this magnitude up (the ICOLD inspection threshold) a quake dot also carries the small seismogram badge
 const QUAKE_MARK_MIN = 4;
-// below this magnitude an event is left off the map
-const QUAKE_DOT_MIN = 3;
+/** other events (not the selected one) are off the map while an event is selected (user, 14 Dec 2026);
+ *  with no event selected every event is on the map (`showAllQuakes`, user 15 Dec 2026) */
+const NO_OTHER_QUAKES = ["==", ["get", "id"], "__none__"] as never;
 
 /** Province outlines are closed rings, so each ring also makes a polygon for the hover wash. */
 const PROVINCE_AREAS: GeoJSON.FeatureCollection = {
@@ -611,6 +614,8 @@ export function MapView(props: {
   readings: Reading[];
   now: number;
   selectedQuake: Quake | null;
+  /** no event is selected: every event's symbol is on the map */
+  showAllQuakes: boolean;
   selectedSiteId: string | null;
   padding: { top: number; left: number; right: number; bottom: number };
   reducedMotion: boolean;
@@ -898,6 +903,7 @@ export function MapView(props: {
         id: "quake-dot",
         type: "circle",
         source: "quakes",
+        filter: NO_OTHER_QUAKES,
         // larger (redder) events draw last, so they sit on top of the yellow ones
         layout: { "circle-sort-key": ["get", "mag"] },
         paint: {
@@ -1064,10 +1070,11 @@ export function MapView(props: {
         id: "quake-mark",
         type: "symbol",
         source: "quakes",
-        filter: [">=", ["get", "mag"], QUAKE_MARK_MIN],
+        filter: NO_OTHER_QUAKES,
         layout: {
           "icon-image": quakeIcon(latest.current.theme),
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.64, 7, 0.92, 10, 1.06],
+          // the same size as the selected event's quake-epi: every event wears one symbol (user, 15 Dec 2026)
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.95, 9, 1.15],
           "icon-offset": [0, 4],
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
@@ -1411,7 +1418,7 @@ export function MapView(props: {
     };
   }, []);
 
-  const { theme, basemap, layers, quakes, readings, now, selectedQuake, selectedSiteId, reducedMotion } = props;
+  const { theme, basemap, layers, quakes, readings, now, selectedQuake, showAllQuakes, selectedSiteId, reducedMotion } = props;
 
   // the covered edges change at the layout breakpoints
   const { top, left, right, bottom } = props.padding;
@@ -1549,12 +1556,13 @@ export function MapView(props: {
     const map = mapRef.current;
     if (!map || !ready) return;
     map.setFilter("quake-sel", ["==", ["get", "id"], ""]);
-    // the map keeps to the events that matter (user, 13 Dec 2026): M4+ as badges with ripples, M3–3.9 as
-    // plain dots, and nothing under M3 (those stay in the event list)
-    map.setFilter("quake-dot", ["all", ["!=", ["get", "id"], selectedQuake?.id ?? ""], [">=", ["get", "mag"], QUAKE_DOT_MIN], ["<", ["get", "mag"], QUAKE_MARK_MIN]]);
-    for (let i = 0; i < RIPPLES; i++)
-      for (const l of [`quake-ripple-${i}`, `quake-ripple-halo-${i}`]) map.setFilter(l, ["all", ["!=", ["get", "id"], selectedQuake?.id ?? ""], [">=", ["get", "mag"], QUAKE_MARK_MIN]]);
-    map.setFilter("quake-mark", ["all", [">=", ["get", "mag"], QUAKE_MARK_MIN], ["!=", ["get", "id"], selectedQuake?.id ?? ""]]);
+    // while an event is selected only it is on the map (user, 14 Dec 2026: "ไม่เอาเหตุการณ์อื่น"); the
+    // other-event layers stay in the style (they anchor the layer order) but draw nothing. With no event
+    // selected every event in the list is back (user, 15 Dec 2026), all with one symbol: the epicentre
+    // badge (quake-mark draws the same icon as quake-epi). No plain dots, no magnitude-coloured ripples.
+    const ripples = Array.from({ length: RIPPLES }, (_, i) => [`quake-ripple-${i}`, `quake-ripple-halo-${i}`]).flat();
+    for (const l of ["quake-dot", ...ripples]) map.setFilter(l, NO_OTHER_QUAKES);
+    map.setFilter("quake-mark", showAllQuakes ? ["has", "id"] : NO_OTHER_QUAKES);
     map.setFilter("quake-epi", ["==", ["get", "id"], selectedQuake?.id ?? ""]);
     for (let i = 0; i < WAVES; i++) {
       map.setFilter(`quake-wave-${i}`, ["==", ["get", "id"], selectedQuake?.id ?? ""]);
@@ -1590,13 +1598,12 @@ export function MapView(props: {
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [ready, selectedQuake, reducedMotion]);
+  }, [ready, selectedQuake, showAllQuakes, reducedMotion]);
 
-  // Ripples on every M4+ epicentre and the waves of the selected event are HTML markers animated in CSS
+  // The waves on the epicentres are HTML markers animated in CSS
   // (user, 13 Dec 2026: "กระตุก"). Driving them through layer paint meant redrawing the whole WebGL globe
-  // 25-30 times a second for ever; now the map draws only when the camera moves. The look is the same:
-  // ripples in the magnitude colour, sized by magnitude, faded by age, each on its own phase; the selected
-  // event sends white rings on a dark casing. Under reduced motion the rings stand still.
+  // 25-30 times a second for ever; now the map draws only when the camera moves. White rings on a dark
+  // casing; under reduced motion the rings stand still.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -1608,30 +1615,28 @@ export function MapView(props: {
     };
     const place = (q: Quake, el: HTMLElement) =>
       markers.push(new Marker({ element: el, pitchAlignment: "map", rotationAlignment: "map" }).setLngLat([q.lng, q.lat]).addTo(map));
-    for (const q of quakes) {
-      if (q.id === selectedQuake?.id || q.mag < QUAKE_MARK_MIN) continue;
-      let colour: string = MAG_CLASSES[0].colour;
-      for (const m of MAG_CLASSES) if (q.mag >= m.min) colour = m.colour;
-      const age = now - q.time;
-      const el = document.createElement("div");
-      el.className = "qrip";
-      el.setAttribute("aria-hidden", "true");
-      el.style.setProperty("--c", colour);
-      el.style.setProperty("--span", `${40 + Math.min(1, (q.mag - 4) / 2) * 22}px`);
-      el.style.setProperty("--op", String(age < DAY ? 0.95 : age < 7 * DAY ? 0.82 : 0.55));
-      const ph = phaseOf(q.id);
-      for (let i = 0; i < RIPPLES; i++) ring(el, -((ph + i / RIPPLES) % 1) * RIPPLE_MS);
-      place(q, el);
-    }
+    // the selected event sends white waves; with none selected every event in the list sends small, faint
+    // rings in its magnitude colour (user, 15 Dec 2026), each on its own phase so neighbours don't pulse in step
     if (selectedQuake) {
       const el = document.createElement("div");
       el.className = "qwave";
       el.setAttribute("aria-hidden", "true");
       for (let i = 0; i < WAVES; i++) ring(el, -(i / WAVES) * WAVE_MS);
       place(selectedQuake, el);
-    }
+    } else if (showAllQuakes)
+      for (const q of quakes) {
+        let colour: string = MAG_CLASSES[0].colour;
+        for (const m of MAG_CLASSES) if (q.mag >= m.min) colour = m.colour;
+        const el = document.createElement("div");
+        el.className = "qsoft";
+        el.setAttribute("aria-hidden", "true");
+        el.style.setProperty("--c", colour);
+        const ph = phaseOf(q.id);
+        for (let i = 0; i < SOFT_RINGS; i++) ring(el, -((ph + i / SOFT_RINGS) % 1) * SOFT_MS);
+        place(q, el);
+      }
     return () => markers.forEach((m) => m.remove());
-  }, [ready, quakes, now, selectedQuake]);
+  }, [ready, selectedQuake, showAllQuakes, quakes]);
 
   // shaking field of the selected event
   const shakeOn = layers.heat === "shake";

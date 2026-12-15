@@ -63,9 +63,12 @@ import { EventDetail } from "./event-detail";
 import "./console.css";
 import { asset } from "@/lib/base-path";
 
-/** the map has a light and a dark theme (user, 13 Dec 2026); panes and cards stay light in both */
-const THEME_KEY = "ewim-map-theme";
+/** the map has a light and a dark theme (user, 13 Dec 2026); panes and cards stay light in both.
+ *  Light is the default (user, 14 Dec 2026); the key moved to "-2" so a stored "dark" from before no longer wins. */
+const THEME_KEY = "ewim-map-theme-2";
 type Range = "24h" | "7d" | "30d";
+/** the event list opens on the last 7 days (user, 15 Dec 2026); "ล้างตัวกรอง" returns here */
+const DEFAULT_RANGE: Range = "7d";
 type Tab = "ledger" | "events";
 
 const RANGE_MS: Record<Range, number> = {
@@ -148,15 +151,16 @@ export function Console() {
     focus: true,
   });
   const [tool, setTool] = useState<ToolId | null>("criteria");
-  const [range, setRange] = useState<Range>("30d");
+  const [range, setRange] = useState<Range>(DEFAULT_RANGE);
   const [minMag, setMinMag] = useState(0);
   const [days, setDays] = useState<Days | null>(null);
   const [hidden, setHidden] = useState<Set<Level>>(new Set());
-  const [quakeId, setQuakeId] = useState(DEFAULT_QUAKE_ID);
+  // nothing is selected when the map opens, and the selection can be cleared (user, 15 Dec 2026)
+  const [quakeId, setQuakeId] = useState<string | null>(null);
   const [siteId, setSiteId] = useState<string | null>(null);
   const [left, setLeft] = useState<LeftView | null>("events");
   const [sheet, setSheet] = useState<Tab | null>(null);
-  const [theme, setTheme] = useState<MapTheme>("dark");
+  const [theme, setTheme] = useState<MapTheme>("light");
   useEffect(() => {
     const saved = localStorage.getItem(THEME_KEY);
     if (saved === "light" || saved === "dark") setTheme(saved);
@@ -262,7 +266,9 @@ export function Console() {
       }),
     [range, minMag, days],
   );
-  const quake = QUAKES.find((q) => q.id === quakeId) ?? QUAKES[0];
+  const quake = quakeId ? (QUAKES.find((q) => q.id === quakeId) ?? null) : null;
+  // a dam's waveform still needs an event when none is selected
+  const contextQuake = quake ?? QUAKES.find((q) => q.id === DEFAULT_QUAKE_ID) ?? QUAKES[0];
 
   const selectQuake = useCallback((id: string) => {
     // picking the already selected event (its card or its epicentre on the map) opens the detail
@@ -271,6 +277,17 @@ export function Console() {
     setSiteId(null);
     setSheet(null);
     setLeft("events");
+  }, [quakeId]);
+  // ✕ on the selected card: no event, the map goes back to the whole of Thailand and focus stays
+  // on the card that was selected
+  const clearQuake = useCallback(() => {
+    const was = quakeId;
+    setQuakeId(null);
+    setEvOpen(false);
+    api.current?.resetView();
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`.qcard[data-id="${was}"]`)?.focus(),
+    );
   }, [quakeId]);
   const selectSite = useCallback((id: string) => {
     setEvOpen(false);
@@ -325,6 +342,7 @@ export function Console() {
           levelFiltered={hidden.size > 0}
           now={DEMO_NOW}
           selectedQuake={siteId || solo ? null : quake}
+          showAllQuakes={!quake}
           selectedSiteId={siteId}
           padding={padding}
           reducedMotion={reducedMotion}
@@ -398,7 +416,7 @@ export function Console() {
               readings={allReadings.filter(
                 (r) => r.instrument.siteId === siteId,
               )}
-              contextQuake={quake}
+              contextQuake={contextQuake}
               onBack={() => setSiteId(null)}
             />
           </aside>
@@ -410,6 +428,7 @@ export function Console() {
             selected={quake}
             reducedMotion={reducedMotion}
             onSelectQuake={selectQuake}
+            onClearQuake={clearQuake}
             onSelectSite={selectSite}
             onOpenDetail={() => setEvOpen(true)}
             setRange={setRange}
@@ -428,7 +447,7 @@ export function Console() {
         ) : null}
       </div>
 
-      {evOpen && (
+      {evOpen && quake && (
         <EventDetail
           q={quake}
           onClose={() => setEvOpen(false)}
@@ -545,7 +564,7 @@ export function Console() {
               <EventsTable
                 quakes={quakes}
                 range={range}
-                selectedId={quake.id}
+                selectedId={quake?.id ?? ""}
                 onSelect={selectQuake}
               />
             )}
@@ -920,16 +939,7 @@ function ToolPanel(props: {
                   <MapSymbol kind="quake" />
                   <span>
                     {SYMBOL_TEXT.quake}
-                    <small>เหตุการณ์ที่เลือก</small>
                   </span>
-                </div>
-                <div className="symkey__others">
-                  <span className="symkey__dots" aria-hidden="true">
-                    <i className="mag--1" />
-                    <i className="mag--2" />
-                    <i className="mag--4" />
-                  </span>
-                  เหตุการณ์อื่น สีและขนาดตามแมกนิจูด
                 </div>
                 <h4 className="symkey__sub">จุดตรวจวัด</h4>
                 <ul className="symkey__sites">
@@ -1332,9 +1342,10 @@ function EventStack(props: {
   setDays(d: Days | null): void;
   minMag: number;
   setMinMag(m: number): void;
-  selected: Quake;
+  selected: Quake | null;
   reducedMotion: boolean;
   onSelectQuake(id: string): void;
+  onClearQuake(): void;
   onSelectSite(id: string): void;
   onOpenDetail(): void;
 }) {
@@ -1349,13 +1360,14 @@ function EventStack(props: {
     selected: q,
     reducedMotion,
     onSelectQuake,
+    onClearQuake,
     onSelectSite,
     onOpenDetail,
   } = props;
   const [filterOpen, setFilterOpen] = useState(false);
-  const filtered = days !== null || range !== "30d" || minMag > 0;
+  const filtered = days !== null || range !== DEFAULT_RANGE || minMag > 0;
   const filterCount =
-    (days !== null || range !== "30d" ? 1 : 0) + (minMag > 0 ? 1 : 0);
+    (days !== null || range !== DEFAULT_RANGE ? 1 : 0) + (minMag > 0 ? 1 : 0);
   const [calOpen, setCalOpen] = useState(false);
   const popRef = useRef<HTMLDivElement>(null);
   const fbtnRef = useRef<HTMLButtonElement>(null);
@@ -1380,14 +1392,15 @@ function EventStack(props: {
   }, [filterOpen]);
   const [detail, setDetail] = useState(false);
   const [order, setOrder] = useState<Order>("mag");
-  const firstId = useRef(q.id);
+  const selId = q?.id ?? null;
+  const firstId = useRef(selId);
   useEffect(() => {
-    if (q.id !== firstId.current)
+    if (selId && selId !== firstId.current)
       document
-        .querySelector(`.qcard[data-id="${q.id}"]`)
+        .querySelector(`.qcard[data-id="${selId}"]`)
         ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    firstId.current = q.id;
-  }, [q.id]);
+    firstId.current = selId;
+  }, [selId]);
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
@@ -1551,7 +1564,7 @@ function EventStack(props: {
               <button
                 className="qfilter__reset"
                 onClick={() => {
-                  setRange("30d");
+                  setRange(DEFAULT_RANGE);
                   setDays(null);
                   setCalOpen(false);
                   setMinMag(0);
@@ -1567,7 +1580,7 @@ function EventStack(props: {
         className={`lstack__scroll${detail ? " is-detail" : ""}`}
         ref={scrollRef}
       >
-        {detail ? (
+        {detail && q ? (
           <>
             <button className="evback" onClick={() => setDetail(false)}>
               <Icon name="back" />
@@ -1593,15 +1606,15 @@ function EventStack(props: {
                 style={{ "--i": Math.min(i, 12) } as React.CSSProperties}
               >
                 <button
-                  className={`qcard${x.id === q.id ? " is-sel" : ""}`}
+                  className={`qcard${x.id === selId ? " is-sel" : ""}`}
                   data-id={x.id}
                   onClick={() => {
                     // first press selects and stretches the card; a second press opens the detail
-                    if (x.id === q.id) onOpenDetail();
+                    if (x.id === selId) onOpenDetail();
                     else onSelectQuake(x.id);
                   }}
-                  aria-current={x.id === q.id ? "true" : undefined}
-                  aria-label={`${x.place} ขนาด ${x.mag.toFixed(1)}${x.id === q.id ? " · กดเพื่อดูรายละเอียด" : ""}`}
+                  aria-current={x.id === selId ? "true" : undefined}
+                  aria-label={`${x.place} ขนาด ${x.mag.toFixed(1)}${x.id === selId ? " · กดเพื่อดูรายละเอียด" : ""}`}
                 >
                   <span className="qcard__body">
                     <span className="qcard__l1">
@@ -1635,6 +1648,17 @@ function EventStack(props: {
                     <b className="num">{x.mag.toFixed(1)}</b>
                   </span>
                 </button>
+                {x.id === selId && (
+                  <button
+                    type="button"
+                    className="qcard__clear"
+                    onClick={onClearQuake}
+                    aria-label={`ยกเลิกการเลือก ${x.place}`}
+                    title="ยกเลิกการเลือก"
+                  >
+                    <Icon name="close" />
+                  </button>
+                )}
               </li>
             ))}
           </ol>
@@ -2017,7 +2041,7 @@ function liveBySite() {
 
 function Matrix(props: {
   quakes: Quake[];
-  selected: Quake;
+  selected: Quake | null;
   siteLevel: Map<string, Level>;
   hidden: Set<Level>;
   setHidden(fn: (h: Set<Level>) => Set<Level>): void;
@@ -2048,7 +2072,7 @@ function Matrix(props: {
       th.offsetLeft + th.offsetWidth > el.scrollLeft + el.clientWidth
     )
       el.scrollTo({ left: Math.max(0, left - 8), behavior: "smooth" });
-  }, [selected.id]);
+  }, [selected?.id]);
 
   // columns: the events that shook the network hardest in the window, the selected one always included
   const columns = useMemo(() => {
@@ -2057,10 +2081,17 @@ function Matrix(props: {
     const ranked = [...quakes]
       .sort((a, b) => score(b) - score(a))
       .slice(0, MAX_COLUMNS);
-    if (!ranked.some((q) => q.id === selected.id))
+    if (selected && !ranked.some((q) => q.id === selected.id))
       ranked.splice(MAX_COLUMNS - 1, 1, selected);
     return ranked.sort((a, b) => b.time - a.time);
   }, [quakes, selected, live]);
+  // the event the dam rows are ranked by: the selected one, or with none selected the strongest column
+  const basis = useMemo(() => {
+    if (selected) return selected;
+    const score = (q: Quake) =>
+      Math.max(0, ...SITES.map((s) => sitePga(s, q, live) ?? 0));
+    return [...columns].sort((a, b) => score(b) - score(a))[0] ?? null;
+  }, [selected, columns, live]);
 
   const counts = useMemo(() => {
     const c = { normal: 0, watch: 0, alarm: 0, offline: 0 } as Record<
@@ -2078,15 +2109,15 @@ function Matrix(props: {
           s,
           level: siteLevel.get(s.id)!,
           cells: columns.map((q) => sitePga(s, q, live)),
-          now: sitePga(s, selected, live),
-          arrive: distanceKm(selected.lat, selected.lng, s.lat, s.lng),
+          now: basis ? sitePga(s, basis, live) : null,
+          arrive: basis ? distanceKm(basis.lat, basis.lng, s.lat, s.lng) : 0,
         }))
         .sort(
           (a, b) =>
             (a.now === null ? 1 : 0) - (b.now === null ? 1 : 0) ||
             (b.now ?? 0) - (a.now ?? 0),
         ),
-    [hidden, siteLevel, columns, selected, live],
+    [hidden, siteLevel, columns, basis, live],
   );
 
   return (
@@ -2138,11 +2169,11 @@ function Matrix(props: {
                 <th
                   key={q.id}
                   scope="col"
-                  className={q.id === selected.id ? "is-sel" : undefined}
+                  className={q.id === selected?.id ? "is-sel" : undefined}
                 >
                   <button
                     onClick={() => onSelectQuake(q.id)}
-                    aria-pressed={q.id === selected.id}
+                    aria-pressed={q.id === selected?.id}
                     title={`${q.place} · ${thaiDateTime(q.time)}`}
                   >
                     <span className="num">M{q.mag.toFixed(1)}</span>
@@ -2184,14 +2215,14 @@ function Matrix(props: {
                 {cells.map((p, i) => {
                   const q = columns[i];
                   const lv: Level = p === null ? "offline" : levelFor(p);
-                  const sel = q.id === selected.id;
+                  const sel = q.id === selected?.id;
                   const style = {
                     "--w": `${p === null ? 0 : barPos(p).toFixed(1)}%`,
                     "--d": `${sel ? Math.min(1400, Math.round(arrive * 3.2)) : 0}ms`,
                   } as React.CSSProperties;
                   return (
                     <td
-                      key={`${q.id}-${sel ? selected.id : "x"}`}
+                      key={`${q.id}-${sel ? "sel" : "x"}`}
                       className={`cell cell--${lv}${sel ? " is-sel" : ""}`}
                       style={style}
                     >

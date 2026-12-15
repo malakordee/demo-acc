@@ -9,10 +9,11 @@ Demo ของระบบฐานข้อมูลและการเตื
 ## อัปขึ้นเซิร์ฟเวอร์ (static)
 
 เว็บนี้ build เป็นไฟล์ static ทั้งหมด ไม่ต้องมี Node บนเซิร์ฟเวอร์ โฟลเดอร์ `dist/` คือผล build ล่าสุดที่พร้อมอัปแล้ว
-**build ไว้สำหรับ** `https://demo.365-monitor.com/demo-acc/` (base path `/demo-acc`)
+**build ไว้สำหรับ** `https://poc.ma-la-kor.com/demo-acc/` (base path `/demo-acc`)
 
 1. อัปโหลด**ของข้างใน** `dist/` ทั้งหมด (รวมโฟลเดอร์ `_next/`, `data/`, `img/`, `maplibre/`) ขึ้นโฟลเดอร์ `demo-acc/` บนเซิร์ฟเวอร์
-2. เปิด `https://demo.365-monitor.com/demo-acc/` แล้วกด Ctrl+F5 ครั้งหนึ่ง
+   (ใน Claude สั่ง "deploy" ได้เลย: skill `deploy-poc` อัปผ่าน SSH แบบสลับโฟลเดอร์ และเก็บรอบก่อนไว้ที่ `.demo-acc.prev`)
+2. เปิด `https://poc.ma-la-kor.com/demo-acc/` แล้วกด Ctrl+F5 ครั้งหนึ่ง
 
 แก้โค้ดแล้วจะอัปใหม่ ให้ build ใหม่ด้วยคำสั่งนี้ (ใช้ได้ทั้ง PowerShell และ Git Bash):
 

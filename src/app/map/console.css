@@ -6218,7 +6218,55 @@ button.qcard:hover .qcard__mag {
     0 14px 28px -8px color-mix(in srgb, var(--mag) 75%, var(--c-navy));
 }
 
+/* ✕ clears the selection (user, 15 Dec 2026): a small badge on the medallion's top-right rim.
+   A sibling of the card (a button can't hold a button): it follows the card in the li's flex row,
+   so it starts at the card's right edge (the medallion's centre line) and steps out to the rim. */
+.qcard__clear {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  align-self: flex-start;
+  margin: -8px 0 0 25px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgb(var(--rgb-navy) / 0.3);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(var(--rgb-shade) / 0.3);
+  color: var(--c-ink);
+  cursor: pointer;
+  animation: qclear-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.qcard__clear svg {
+  width: 14px;
+  height: 14px;
+}
+.qcard__clear:hover {
+  border-color: var(--c-blue);
+  background: var(--c-blue-soft);
+  color: var(--c-blue);
+}
+.qcard__clear:active {
+  transform: scale(0.94);
+}
+@keyframes qclear-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
 @media (max-width: 760px) {
+  .qcard__clear {
+    margin: -4px 0 0 17px;
+  }
   .qcard {
     width: calc(100% - 80px);
     height: 70px;
@@ -6244,6 +6292,9 @@ button.qcard:hover .qcard__mag {
   }
   button.qcard:hover .qcard__mag {
     transform: translateY(-50%);
+  }
+  .qcard__clear {
+    animation: none;
   }
 }
 
@@ -6462,46 +6513,6 @@ button.qcard:hover .qcard__mag {
 .symkey__quake .sym {
   width: 34px;
   height: 34px;
-}
-.symkey__quake small {
-  display: block;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--c-ink-3);
-}
-.symkey__others {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--c-ink-2);
-}
-.symkey__dots {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  width: 34px;
-}
-.symkey__dots i {
-  display: block;
-  border: 1px solid var(--c-m-stroke);
-  border-radius: 50%;
-  background: var(--mag);
-}
-.symkey__dots i:nth-child(1) {
-  width: 6px;
-  height: 6px;
-}
-.symkey__dots i:nth-child(2) {
-  width: 8px;
-  height: 8px;
-}
-.symkey__dots i:nth-child(3) {
-  width: 11px;
-  height: 11px;
 }
 .symkey__sub {
   margin: 12px 0 8px;
@@ -9592,13 +9603,68 @@ button.qcard:hover:not(.is-sel) {
     opacity: 0;
   }
 }
+/* every event with none selected (user, 15 Dec 2026: "ไม่ต้องใหญ่ ให้เป็นสีของเกณฑ์เหตุการณ์นั้นๆ จางๆ ดูสมูท"):
+   small rings in the event's magnitude colour, faint, eased out. Sized by transform only, so the
+   compositor runs them without layout or repaint. */
+.qsoft {
+  position: relative;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  contain: layout style;
+}
+.qsoft > span {
+  position: absolute;
+  top: -32px;
+  left: -32px;
+  width: 64px;
+  height: 64px;
+  box-sizing: border-box;
+  /* stronger than at first (user, 15 Dec 2026: "สีเข้มกว่านี้ได้อีก บนแผนที่มองไม่เห็นเลย"): a thicker line
+     with a thin dark casing so yellow holds on the light basemap; the ring has no fill, only the line
+     ("ไม่เอาพื้นหลัง หมายถึงเส้นคลื่น"). Darker again ("เส้นเข้มกว่านี้"): the magnitude colour deepened a
+     little toward the casing's brown, and a firmer casing. */
+  border: 3px solid color-mix(in srgb, var(--c) 82%, #3a2408);
+  border-radius: 9999px;
+  box-shadow:
+    0 0 0 1px rgb(26 18 8 / 0.5),
+    inset 0 0 0 1px rgb(26 18 8 / 0.5);
+  opacity: 0;
+  transform: scale(0.45);
+  will-change: transform, opacity;
+  /* two clocks ("ค่อยๆ จางตอนเลื่อนออก"): the ring eases out as it grows, while its opacity snaps in and
+     then fades evenly all the way to the edge, so it melts away as it moves out rather than blinking off */
+  animation:
+    qsoft-grow 3.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite,
+    qsoft-fade 3.2s linear infinite;
+}
+@keyframes qsoft-grow {
+  from {
+    transform: scale(0.45);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes qsoft-fade {
+  0% {
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 /* the opening flight shows the globe alone */
-.console[data-intro="fly"] :is(.qrip, .qwave) {
+.console[data-intro="fly"] :is(.qrip, .qwave, .qsoft) {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .qrip > span,
-  .qwave > span {
+  .qwave > span,
+  .qsoft > span {
     animation-play-state: paused;
   }
 }

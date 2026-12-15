@@ -256,19 +256,10 @@ function makeQuakes(): Quake[] {
   BIG.forEach((b, i) => {
     out.push({ id: b.id ?? `q-big${i + 1}`, place: b.place, lat: b.lat, lng: b.lng, depthKm: b.depthKm, mag: b.mag, time: Math.round((DEMO_NOW - b.daysAgo * DAY) / 1000) * 1000, source: b.source });
   });
-  // featured sequence: M5.6 on the แม่ลาว fault this morning, with aftershocks
+  // featured event: M5.6 on the แม่ลาว fault this morning. Its five aftershocks are gone: they piled up on
+  // the map as one stack of symbols (user, 15 Dec 2026: "mockup อันเดียวพอ")
   const main: Quake = { id: "q-main", place: "อ.แม่ลาว จ.เชียงราย", lat: 19.725, lng: 99.712, depthKm: 8, mag: 5.6, time: DEMO_NOW - (1 * HOUR + 48 * 60_000), source: "TMD" };
   out.push(main);
-  const after: [number, number, number, number, number][] = [
-    [3.4, 14, 19.741, 99.698, 7],
-    [2.6, 31, 19.708, 99.731, 9],
-    [3.1, 52, 19.752, 99.689, 6],
-    [2.2, 77, 19.716, 99.744, 8],
-    [2.8, 96, 19.733, 99.702, 10],
-  ];
-  after.forEach(([mag, min, lat, lng, depthKm], i) => {
-    out.push({ id: `q-af${i + 1}`, place: "อ.แม่ลาว จ.เชียงราย", lat, lng, depthKm, mag, time: main.time + min * 60_000, source: "TMD" });
-  });
   // fewer small far-off events (user, 13 Dec 2026): of the yellow ones (below M5) outside Thailand, the
   // farther half is dropped, so the map around Thailand is not crowded with distant dots
   const far = out
@@ -276,7 +267,13 @@ function makeQuakes(): Quake[] {
     .map((q) => ({ q, d: distanceKm(15.8, 100.5, q.lat, q.lng) }))
     .sort((x, y) => y.d - x.d);
   const drop = new Set(far.slice(0, Math.floor(far.length / 2)).map((x) => x.q));
-  return out.filter((q) => !drop.has(q)).sort((a, b) => b.time - a.time);
+  // one event per spot (user, 15 Dec 2026: "mockup อันเดียวพอ"): every event now wears the same symbol, so
+  // events a few km apart stacked into a pile; of any within SPOT_KM of each other only the largest stays
+  const SPOT_KM = 15;
+  const kept: Quake[] = [];
+  for (const q of out.filter((x) => !drop.has(x)).sort((a, b) => b.mag - a.mag))
+    if (!kept.some((k) => distanceKm(k.lat, k.lng, q.lat, q.lng) < SPOT_KM)) kept.push(q);
+  return kept.sort((a, b) => b.time - a.time);
 }
 
 export const QUAKES: Quake[] = makeQuakes();
