@@ -6238,7 +6238,7 @@ button.qcard:hover .qcard__mag {
   box-shadow: 0 2px 6px rgb(var(--rgb-shade) / 0.3);
   color: var(--c-ink);
   cursor: pointer;
-  animation: qclear-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
+  animation: qclear-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.2s backwards;
   transition:
     background-color 0.15s,
     border-color 0.15s,
@@ -9977,6 +9977,21 @@ button.qcard:hover:not(.is-sel) {
     transition-delay: 0.2s, 0s, 0s, 0s;
   }
   .lcol .qcards:has(.qcard:not(.is-sel):hover) .qcard.is-sel {
+    transition-delay: 0s;
+  }
+  /* the ✕ rides along (user, 15 Dec 2026: "เวลา hover รายการอื่น ให้ปุ่มปิดตามไปด้วย"). The open card
+     shrinks to 0.94 from its left edge, so its right edge (the medallion's centre) comes in by 6% of the
+     card's width (the row less 130px; the row is the container, 100cqw), and the medallion drops its 1.1
+     zoom, so the rim at 45° comes in 5.6px each way. Same curve and timing as the card. */
+  .lcol .qcards .qcard__clear {
+    transition:
+      transform 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.2s,
+      background-color 0.15s,
+      border-color 0.15s,
+      color 0.15s;
+  }
+  .lcol .qcards:has(.qcard:not(.is-sel):hover) .qcard__clear {
+    transform: translate(calc(-0.06 * (100cqw - 130px) - 5.6px), 5.6px);
     transition-delay: 0s;
   }
 }
