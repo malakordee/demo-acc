@@ -2,10 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -62,6 +64,7 @@ import { Waveform } from "./waveform";
 import { Dropdown, EventDetail, FILTERS, type FilterId } from "./event-detail";
 import { bandpass } from "@/lib/ewim-record";
 import "./console.css";
+import "./console-dark.css";
 import { asset } from "@/lib/base-path";
 
 /** the map has a light and a dark theme (user, 13 Dec 2026); panes and cards stay light in both.
@@ -181,6 +184,8 @@ export function Console() {
   }, []);
   // wide event detail over the map (sections 1–7 of the poc-fdsn + EWIM merge, user 13 Dec 2026)
   const [evOpen, setEvOpen] = useState(false);
+  // a press on the map controls' mouse button brings the mouse hint back out
+  const [hintReq, setHintReq] = useState(0);
   // the detail needs the map's right side for the event, so the tool panel steps aside
   useEffect(() => {
     if (evOpen) setTool(null);
@@ -219,7 +224,6 @@ export function Console() {
     size();
     if (window.innerWidth <= 760) {
       setTool(null);
-      setLeft(null);
     } else if (window.innerWidth <= NARROW) setTool(null);
     rm.addEventListener("change", sync);
     window.addEventListener("resize", size);
@@ -338,7 +342,7 @@ export function Console() {
   // lines): with the right-hand pane open, the middle of the map between the event column's right
   // edge and that pane; with it closed, the middle of the screen. The capsule slides toward it (as
   // --hub-dx) but stops short of the logo and the theme switch; the brief centres on where the
-  // capsule lands (as --eb-axis). Layout offsets, not rects, so running transitions don't skew it.
+  // capsule lands (as --eb-axis). Layout offsets, not rects, so running transitions don't skew it
   useEffect(() => {
     const host = consoleRef.current;
     if (!host) return;
@@ -397,6 +401,8 @@ export function Console() {
   return (
     <div
       className="console"
+      // the whole console follows the theme, not just the map (user, 16 Dec 2026): console-dark.css
+      data-theme={theme}
       ref={consoleRef}
       data-intro="fly"
       suppressHydrationWarning
@@ -455,38 +461,16 @@ export function Console() {
               </button>
             ))}
           </div>
-          <button
-            className="pill pill--primary"
-            onClick={() => setSheet("ledger")}
-            aria-haspopup="dialog"
-          >
-            <Icon name="table" />
-            <span className="pill__label">ตารางผลกระทบ</span>
-          </button>
+          {/* the "ตารางผลกระทบ" button is off for now (user, 16 Dec 2026: "เอาอันนี้ออกก่อน"); the sheet
+              itself stays in the code, ready to come back */}
         </div>
       </header>
 
-      <div className="lcol" inert={evOpen}>
-        <nav className="rail-left" aria-label="เมนูข้อมูล">
-          {LEFT_VIEWS.map((v) => (
-            <button
-              key={v.id}
-              className="rtile"
-              aria-pressed={!siteId && left === v.id}
-              aria-controls="left-view"
-              onClick={() => {
-                setSiteId(null);
-                const next = left === v.id && !siteId ? null : v.id;
-                setLeft(next);
-                if (next && vw <= NARROW) setTool(null);
-              }}
-            >
-              <Icon name={v.icon} />
-              <span>{v.label}</span>
-            </button>
-          ))}
-        </nav>
+      <MapHint away={briefOpen || evOpen || !!siteId} reopen={hintReq} />
 
+      <div className="lcol" inert={evOpen}>
+        {/* the เหตุการณ์ / เครื่องวัด tab bar is off for now (user, 16 Dec 2026: "เอาเครื่องวัดออกก่อน"):
+            the column always shows the event list; GaugeStack stays in the code, ready to come back */}
         {siteId ? (
           <aside className="evcol evcol--site" aria-label="รายละเอียดเขื่อน">
             <SitePanel
@@ -500,7 +484,7 @@ export function Console() {
               onBack={() => setSiteId(null)}
             />
           </aside>
-        ) : left === "events" ? (
+        ) : left === "events" && !(tool && vw <= NARROW && vw > 760) ? (
           <EventStack
             key="events"
             quakes={quakes}
@@ -557,10 +541,9 @@ export function Console() {
             onClick={() => {
               const next = tool === t.id ? null : t.id;
               setTool(next);
-              if (next && vw <= NARROW && vw > 760) {
-                setLeft(null);
-                setSiteId(null);
-              }
+              // a narrow screen has room for one side pane: the event list steps aside while a tool
+              // pane is open and comes back when it closes
+              if (next && vw <= NARROW && vw > 760) setSiteId(null);
             }}
           >
             <Icon name={t.icon} />
@@ -581,6 +564,7 @@ export function Console() {
       )}
 
       <div className="mapctl" role="group" aria-label="มุมมองแผนที่">
+        <SymbolDock />
         <div className="mapctl__zoom">
           <MapBtn
             icon="plus"
@@ -603,6 +587,9 @@ export function Console() {
           label="มุมมองรวมประเทศไทย"
           onClick={() => api.current?.resetView()}
         />
+        {/* the mouse hint folds into this button and comes back out of it (user, 17 Dec 2026: "ถ้าไม่กดอะไร ให้หาย
+            ไปพร้อมสัญลักษณ์ เพิ่มไอคอนเมนูไว้บนปุ่ม Fullscreen") */}
+        <MapBtn icon="mouse" label="วิธีใช้เมาส์บนแผนที่" className="mapctl__hint" onClick={() => setHintReq((n) => n + 1)} />
         <MapBtn icon="expand" label="เต็มจอ (กด F)" onClick={toggleFullscreen} />
       </div>
 
@@ -676,13 +663,15 @@ function MapBtn({
   icon,
   label,
   onClick,
+  className,
 }: {
   icon: IconName;
   label: string;
   onClick(): void;
+  className?: string;
 }) {
   return (
-    <button onClick={onClick} aria-label={label} title={label}>
+    <button onClick={onClick} aria-label={label} title={label} className={className}>
       <Icon name={icon} />
     </button>
   );
@@ -1072,15 +1061,13 @@ function ToolPanel(props: {
               <ul className="radius-list" aria-labelledby="mag-title">
                 {MAG_CLASSES.map((m, i) => {
                   const km = icoldRadiusKm(i === 0 ? 3 : m.min);
+                  // the map's disc at its size for this class (QUAKE_SIZE_STOPS in map-view.tsx, ×0.75)
+                  const px = Math.round(30 * 0.75 * [0.52, 0.64, 0.78, 0.92, 1.08, 1.26][i]);
                   return (
                     <li key={m.label}>
-                      <i
-                        className={`radius__dot mag--${i}`}
-                        style={
-                          { "--s": `${10 + i * 3.4}px` } as React.CSSProperties
-                        }
-                        aria-hidden="true"
-                      />
+                      <span className="radius__mark" aria-hidden="true">
+                        <QuakeDot size={px} colour={m.colour} />
+                      </span>
                       <span className="num">M {m.label}</span>
                       <span className="num">
                         {km ? `${km} กม.` : "ไม่ต้องตรวจ"}
@@ -1093,15 +1080,16 @@ function ToolPanel(props: {
                 className="age-key age-key--panel"
                 aria-label="ความเข้มของจุดตามเวลา"
               >
+                {/* age fades the disc, as on the map (AGE_OPACITY 0.95 / 0.82 / 0.55) */}
                 <li>
-                  <i className="dot dot--age1" />
+                  <QuakeDot size={14} colour={MAG_CLASSES[2].colour} opacity={0.95} />
                   24 ชม.
                 </li>
                 <li>
-                  <i className="dot dot--age7" />7 วัน
+                  <QuakeDot size={14} colour={MAG_CLASSES[2].colour} opacity={0.82} />7 วัน
                 </li>
                 <li>
-                  <i className="dot dot--age30" />
+                  <QuakeDot size={14} colour={MAG_CLASSES[2].colour} opacity={0.55} />
                   30 วัน
                 </li>
               </ul>
@@ -1109,38 +1097,8 @@ function ToolPanel(props: {
             <TCard title="Heatmap ความรุนแรงการสั่น">
               <ShakeKey />
             </TCard>
-            <TCard title="สัญลักษณ์บนแผนที่">
-              <div className="legend symkey">
-                <div className="symkey__quake">
-                  <MapSymbol kind="quake" />
-                  <span>
-                    {SYMBOL_TEXT.quake}
-                  </span>
-                </div>
-                <h4 className="symkey__sub">จุดตรวจวัด</h4>
-                <ul className="symkey__sites">
-                  {(["dam", "reservoir", "sensor"] as SymbolKind[]).map((k) => (
-                    <li key={k}>
-                      <MapSymbol kind={k} />
-                      <span>
-                        {k === "sensor" ? "สถานีตรวจวัด" : SYMBOL_TEXT[k]}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <ul className="symkey__levels" aria-label="สีตามระดับ ICOLD">
-                  {LEVEL_KEY.map(([lv, label]) => (
-                    <li key={lv}>
-                      <i
-                        className={`symkey__sw symkey__sw--${lv}`}
-                        aria-hidden="true"
-                      />
-                      {label}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </TCard>
+            {/* the "สัญลักษณ์บนแผนที่" card moved to its own button above the map controls
+                (user, 17 Dec 2026): SymbolDock */}
           </>
         )}
       </div>
@@ -1151,15 +1109,18 @@ function ToolPanel(props: {
   );
 }
 
-/** Fill colours of the site symbols, in the order of the ICOLD levels card. */
-const LEVEL_KEY: [Level, string][] = [
-  ["normal", "ปกติ"],
-  ["watch", "เฝ้าระวัง"],
-  ["alarm", "เตือนภัย"],
-  ["offline", "ออฟไลน์"],
-];
+/** The map's earthquake disc (quakeDot in site-icons.ts): its magnitude colour, a thin dark edge. */
+function QuakeDot({ size, colour, opacity = 1, className }: { size?: number; colour: string; opacity?: number; className?: string }) {
+  return (
+    <svg className={className} viewBox="4 4 32 32" width={size} height={size} style={{ opacity, flex: "none" }} aria-hidden="true">
+      <circle cx="20" cy="20" r="15" fill={colour} stroke="rgba(42,29,8,0.75)" strokeWidth="1.3" />
+    </svg>
+  );
+}
 
 function MapSymbol({ kind }: { kind: SymbolKind }) {
+  // an earthquake is one disc in its magnitude colour (user, 17 Dec 2026)
+  if (kind === "quake") return <QuakeDot className="sym sym--target" colour={MAG_CLASSES[2].colour} />;
   return (
     <svg className={`sym sym--${kind}`} viewBox="0 0 32 32" aria-hidden="true">
       <path d={SHAPE[kind]} />
@@ -1286,10 +1247,6 @@ function Trace({ q, siteId }: { q: Quake; siteId: string }) {
 }
 
 type LeftView = "events" | "gauges";
-const LEFT_VIEWS: { id: LeftView; label: string; icon: IconName }[] = [
-  { id: "events", label: "เหตุการณ์", icon: "wave" },
-  { id: "gauges", label: "เครื่องวัด", icon: "dam" },
-];
 
 /** Left view "เหตุการณ์": a floating stack of event cards, newest first (old EWIM's
  *  right-hand list, redrawn). Picking one opens its detail card in the same stack. */
@@ -1541,8 +1498,6 @@ function EventStack(props: {
   } = props;
   const [filterOpen, setFilterOpen] = useState(false);
   const filtered = days !== null || range !== DEFAULT_RANGE || minMag > 0;
-  const filterCount =
-    (days !== null || range !== DEFAULT_RANGE ? 1 : 0) + (minMag > 0 ? 1 : 0);
   const [calOpen, setCalOpen] = useState(false);
   const popRef = useRef<HTMLDivElement>(null);
   const fbtnRef = useRef<HTMLButtonElement>(null);
@@ -1586,41 +1541,33 @@ function EventStack(props: {
   );
   return (
     <section className="lstack" id="left-view" aria-labelledby="lstack-title">
-      <header className="lstack__head lstack__head--bare">
-        <div className="lstack__ttl sr-only">
-          <h2 id="lstack-title">เหตุการณ์แผ่นดินไหว</h2>
-          <p className="num">
-            {days ? (
-              <>
-                {quakes.length} ครั้ง · {daysText(days)}
-              </>
-            ) : (
-              <>
-                {quakes.length} ครั้งใน {RANGE_TEXT[range]}
-              </>
-            )}
-            {minMag > 0 && <> · M {minMag}+</>}
-            {" · "}
-            <span className="lstack__order">เรียงตาม{ORDER[order].short}</span>
-          </p>
-        </div>
+      {/* list head (user, 16 Dec 2026: "พื้นหลัง โปร่งใส ... ให้ text เหตุการณ์แผ่นดินไหว เด่นๆ ... ใช้พื้นที่
+          ความสูง น้อยกว่านี้"): one see-through glass bar, one line. The title leads with the count as a
+          blue tag beside it; the filter button names the window it is showing, so the old summary line
+          lives in the control that changes it */}
+      <header className="lstack__head lstack__head--glass">
+        <h2 id="lstack-title" className="lstack__name">
+          เหตุการณ์แผ่นดินไหว
+          <span className="lstack__count num">
+            {quakes.length}
+            <span className="sr-only"> ครั้ง</span>
+          </span>
+        </h2>
         <button
           ref={fbtnRef}
           className={`fbtn${filtered ? " is-on" : ""}`}
           onClick={() => setFilterOpen((o) => !o)}
           aria-expanded={filterOpen}
           aria-controls="ev-filter"
+          aria-label={`ตัวกรอง: ${days ? daysText(days) : RANGE_TEXT[range]}${minMag > 0 ? ` · M ${minMag}+` : ""} · เรียงตาม${ORDER[order].short}`}
+          title={`${days ? daysText(days) : `${RANGE_TEXT[range]}ล่าสุด`}${minMag > 0 ? ` · M ${minMag}+` : ""} · เรียงตาม${ORDER[order].short}`}
         >
           <Icon name="filter" />
-          ตัวกรอง
-          {filterCount > 0 && (
-            <span
-              className="fbtn__n num"
-              aria-label={`ใช้อยู่ ${filterCount} ตัวกรอง`}
-            >
-              {filterCount}
-            </span>
-          )}
+          {/* the button reads out the filter itself (window, then any magnitude floor) instead of a count */}
+          <span className="fbtn__scope num" aria-hidden="true">
+            {days ? daysText(days) : RANGE_TEXT[range]}
+            {minMag > 0 && ` M${minMag}+`}
+          </span>
         </button>
       </header>
       <div
@@ -3324,5 +3271,416 @@ function SitePanel({
         ข้อมูลอ้างอิงจาก <b>เครื่องวัดความเร่ง (Accelerometer)</b> · ข้อมูลจำลอง
       </footer>
     </div>
+  );
+}
+
+// How to move the 3D camera, as on the northern hydrology demo (user, 17 Dec 2026: "ใส่การสอนใช้ 3D
+// เหมือนอุทกเหนือ แต่เอาไว้ด้านล่าง"). It waits for the opening flight to land, sits at the bottom of
+// the map, and goes for good on the first zoom or turn, on ✕, or after a while. An open event brief
+// or detail takes the bottom over, so the hint steps aside meanwhile without counting as dismissed.
+const HINT_MS = 12000;
+function HintMouse({ press }: { press: "wheel" | "right" }) {
+  return (
+    <svg className={`mh__mouse is-${press}`} viewBox="0 0 40 56" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true">
+      <rect x="4" y="3" width="32" height="50" rx="16" />
+      <path d="M20 3v17M4 20h32" />
+      <path className="mh__rb" d="M20 4.2h1A14.8 14.8 0 0 1 34.8 19H20z" stroke="none" />
+      <rect className="mh__wheel" x="17.5" y="9" width="5" height="8" rx="2.5" stroke="none" />
+    </svg>
+  );
+}
+function MapHint({ away, reopen }: { away: boolean; reopen: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<"wait" | "show" | "gone">("wait");
+  const [touch, setTouch] = useState(false);
+  // shown on landing (auto) or brought back by the controls' mouse button
+  const auto = useRef(true);
+  const busy = useRef(false);
+  // out: the hint shrinks and flies into the mouse button above Fullscreen, as the symbol key flies into
+  // its own (user, 17 Dec 2026: "ถ้าไม่กดอะไร ให้หายไปพร้อมสัญลักษณ์ เพิ่มไอคอนเมนูไว้บนปุ่ม Fullscreen")
+  const fold = useCallback(() => {
+    const el = ref.current;
+    const btn = el?.closest(".console")?.querySelector<HTMLElement>(".mapctl__hint");
+    if (!el || busy.current) return;
+    if (!btn || symkeyStill() || !el.hasAttribute("data-on")) {
+      setState("gone");
+      return;
+    }
+    busy.current = true;
+    const { dx, dy, s } = towardBtn(el.getBoundingClientRect(), btn.getBoundingClientRect());
+    const anim = el.animate(
+      [
+        { transform: "translate(-50%, 0)", opacity: 1, filter: "blur(0px)" },
+        { transform: `translate(calc(-50% + ${dx * -0.03}px), ${dy * -0.03}px) scale(1.03)`, opacity: 1, offset: 0.18 },
+        { transform: `translate(calc(-50% + ${dx}px), ${dy}px) scale(${s})`, opacity: 0, filter: "blur(3px)" },
+      ],
+      { duration: 560, easing: "cubic-bezier(0.6, 0, 0.8, 0.25)", fill: "forwards" },
+    );
+    anim.onfinish = () => {
+      busy.current = false;
+      setState("gone");
+      btn.animate(
+        [{ transform: "scale(1)" }, { transform: "scale(1.18)", offset: 0.4 }, { transform: "scale(1)" }],
+        { duration: 420, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+      );
+    };
+  }, []);
+  // the symbol key leaving on its own takes the landing hint with it
+  useEffect(() => {
+    const onDock = () => {
+      if (auto.current) fold();
+    };
+    window.addEventListener("ewim:symdock-dock", onDock);
+    return () => window.removeEventListener("ewim:symdock-dock", onDock);
+  }, [fold]);
+  // in again from the button
+  useLayoutEffect(() => {
+    if (!reopen) return;
+    const el = ref.current;
+    const btn = el?.closest(".console")?.querySelector<HTMLElement>(".mapctl__hint");
+    if (!el) return;
+    auto.current = false;
+    busy.current = false;
+    el.getAnimations().forEach((a) => a.cancel());
+    el.style.transition = "none";
+    setState("show");
+    requestAnimationFrame(() => {
+      if (btn && !symkeyStill()) {
+        const { dx, dy, s } = towardBtn(el.getBoundingClientRect(), btn.getBoundingClientRect());
+        el.animate(
+          [
+            { transform: `translate(calc(-50% + ${dx}px), ${dy}px) scale(${s})`, opacity: 0, filter: "blur(3px)" },
+            { transform: "translate(-50%, 0)", opacity: 1, filter: "blur(0px)" },
+          ],
+          { duration: 440, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+        );
+      }
+      requestAnimationFrame(() => (el.style.transition = ""));
+    });
+  }, [reopen]);
+  useEffect(() => {
+    setTouch(window.matchMedia("(pointer: coarse)").matches);
+    const host = ref.current?.closest<HTMLElement>(".console");
+    if (!host) return;
+    const landed = () => host.getAttribute("data-intro") === "done";
+    if (landed()) {
+      setState("show");
+      return;
+    }
+    const mo = new MutationObserver(() => {
+      if (!landed()) return;
+      mo.disconnect();
+      setState("show");
+    });
+    mo.observe(host, { attributes: true, attributeFilter: ["data-intro"] });
+    return () => mo.disconnect();
+  }, []);
+  useEffect(() => {
+    if (state !== "show") return;
+    const stage = ref.current?.closest(".console")?.querySelector<HTMLElement>(".stage");
+    const done = () => fold();
+    const onDown = (e: MouseEvent) => {
+      if (e.button === 2 || e.ctrlKey) done();
+    };
+    const t = setTimeout(done, HINT_MS);
+    stage?.addEventListener("wheel", done, { passive: true });
+    stage?.addEventListener("mousedown", onDown);
+    stage?.addEventListener("touchstart", done, { passive: true });
+    return () => {
+      clearTimeout(t);
+      stage?.removeEventListener("wheel", done);
+      stage?.removeEventListener("mousedown", onDown);
+      stage?.removeEventListener("touchstart", done);
+    };
+  }, [state, fold]);
+  const items: [string, string, string][] = touch
+    ? [
+        ["zoom", "ใช้ 2 นิ้วถ่าง-หุบ", "ซูมเข้า-ออก"],
+        ["tilt", "ลาก 2 นิ้วขึ้น-ลง", "เอียงมุมกล้อง"],
+      ]
+    : [
+        ["zoom", "เลื่อนลูกกลิ้งเมาส์", "ซูมเข้า-ออก"],
+        ["tilt", "คลิกขวาค้างแล้วลาก", "หมุน / เอียงมุมกล้อง"],
+      ];
+  return (
+    <div
+      ref={ref}
+      className={`mh${touch ? " mh--touch" : ""}`}
+      data-on={state === "show" && !away ? "" : undefined}
+      role="status"
+      aria-hidden={state !== "show" || away}
+      inert={state !== "show" || away}
+    >
+      {items.map(([k, a, b], i) => (
+        <Fragment key={k}>
+          {i > 0 && <span className="mh__sep" aria-hidden="true" />}
+          <div className={`mh__item mh__item--${k}`}>
+            <div className="mh__art" aria-hidden="true">
+              {touch ? (
+                <>
+                  <span className="mh__f" />
+                  <span className="mh__f" />
+                </>
+              ) : (
+                <HintMouse press={k === "zoom" ? "wheel" : "right"} />
+              )}
+              {k === "tilt" && !touch && (
+                <span className="mh__arr">
+                  <Icon name="chevL" />
+                  <Icon name="chevR" />
+                </span>
+              )}
+            </div>
+            <div className="mh__txt">
+              <b>{a}</b>
+              <span>{b}</span>
+            </div>
+          </div>
+        </Fragment>
+      ))}
+      <button type="button" className="mh__ok" aria-label="เก็บคำแนะนำเข้าปุ่ม" onClick={fold}>
+        <Icon name="close" />
+      </button>
+    </div>
+  );
+}
+
+// Symbol key on its own button above the map controls (user, 17 Dec 2026: "ย้ายการอธิบายสัญลักษณ์ไปไว้ที่
+// ปุ่ม ให้แสดงตอนแรกก่อน แล้วแว๊บเข้าไป" like the Mae Yom station diagram demo). Once the opening flight
+// lands it stands beside the controls for a few seconds with a countdown (hover holds it), then shrinks
+// and flies into the button; the button opens it again from where it sits, and ✕, a click outside or
+// Esc sends it back in.
+const SYMKEY_HOLD_MS = 4500;
+const symkeyStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function towardBtn(card: DOMRect, btn: DOMRect) {
+  return {
+    dx: btn.left + btn.width / 2 - (card.left + card.width / 2),
+    dy: btn.top + btn.height / 2 - (card.top + card.height / 2),
+    s: Math.max(0.04, btn.width / card.width),
+  };
+}
+// one column of rows, as in the Mae Yom station diagram's key (user, 17 Dec 2026: "สัญลักษณ์เรียงลงมา
+// แบบ Demo แผนผัง ดีกว่า ดูง่ายกว่า"): a heading per group, the symbol drawn as on the map, its name
+// in bold and a short dim note
+function SymbolKey() {
+  return (
+    <div className="skey">
+      <section className="skey__sec">
+        <h4>เหตุการณ์</h4>
+        <div className="skey__row">
+          <span className="skey__sw">
+            <MapSymbol kind="quake" />
+          </span>
+          <span>
+            <b>{SYMBOL_TEXT.quake}</b>
+            <span className="skey__dim"> · ขนาดจุดตามความแรง</span>
+          </span>
+        </div>
+      </section>
+      <section className="skey__sec">
+        <h4>จุดตรวจวัด</h4>
+        {(
+          [
+            ["dam", "เขื่อน"],
+            ["reservoir", "อ่างเก็บน้ำ"],
+            ["sensor", "สถานีตรวจวัดแผ่นดินไหว"],
+          ] as [SymbolKind, string][]
+        ).map(([k, name]) => (
+          <div className="skey__row" key={k}>
+            <span className="skey__sw">
+              <MapSymbol kind={k} />
+            </span>
+            <b>{name}</b>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+function SymbolDock() {
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const busy = useRef(false);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const [mode, setMode] = useState<"hidden" | "intro" | "open">("hidden");
+  const [at, setAt] = useState<CSSProperties>({});
+  const [absorbed, setAbsorbed] = useState(0);
+
+  // on the open map left of the right-hand pane (user, 17 Dec 2026, marked: "สัญลักษณ์ให้แสดงตรงนี้"),
+  // or left of the button when no pane is open; foot on the controls' foot, lifted just clear of the
+  // 3D hint when the two would meet
+  const place = useCallback(() => {
+    const btn = btnRef.current;
+    const h = btn?.closest<HTMLElement>(".console");
+    if (!btn || !h) return;
+    const box = h.getBoundingClientRect();
+    const b = btn.getBoundingClientRect();
+    const ctl = btn.closest(".mapctl")?.getBoundingClientRect() ?? b;
+    const pane = h.querySelector("#tool-panel")?.getBoundingClientRect();
+    const edge = Math.min(b.left, pane?.left ?? Infinity) - 16;
+    let bottom = box.bottom - (pane?.bottom ?? ctl.bottom);
+    const hint = h.querySelector<HTMLElement>(".mh[data-on]")?.getBoundingClientRect();
+    if (hint && hint.right + 12 > edge - 320) bottom = Math.max(bottom, box.bottom - hint.top + 12);
+    setAt({ right: box.right - edge, bottom: Math.max(16, bottom) });
+  }, []);
+
+  useEffect(() => {
+    const h = btnRef.current?.closest<HTMLElement>(".console") ?? null;
+    setHost(h);
+    if (!h) return;
+    let t = 0;
+    const go = () => {
+      t = window.setTimeout(() => {
+        place();
+        setMode("intro");
+      }, 900);
+    };
+    if (h.getAttribute("data-intro") === "done") {
+      go();
+      return () => clearTimeout(t);
+    }
+    const mo = new MutationObserver(() => {
+      if (h.getAttribute("data-intro") !== "done") return;
+      mo.disconnect();
+      go();
+    });
+    mo.observe(h, { attributes: true, attributeFilter: ["data-intro"] });
+    return () => {
+      mo.disconnect();
+      clearTimeout(t);
+    };
+  }, [place]);
+
+  // the right-hand pane opening or closing (or the window resizing) while the key is out moves it along
+  useEffect(() => {
+    if (mode === "hidden" || !host) return;
+    const again = () => place();
+    const mo = new MutationObserver(again);
+    mo.observe(host, { childList: true });
+    window.addEventListener("resize", again);
+    return () => {
+      mo.disconnect();
+      window.removeEventListener("resize", again);
+    };
+  }, [mode, host, place]);
+
+  const dock = useCallback(() => {
+    const card = cardRef.current;
+    const btn = btnRef.current;
+    if (!card || !btn || busy.current) return;
+    busy.current = true;
+    // the mouse hint, still out from the landing, folds away with it (MapHint listens)
+    window.dispatchEvent(new Event("ewim:symdock-dock"));
+    const { dx, dy, s } = towardBtn(card.getBoundingClientRect(), btn.getBoundingClientRect());
+    const anim = symkeyStill()
+      ? card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180 })
+      : card.animate(
+          [
+            { transform: "none", opacity: 1, filter: "blur(0px)" },
+            { transform: `translate(${dx * -0.03}px, ${dy * -0.03}px) scale(1.03)`, opacity: 1, offset: 0.18 },
+            { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0.15, filter: "blur(3px)" },
+          ],
+          { duration: 560, easing: "cubic-bezier(0.6, 0, 0.8, 0.25)" },
+        );
+    anim.onfinish = () => {
+      card.style.opacity = "0";
+      busy.current = false;
+      setMode("hidden");
+      setAbsorbed((n) => n + 1);
+    };
+  }, []);
+
+  // in: the intro rises where it stands, the open card unfolds out of the button
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const btn = btnRef.current;
+    if (mode === "hidden" || !card || !btn) return;
+    if (symkeyStill()) {
+      card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 });
+      return;
+    }
+    if (mode === "intro") {
+      card.animate(
+        [
+          { transform: "translateY(14px) scale(0.94)", opacity: 0 },
+          { transform: "none", opacity: 1 },
+        ],
+        { duration: 520, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+      );
+      return;
+    }
+    const { dx, dy, s } = towardBtn(card.getBoundingClientRect(), btn.getBoundingClientRect());
+    card.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0, filter: "blur(3px)" },
+        { transform: "none", opacity: 1, filter: "blur(0px)" },
+      ],
+      { duration: 440, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+    );
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode === "hidden") return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && dock();
+    const onDown = (e: PointerEvent) => {
+      if (mode !== "open") return;
+      const t = e.target as Node;
+      if (cardRef.current?.contains(t) || btnRef.current?.contains(t)) return;
+      dock();
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onDown);
+    };
+  }, [mode, dock]);
+
+  const toggle = () => {
+    if (busy.current) return;
+    if (mode !== "hidden") return dock();
+    place();
+    setMode("open");
+  };
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        className="symdock__btn"
+        onClick={toggle}
+        aria-expanded={mode !== "hidden"}
+        aria-controls="symbol-key"
+        aria-label="สัญลักษณ์บนแผนที่"
+        title="สัญลักษณ์บนแผนที่"
+      >
+        <Icon name="shapes" />
+        {absorbed > 0 && <span key={absorbed} className="symdock__absorb" aria-hidden="true" />}
+      </button>
+      {host &&
+        mode !== "hidden" &&
+        createPortal(
+          <div className={`symdock symdock--${mode}`} style={at}>
+            <div ref={cardRef} id="symbol-key" role="dialog" aria-label="สัญลักษณ์บนแผนที่" className="symdock__card">
+              <div className="symdock__head">
+                <h3>สัญลักษณ์บนแผนที่</h3>
+                <button type="button" className="symdock__close" onClick={dock} aria-label="เก็บเข้าปุ่ม">
+                  <Icon name="close" />
+                </button>
+              </div>
+              <div className="symdock__body">
+                <SymbolKey />
+              </div>
+              {mode === "intro" && (
+                <div className="symdock__bar" aria-hidden="true">
+                  <i style={{ animationDuration: `${SYMKEY_HOLD_MS}ms` }} onAnimationEnd={dock} />
+                </div>
+              )}
+            </div>
+          </div>,
+          host,
+        )}
+    </>
   );
 }

@@ -1,5 +1,6 @@
-// Map symbols. Sites on water (dam, reservoir) are rounded squares; the station and the epicentre stay
-// circles (user, 13 Dec 2026). The kind is also told apart by its white glyph: dam = dam wall, reservoir = waves, station = sensor waves, epicentre = seismic trace.
+// Map symbols. Each kind has its own silhouette (17 Dec 2026): the dam a rounded square, the reservoir a drop
+// and the station a triangle, both standing on their point; the earthquake a disc in its magnitude colour.
+// The white glyph says the kind again: dam = dam wall with water, reservoir = waves, station = seismogram.
 // On the map each site stands as a 3D pin: a shaded badge on top of a shaded pole whose height is the
 // site's peak PGA (the old PGA column), with a soft contact shadow where the pole meets the ground.
 // The fill carries the ICOLD level (sites) or the magnitude class (epicentre). The glyph is white, or dark
@@ -17,20 +18,36 @@ export const SYMBOL_TEXT: Record<SymbolKind, string> = {
   sensor: "สถานีตรวจวัดแผ่นดินไหว",
 };
 
-/** Outline of each symbol in a 32-unit box: rounded square for dams and reservoirs, circle otherwise. */
+/**
+ * Outline of each symbol in a 32-unit box (direction A, user 17 Dec 2026: "ลองทำจริงในแผนที่").
+ * One silhouette per kind, after the conventions in use: the dam a rounded square, the reservoir a
+ * drop and the station a triangle (USGS ShakeMap draws stations as triangles). The drop and the
+ * triangle stand on their point ("กลับด้าน 3 เหลี่ยมและหยดน้ำ"), so they read as pins on the spot.
+ * The quake circle is only the legend's; on the map an earthquake is a neutral target (quakeMark).
+ */
 const CIRCLE = "M16 3a13 13 0 1 0 0 26a13 13 0 1 0 0-26z";
 const SQUARE = "M9 4h14a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5z";
-export const SHAPE: Record<SymbolKind, string> = { dam: SQUARE, reservoir: SQUARE, sensor: CIRCLE, quake: CIRCLE };
+const DROP_DOWN = "M16 28.8C16 28.8 5.5 17.4 5.5 11.6a10.5 10.5 0 0 1 21 0C26.5 17.4 16 28.8 16 28.8z";
+// 86% of the first triangle (user, 17 Dec 2026: "สามเหลี่ยมดูใหญ่ไป ปรับให้เท่ากับอันอื่น"): about as wide as
+// the square (24 units) and the drop, its point still on the foot
+const TRI_DOWN =
+  "M6.37 7.85H25.63Q27.01 7.85 27.44 9.06Q27.7 9.74 27.27 10.35L17.72 26.94Q17.12 27.98 16 27.98Q14.88 27.98 14.28 26.94L4.73 10.35Q4.3 9.74 4.56 9.06Q4.99 7.85 6.37 7.85z";
+export const SHAPE: Record<SymbolKind, string> = { dam: SQUARE, reservoir: DROP_DOWN, sensor: TRI_DOWN, quake: CIRCLE };
 
-/** White glyph drawn inside each symbol, same box. */
+/** Glyph strokes inside each symbol, same box: a dam wall seen from the side with water against it
+ *  (as Maki's dam), waves, a seismogram, and the legend's quake trace. */
 export const GLYPH: Record<SymbolKind, string> = {
-  dam: "M10 9v13h13M10 9h3.5l1.8 4.2h3l1.8 4.3h2.9",
-  reservoir:
-    "M10.5 13.9c1.8-1.3 3.7 1.3 5.5 0s3.7-1.3 5.5 0M10.5 18.1c1.8-1.3 3.7 1.3 5.5 0s3.7-1.3 5.5 0",
-  sensor:
-    "M14.8 16a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0M12.8 12.8a4.5 4.5 0 0 0 0 6.4M19.2 12.8a4.5 4.5 0 0 1 0 6.4M10.4 10.4a7.9 7.9 0 0 0 0 11.2M21.6 10.4a7.9 7.9 0 0 1 0 11.2",
+  // less white (user, 17 Dec 2026: "เขื่อน ดูเล็ก เเละไม่เด่น เหมือนสีขาวเยอะไป"): a slimmer wall, no ground line,
+  // two short waves, so the status fill carries the badge
+  dam: "M8 13.4c1.3-.9 2.6.9 3.9 0s2.6-.9 3.9 0M8 18.2c1.3-.9 2.6.9 3.9 0s2.6-.9 3.9 0M18.4 9.6h2.4l4.4 13.2h-6.8z",
+  reservoir: "M10.2 9.8c1.9-1.3 3.9 1.3 5.8 0s3.9-1.3 5.8 0M11.8 14c1.4-1 2.8 1 4.2 0s2.8-1 4.2 0",
+  // the seismogram alone (user, 17 Dec 2026: "จัดขีดล่างออก เหลือเเต่เส้นคลื่น"), set on the triangle's
+  // optical centre (y ≈ 12, a third down from its top edge) where it is widest
+  sensor: "M9.46 13.87h2.06l1.38-3.1 1.98 6.19 1.98-5.5 1.46 3.61 1.03-1.2h3.27",
   quake: "M6.5 16h3l2-5 3 10 3-12 2.6 9 1.4-2h4",
 };
+/** Glyph parts that are filled as well as stroked (the dam wall), so they hold at 20px. */
+const GLYPH_FILL: Partial<Record<SymbolKind, string>> = { dam: "M18.4 9.6h2.4l4.4 13.2h-6.8z" };
 
 /** Pole heights in px, by peak-PGA bucket. Bucket 0 = a short neck only (the PGA layer is off). */
 export const POLE = [0, 14, 24, 36, 50, 66];
@@ -79,6 +96,9 @@ function draw(
   ring: string,
   pole: number,
   ink = "#ffffff",
+  // offline: the same silhouette, hollow (white face, grey edge and glyph), as ShakeMap and Grillo
+  // draw a station without data, so it never reads as a status colour
+  hollow = false,
 ): ImageData {
   const px = 2;
   const neck = pole > 0 ? pole : 0;
@@ -122,10 +142,11 @@ function draw(
   g.shadowColor = "rgba(6, 16, 28, 0.45)";
   g.shadowBlur = 3;
   g.shadowOffsetY = 2;
+  const face = hollow ? "#ffffff" : fill;
   const bg = g.createLinearGradient(0, 3, 0, 29);
-  bg.addColorStop(0, shade(fill, 0.28));
-  bg.addColorStop(0.55, fill);
-  bg.addColorStop(1, shade(fill, -0.3));
+  bg.addColorStop(0, shade(face, hollow ? 0 : 0.28));
+  bg.addColorStop(0.55, face);
+  bg.addColorStop(1, shade(face, hollow ? -0.12 : -0.3));
   g.fillStyle = bg;
   g.fill(shape);
   g.restore();
@@ -146,20 +167,33 @@ function draw(
   g.stroke(shape);
   g.restore();
   g.lineJoin = "round";
-  g.lineWidth = 2;
-  g.strokeStyle = ring;
-  g.stroke(shape);
+  if (hollow) {
+    g.lineWidth = 3;
+    g.strokeStyle = fill;
+    g.stroke(shape);
+    g.lineWidth = 1;
+    g.strokeStyle = "rgba(6,16,28,0.35)";
+    g.stroke(shape);
+  } else {
+    g.lineWidth = 2;
+    g.strokeStyle = ring;
+    g.stroke(shape);
+  }
   // glyph with a small cast shadow so it sits in relief
   const glyph = new Path2D(GLYPH[kind]);
+  const solid = GLYPH_FILL[kind] ? new Path2D(GLYPH_FILL[kind]) : null;
+  const glyphInk = hollow ? fill : ink;
   g.lineCap = "round";
-  g.lineWidth = 2.2;
+  g.lineWidth = 2;
   g.save();
   g.translate(0, 0.9);
-  g.strokeStyle = ink === "#ffffff" ? "rgba(0,0,0,0.3)" : "rgba(255,255,255,0.35)";
+  g.strokeStyle = g.fillStyle = glyphInk === "#ffffff" ? "rgba(0,0,0,0.3)" : "rgba(255,255,255,0.35)";
   g.stroke(glyph);
+  if (solid) g.fill(solid);
   g.restore();
-  g.strokeStyle = ink;
+  g.strokeStyle = g.fillStyle = glyphInk;
   g.stroke(glyph);
+  if (solid) g.fill(solid);
   g.restore();
   return g.getImageData(0, 0, c.width, c.height);
 }
@@ -171,13 +205,46 @@ export const symbolId = (
   pole = 0,
 ) => `sym-${theme}-${kind}-${level}-${pole}`;
 
+/**
+ * An earthquake on the map (user, 17 Dec 2026: "วงกลม แค่วงเดียวพอ เเละมีสีเหมือนเดิม ขอบไม่ต้องหนา เเล้วเป็นคลื่น
+ * ออกมา คล้ายอุทกเหนือ"): one solid disc in its magnitude-class colour with a thin dark edge and a soft drop
+ * shadow, like อุทกเหนือ's station dots; a disc of the same colour pulses out of it (.qsoft in console.css).
+ * Size still tells the magnitude and age still fades it. 40px logical, drawn at 2x; id by class index.
+ */
+export const quakeDotId = (i: number) => `quake-dot-${i}`;
+function quakeDot(colour: string): ImageData {
+  const px = 2, S = 40, cx = S / 2;
+  const c = document.createElement("canvas");
+  c.width = c.height = S * px;
+  const g = c.getContext("2d")!;
+  g.scale(px, px);
+  g.save();
+  g.shadowColor = "rgba(6, 16, 28, 0.45)";
+  g.shadowBlur = 3;
+  g.shadowOffsetY = 1.5;
+  g.beginPath();
+  g.arc(cx, cx, 15, 0, Math.PI * 2);
+  g.fillStyle = colour;
+  g.fill();
+  g.restore();
+  g.lineWidth = 1.3;
+  g.strokeStyle = "rgba(42, 29, 8, 0.75)";
+  g.stroke();
+  return g.getImageData(0, 0, c.width, c.height);
+}
+
 /** Register every symbol for one theme (idempotent). */
 export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
+  MAG_CLASSES.forEach((m, i) => {
+    if (!map.hasImage(quakeDotId(i))) map.addImage(quakeDotId(i), quakeDot(m.colour), { pixelRatio: 2 });
+  });
   for (const kind of ["dam", "reservoir", "sensor"] as const)
     for (const lv of LEVELS)
       POLE.forEach((h, i) => {
         const id = symbolId(theme, kind, lv, i);
         if (!map.hasImage(id))
+          // offline is a solid grey badge like the other levels (user, 17 Dec 2026: "ทำไมออฟไลน์ ไม่เป็นพื้นหลังเทา"):
+          // the hollow version tried the same day melted into the light map
           map.addImage(id, draw(kind, col[lv], col.ring, h, lv === "watch" ? DARK_INK : "#ffffff"), { pixelRatio: 2 });
       });
   // the selected epicentre takes its magnitude class colour (index = class)

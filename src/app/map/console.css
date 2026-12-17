@@ -1597,6 +1597,12 @@
   background: var(--mag, var(--c-seis-soft));
   border: 1px solid var(--c-m-stroke);
 }
+/* the magnitude key draws the map's target at each class's map size (17 Dec 2026) */
+.radius__mark {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+}
 
 /* right pane: events */
 
@@ -9588,9 +9594,7 @@ button.qcard:hover:not(.is-sel) {
     opacity: 0;
   }
 }
-/* every event with none selected (user, 15 Dec 2026: "ไม่ต้องใหญ่ ให้เป็นสีของเกณฑ์เหตุการณ์นั้นๆ จางๆ ดูสมูท"):
-   small rings in the event's magnitude colour, faint, eased out. Sized by transform only, so the
-   compositor runs them without layout or repaint. */
+/* every event with none selected sends a pulse in its magnitude colour */
 .qsoft {
   position: relative;
   width: 0;
@@ -9598,47 +9602,32 @@ button.qcard:hover:not(.is-sel) {
   pointer-events: none;
   contain: layout style;
 }
+/* v3, like อุทกเหนือ's station pulse (user, 17 Dec 2026: "เป็นคลื่นออกมา คล้ายอุทกเหนือ"): one filled disc in
+   the magnitude colour, 8px past the dot on each side (--d, set per event from its size), swelling from
+   0.4x to 1.6x while it fades, every 1.8s, ease-out. Transform and opacity only, so the compositor runs it. */
 .qsoft > span {
   position: absolute;
-  top: -32px;
-  left: -32px;
-  width: 64px;
-  height: 64px;
-  box-sizing: border-box;
-  /* stronger than at first (user, 15 Dec 2026: "สีเข้มกว่านี้ได้อีก บนแผนที่มองไม่เห็นเลย"): a thicker line
-     with a thin dark casing so yellow holds on the light basemap; the ring has no fill, only the line
-     ("ไม่เอาพื้นหลัง หมายถึงเส้นคลื่น"). Darker again ("เส้นเข้มกว่านี้"): the magnitude colour deepened a
-     little toward the casing's brown, and a firmer casing. */
-  border: 3px solid color-mix(in srgb, var(--c) 82%, #3a2408);
+  top: calc(var(--d, 40px) / -2);
+  left: calc(var(--d, 40px) / -2);
+  width: var(--d, 40px);
+  height: var(--d, 40px);
   border-radius: 9999px;
-  box-shadow:
-    0 0 0 1px rgb(26 18 8 / 0.5),
-    inset 0 0 0 1px rgb(26 18 8 / 0.5);
+  /* clearer (user, 17 Dec 2026: "ลองให้คลื่นชัดกว่านี้หน่อย"): a stronger fill and a thin dark edge, so the
+     yellow pulse still shows on the light map */
+  background: color-mix(in srgb, var(--c) 80%, transparent);
+  box-shadow: 0 0 0 1px rgb(42 29 8 / 0.35);
   opacity: 0;
-  transform: scale(0.45);
+  transform: scale(0.4);
   will-change: transform, opacity;
-  /* two clocks ("ค่อยๆ จางตอนเลื่อนออก"): the ring eases out as it grows, while its opacity snaps in and
-     then fades evenly all the way to the edge, so it melts away as it moves out rather than blinking off */
-  animation:
-    qsoft-grow 3.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite,
-    qsoft-fade 3.2s linear infinite;
+  animation: qsoft-pulse 1.8s ease-out infinite;
 }
-@keyframes qsoft-grow {
-  from {
-    transform: scale(0.45);
-  }
-  to {
-    transform: scale(1);
-  }
-}
-@keyframes qsoft-fade {
+@keyframes qsoft-pulse {
   0% {
-    opacity: 0;
-  }
-  6% {
+    transform: scale(0.4);
     opacity: 1;
   }
   100% {
+    transform: scale(1.6);
     opacity: 0;
   }
 }
@@ -11428,4 +11417,1235 @@ button.qcard:hover:not(.is-sel) {
 }
 .console .ebrief__title .mq {
   font-weight: inherit;
+}
+
+/* ================================================================
+   Event detail v4 (user, 16 Dec 2026: "ใช้ card แบ่ง layout เเยกให้สมดุล ใส่สีสันจุดต่างๆ ... ขอบล่างหายไป
+   ... กราฟ ให้สี P S PGA ไม่โดนกลืน เเละให้ซูมขยายดูกราฟได้").
+   The pane is a column of white cards on the blue-grey glass, each with a job: the event (head), five
+   facts (five small cards), the tabs, then one content card that scrolls inside itself. Only that card
+   scrolls, so it always ends on a rounded bottom edge with the pane showing below it (it used to run
+   past the pane's bottom). Colour marks meaning in small places: each fact's round icon chip and
+   number, each station's code tag and PGA, and the P / S / PGA marks, which now sit on a halo of the
+   card colour so the trace can no longer swallow them. Large surfaces stay white and blue-grey.
+   ================================================================ */
+.console .evd {
+  --evd-bar: 0px;
+  --evd-gap: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.console .evd > * {
+  flex: none;
+}
+.console .evd .evd__card {
+  margin: 12px 12px 0;
+}
+
+/* facts: five cards in one balanced row */
+.console .evd .evd__facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr);
+  gap: var(--evd-gap);
+  margin: var(--evd-gap) 12px 0;
+  border: 0;
+  background: none;
+}
+.console .evd .evd__facts > div {
+  --k: var(--c-blue);
+  --k-soft: var(--c-blue-soft);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+  background: var(--c-surface);
+}
+.console .evd .evd__facts > div + div {
+  border-left: 1px solid var(--c-line);
+}
+.console .evd .evd__facts dt {
+  display: contents;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--c-ink-2);
+}
+/* the icon becomes a round chip in the fact's own colour; the label sits beside it, the value under */
+.console .evd .evd__facts dt svg {
+  grid-row: 1 / span 2;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  border-radius: 50%;
+  background: var(--k-soft);
+  color: var(--k);
+}
+.console .evd .evd__facts dd {
+  grid-column: 2;
+  margin: 1px 0 0;
+}
+.console .evd .evd__facts dd b {
+  color: var(--k);
+}
+.console .evd .evd__facts [data-k="radius"] {
+  --k: var(--c-seis);
+  --k-soft: var(--c-seis-soft);
+}
+.console .evd .evd__facts [data-level="watch"] {
+  --k: var(--c-watch);
+  --k-soft: var(--c-watch-soft);
+}
+.console .evd .evd__facts [data-level="alarm"] {
+  --k: var(--c-alarm);
+  --k-soft: var(--c-alarm-soft);
+}
+/* a level with no dams keeps its colour on the chip only; the zero reads as quiet ink */
+.console .evd .evd__facts [data-zero="true"] dd b {
+  color: var(--c-ink-3);
+}
+.console .evd .evd__facts [data-level] dt svg {
+  padding: 10px;
+}
+/* the peak PGA takes the map's shaking colour for its chip */
+.console .evd .evd__facts [data-k="pga"] {
+  --k: var(--c-seis);
+  --k-soft: color-mix(in srgb, var(--sw, var(--c-seis-soft)) 34%, var(--c-surface));
+}
+.console .evd .evd__facts [data-k="pga"] dt svg {
+  color: var(--c-ink);
+}
+.console .evd .evd__fact-pga .evt__sw {
+  display: none;
+}
+
+/* tabs and tools: on the pane, between the facts and the content card */
+.console .evd .evd__bar {
+  position: static;
+  height: auto;
+  min-height: 0;
+  padding: var(--evd-gap) 12px 0;
+  background: none;
+}
+
+/* the content card: the only part that scrolls, with its bottom edge always in view */
+.console .evd .evd__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: var(--evd-gap) 12px 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+  background: var(--c-surface);
+}
+.console .evd .evd__body > .rs,
+.console .evd .evd__body > .spec,
+.console .evd .evd__body > .evd__sub:first-child {
+  border-radius: 0;
+}
+.console .evd .evd__foot {
+  padding: 8px 18px 12px;
+  font-size: 11.5px;
+}
+.console .evd .rs__ctl {
+  top: 0;
+  border-radius: 0;
+  border-bottom: 0;
+}
+.console .evd .rs__key {
+  background: var(--c-surface);
+}
+
+/* station label: the code is a tag in its level colour, the PGA figure in the same colour */
+.console .evd .rs__code {
+  align-self: flex-start;
+  margin-bottom: 2px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--c-blue-soft);
+  color: var(--c-blue);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.console .evd .rs__code[data-lv="normal"] {
+  background: var(--c-normal-soft);
+  color: var(--c-normal);
+}
+.console .evd .rs__code[data-lv="watch"] {
+  background: var(--c-watch-soft);
+  color: var(--c-watch);
+}
+.console .evd .rs__code[data-lv="alarm"] {
+  background: var(--c-alarm-soft);
+  color: var(--c-alarm);
+}
+.console .evd .rs__code[data-lv="offline"] {
+  background: var(--c-offline-soft);
+  color: var(--c-offline);
+}
+.console .evd .rs__pga {
+  font-style: normal;
+  font-weight: 700;
+}
+.console .evd .rs__pga[data-lv="normal"] {
+  color: var(--c-normal);
+}
+.console .evd .rs__pga[data-lv="watch"] {
+  color: var(--c-watch);
+}
+.console .evd .rs__pga[data-lv="alarm"] {
+  color: var(--c-alarm);
+}
+
+/* the trace steps back a little so the marks stay readable over the loudest shaking */
+.console .evd .rs__plot polyline {
+  stroke: color-mix(in srgb, var(--c-seis) 72%, var(--c-surface));
+  stroke-width: 1;
+}
+.console .evd .rs__row:hover .rs__plot polyline {
+  stroke: var(--c-seis);
+}
+.console .evd .rs__d {
+  background: color-mix(in srgb, var(--c-seis-soft) 70%, transparent);
+}
+/* P / S / PGA: a solid line on a halo of the card colour, tags ringed the same way */
+.console .evd .rs__line--p,
+.console .evd .rs__line--s,
+.console .evd .rs__line--pga {
+  z-index: 4;
+  border-left-width: 2px;
+  box-shadow:
+    -2px 0 0 var(--c-surface),
+    2px 0 0 var(--c-surface);
+}
+.console .evd .rs__line--p em,
+.console .evd .rs__line--s em,
+.console .evd .rs__line--pga em {
+  box-shadow:
+    0 0 0 2px var(--c-surface),
+    0 2px 6px -2px rgb(var(--rgb-shade) / 0.45);
+}
+.console[data-theme="dark"] .evd {
+  --rs-p: #5fcf8a;
+  --rs-s: #ff9a6b;
+  --rs-pga: #f07ad0;
+}
+.console[data-theme="dark"] .evd .rs__line--p em,
+.console[data-theme="dark"] .evd .rs__line--s em,
+.console[data-theme="dark"] .evd .rs__line--pga em {
+  color: var(--c-bg);
+}
+
+/* zoom: a segmented group in the toolbar, a crosshair over the traces, a band while dragging */
+.console .evd .rs__zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 38px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--c-seg);
+}
+.console .evd .rs__zoom button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--c-blue);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.console .evd .rs__zoom button svg {
+  width: 16px;
+  height: 16px;
+}
+.console .evd .rs__zoom button:hover:not(:disabled) {
+  background: var(--c-surface);
+}
+.console .evd .rs__zoom button:disabled {
+  color: var(--c-ink-3);
+  opacity: 0.45;
+  cursor: default;
+}
+.console .evd .rs__zoom .rs__zoom-all {
+  display: inline-flex;
+  gap: 4px;
+  padding: 0 10px 0 8px;
+}
+.console .evd .rs__zoom-range {
+  min-width: 108px;
+  padding: 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--c-ink-2);
+}
+.console .evd .rs__rows.is-zoomed .rs__zoom-range,
+.console .evd .rs__ctl:has(+ .rs__key + .rs__rows.is-zoomed) .rs__zoom-range {
+  color: var(--c-blue);
+}
+.console .evd .rs__hint {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--c-ink-3);
+}
+.console .evd .rs__plot {
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+}
+.console .evd .rs__sel {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  bottom: 0;
+  border-inline: 1.5px solid var(--c-blue);
+  background: rgb(var(--rgb-blue) / 0.12);
+  pointer-events: none;
+}
+
+/* a narrower pane: the four counts share one row, the peak PGA takes the next, all a size smaller,
+   so the content card keeps most of the height */
+@media (max-width: 1180px) {
+  .console .evd {
+    --evd-gap: 8px;
+  }
+  .console .evd .evd__facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .console .evd .evd__fact-pga {
+    grid-column: 1 / -1;
+  }
+  .console .evd .evd__facts > div {
+    column-gap: 8px;
+    padding: 7px 10px;
+  }
+  .console .evd .evd__facts dt {
+    font-size: 11.5px;
+  }
+  .console .evd .evd__facts dt svg {
+    width: 28px;
+    height: 28px;
+    padding: 6px;
+  }
+  .console .evd .evd__facts [data-level] dt svg {
+    padding: 8px;
+  }
+  .console .evd .evd__facts dd b {
+    font-size: 17px;
+  }
+  .console .evd .rs__hint {
+    display: none;
+  }
+}
+/* a short screen: the graph controls scroll away with the content instead of holding the top of
+   a card that is already short, and the time axis stays at its foot */
+@media (max-height: 820px) {
+  .console .evd .rs__ctl {
+    position: static;
+  }
+}
+/* a short screen: the fact cards tighten (smaller chip, less padding) but keep label over value. */
+@media (max-height: 820px) {
+  .console .evd {
+    --evd-gap: 8px;
+  }
+  .console .evd .evd__facts > div {
+    padding: 6px 10px;
+  }
+  .console .evd .evd__facts dt svg {
+    width: 28px;
+    height: 28px;
+    padding: 6px;
+  }
+  .console .evd .evd__facts [data-level] dt svg {
+    padding: 8px;
+  }
+  .console .evd .evd__facts dd b {
+    font-size: 17px;
+  }
+}
+/* narrow and short: the full-width peak-PGA card puts chip, label and value on one line */
+@media (max-height: 820px) and (max-width: 1180px) {
+  .console .evd .evd__facts .evd__fact-pga {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-rows: auto;
+    padding-block: 5px;
+  }
+  .console .evd .evd__fact-pga dt svg {
+    grid-row: 1;
+  }
+  .console .evd .evd__fact-pga dd {
+    grid-column: 3;
+    grid-row: 1;
+    justify-content: flex-end;
+    margin: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .evd .rs__zoom button {
+    transition: none;
+  }
+}
+
+/* v4: the tab row and the graph toolbar each fit one line down to a 1280px screen */
+.console .evd .rs__zoom button {
+  min-width: 30px;
+  height: 30px;
+}
+.console .evd .rs__zoom-range {
+  min-width: 78px;
+}
+@media (max-width: 1366px) {
+  .console .evd .evd__btn-long {
+    display: none;
+  }
+  .console .evd .rs__ctl {
+    gap: 6px;
+  }
+}
+
+/* v4: marks and axis labels at the right edge turn inward, so nothing spills past the card. */
+.console .evd .evd__body {
+  overflow-x: hidden;
+}
+.console .evd .rs__line.is-end em {
+  left: auto;
+  right: 3px;
+}
+.console .evd .rs__ticks span.is-start {
+  translate: 0 0;
+}
+.console .evd .rs__ticks span.is-end {
+  translate: -100% 0;
+}
+
+/* v4: the table tabs keep their header row at the top of the content card while the rows scroll */
+.console .evd .evd__body .evt {
+  overflow: visible;
+}
+.console .evd .evd__body .evt th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--c-inset);
+}
+
+/* v4: the sticky toolbar and time axis stay above the raised P / S / PGA marks as rows scroll under them. */
+.console .evd .rs__ctl,
+.console .evd .rs__axis {
+  z-index: 7;
+}
+.console .evd .rs__row .rs__line--o em {
+  background: var(--c-surface);
+}
+
+/* ================================================================
+   Event list head, glass bar (user, 16 Dec 2026: "ออกแบบให้พื้นหลัง โปร่งใส ดูที ให้ text
+   เหตุการณ์แผ่นดินไหว เด่นๆ", "ใช้พื้นที่ความสูง น้อยกว่านี้", then "ทำใหม่ ไม่สวยเลย" for the white-on-map
+   version). One 50px see-through bar replaces the old tab bar and the card head: the map shows
+   through it, the title leads in strong ink with the count as a small RID-blue tag, and the filter
+   is a tinted button that names the window on show (7 วัน, 24 ชม., a picked span). The bar ends on
+   the outer edge of the medallions, so the head and the cards under it share one right line.
+   ================================================================ */
+@media (min-width: 761px) {
+  .console .lcol {
+    --lhead-r: 52px;
+  }
+}
+.console .lcol .lstack__head.lstack__head--glass {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  margin: 0 var(--lhead-r, 0px) 0 0;
+  padding: 7px 7px 7px 16px;
+  border: 1px solid rgb(255 255 255 / 0.75);
+  border-radius: 14px;
+  /* 92%: the map still shows through, but over the dark globe the bar stays clean, not grey */
+  background: rgb(248 251 254 / 0.92);
+  box-shadow:
+    0 1px 2px rgb(var(--rgb-shade) / 0.12),
+    0 10px 24px -14px rgb(var(--rgb-shade) / 0.55);
+  pointer-events: auto;
+}
+.console[data-theme="dark"] .lcol .lstack__head.lstack__head--glass {
+  border-color: rgb(139 188 245 / 0.18);
+  background: rgb(14 27 47 / 0.7);
+}
+.console .lcol .lstack__head--glass .lstack__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: var(--c-navy);
+  -webkit-text-fill-color: currentColor;
+}
+.console[data-theme="dark"] .lcol .lstack__head--glass .lstack__name {
+  color: #ffffff;
+}
+/* the count: a small solid tag, the one spot of colour in the bar */
+.console .lcol .lstack__head--glass .lstack__count {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  background: var(--c-blue);
+  color: var(--c-on-blue);
+  -webkit-text-fill-color: currentColor;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.console[data-theme="dark"] .lcol .lstack__head--glass .lstack__count {
+  background: var(--c-blue-fill);
+  color: #ffffff;
+}
+/* the filter: tinted, not outlined; its label is the window on show */
+.console .lcol .lstack__head--glass .fbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 36px;
+  max-width: 150px;
+  padding: 0 11px 0 9px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--c-blue-soft);
+  color: var(--c-blue);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 700;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.console .lcol .lstack__head--glass .fbtn:hover {
+  background: color-mix(in srgb, var(--c-blue) 16%, var(--c-blue-soft));
+}
+.console .lcol .lstack__head--glass .fbtn svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.console .lcol .lstack__head--glass .fbtn__scope {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .lcol .lstack__head--glass .fbtn.is-on {
+  background: var(--c-blue);
+  color: var(--c-on-blue);
+}
+.console[data-theme="dark"] .lcol .lstack__head--glass .fbtn.is-on {
+  background: var(--c-blue-fill);
+  color: #ffffff;
+}
+.console .lcol .lstack__head--glass .fbtn.is-on .fbtn__n {
+  background: rgb(255 255 255 / 0.95);
+  color: var(--c-blue);
+}
+.console[data-theme="dark"] .lcol .lstack__head--glass .fbtn.is-on .fbtn__n {
+  color: var(--c-blue-fill);
+}
+/* the cards start one rhythm step under the bar */
+.console .lcol .lstack > .lstack__scroll {
+  margin-top: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .lcol .lstack__head--glass .fbtn {
+    transition: none;
+  }
+}
+/* a narrower column: a little less air, a point smaller, so the title and its count never clip */
+@media (max-width: 1180px) {
+  .console .lcol .lstack__head.lstack__head--glass {
+    gap: 8px;
+    padding-left: 13px;
+  }
+  .console .lcol .lstack__head--glass .lstack__name {
+    gap: 7px;
+    font-size: 16px;
+  }
+}
+/* the title and its count never give way; if a long filter (a picked span and a magnitude floor) runs
+   out of room, the button label is what shortens, with the full filter still in its name */
+.console .lcol .lstack__head--glass .lstack__name {
+  flex: 0 0 auto;
+}
+.console .lcol .lstack__head--glass .fbtn {
+  flex: 0 1 auto;
+  min-width: 44px;
+  margin-left: auto;
+  padding: 0 10px 0 8px;
+  gap: 5px;
+}
+.console .lcol .lstack__head.lstack__head--glass {
+  padding-right: 6px;
+}
+/* on a narrow column an active filter drops its funnel: the filled blue already marks it, and the
+   room goes to the words (30 วัน · M4+) */
+@media (max-width: 1180px) {
+  .console .lcol .lstack__head--glass .fbtn.is-on svg {
+    display: none;
+  }
+  .console .lcol .lstack__head--glass .fbtn.is-on {
+    padding: 0 10px;
+  }
+}
+
+/* ================================================================
+   Event list head, floating (user, 16 Dec 2026: "ไม่เอาพื้นหลัง ให้พื้นหลังโปร่งใส เป็น text ลอยอยู่เด่นๆ แต่
+   ทำไม่ไม่โดนแผนที่กลืน"). No bar: the title stands on the map by itself. What keeps it off the map is
+   a crisp navy outline drawn behind the white letters (text stroke under the fill, like the map's own
+   place names but tighter), plus one soft drop shadow for depth; no blurred glow, which smeared. The
+   count and the filter sit on the same line as small solid controls, so the head is one line high.
+   Same treatment on both themes: the map behind runs from the dark globe to pale land either way.
+   ================================================================ */
+.console .lcol .lstack__head.lstack__head--glass,
+.console[data-theme="dark"] .lcol .lstack__head.lstack__head--glass {
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.console .lcol .lstack__head--glass .lstack__name,
+.console[data-theme="dark"] .lcol .lstack__head--glass .lstack__name {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
+  /* outline in dark brown (user, 17 Dec 2026: "ลองให้ขอบเป็นสีน้ำตาลเข้ม") */
+  -webkit-text-stroke: 3.5px rgb(62 36 21 / 0.88);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 10px rgb(40 22 12 / 0.5);
+}
+/* the count tag and the filter are solid, so the outline stays on the title only */
+.console .lcol .lstack__head--glass .lstack__count {
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  box-shadow: 0 2px 6px -1px rgb(7 16 30 / 0.5);
+}
+.console .lcol .lstack__head--glass .fbtn:not(.is-on) {
+  background: var(--c-surface);
+  box-shadow:
+    0 1px 2px rgb(var(--rgb-shade) / 0.18),
+    0 6px 16px -8px rgb(var(--rgb-shade) / 0.6);
+}
+.console .lcol .lstack__head--glass .fbtn:not(.is-on):hover {
+  background: var(--c-blue-soft);
+}
+.console .lcol .lstack__head--glass .fbtn.is-on {
+  box-shadow: 0 6px 16px -8px rgb(var(--rgb-shade) / 0.6);
+}
+@media (max-width: 1180px) {
+  .console .lcol .lstack__head--glass .lstack__name,
+  .console[data-theme="dark"] .lcol .lstack__head--glass .lstack__name {
+    font-size: 19px;
+    -webkit-text-stroke-width: 3px;
+  }
+}
+/* bigger (user, 16 Dec 2026: "text ใหญ่ๆหน่อย"): 30px, 26px on a narrower column. With no bar behind
+   it the head may run past the column over the open map, so the title, its count and the filter keep
+   one line instead of wrapping */
+.console .lcol .lstack__head.lstack__head--glass,
+.console[data-theme="dark"] .lcol .lstack__head.lstack__head--glass {
+  width: max-content;
+  max-width: calc(100% + 160px);
+  margin-right: 0;
+  gap: 12px;
+}
+.console .lcol .lstack__head--glass .lstack__name,
+.console[data-theme="dark"] .lcol .lstack__head--glass .lstack__name {
+  gap: 10px;
+  font-size: 30px;
+  line-height: 1.15;
+  -webkit-text-stroke-width: 4.5px;
+  text-shadow: 0 3px 12px rgb(40 22 12 / 0.5);
+}
+.console .lcol .lstack__head--glass .lstack__count {
+  min-width: 30px;
+  height: 26px;
+  font-size: 14px;
+}
+@media (max-width: 1180px) {
+  .console .lcol .lstack__head--glass .lstack__name,
+  .console[data-theme="dark"] .lcol .lstack__head--glass .lstack__name {
+    font-size: 26px;
+    -webkit-text-stroke-width: 4px;
+  }
+}
+
+/* ================================================================
+   Instrument fan (user, 17 Dec 2026: "เขื่อนนึงมีหลาย sensor เวลา hover ที่เขื่อน ให้มีสถานีเป็น animation
+   ออกมารอบๆ ให้รู้ว่ามีกี่ตัว เเล้วกดดูรายละเอียดได้"). Hovering a dam or reservoir badge fans its instruments
+   out below it (openFan in map-view.tsx): each one slides from the badge's centre to its place on the arc,
+   40ms after the one before, over a faded donut band that grows out behind them. Transform and opacity only.
+   ================================================================ */
+.fan {
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.fan__band {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  opacity: 0;
+  transform: scale(0.6);
+  animation: fan-band 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.fan__band path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* the band: 32px wide with a 1px edge, leaving a clear ring round the badge; pale on the light map, navy on the dark one (user, 17 Dec 2026:
+   "ให้มีโดนัทพื้นหลัง จาง เลือกสีให้เหมาะสม เเล้วไม่ต้องมีเส้นเชื่อม") */
+.fan__fill {
+  stroke-width: 32;
+}
+.fan__edge {
+  stroke-width: 34;
+}
+.fan--light .fan__fill {
+  stroke: rgb(255 255 255 / 0.72);
+}
+.fan--light .fan__edge {
+  stroke: rgb(19 38 61 / 0.2);
+}
+.fan--dark .fan__fill {
+  stroke: rgb(19 38 61 / 0.72);
+}
+.fan--dark .fan__edge {
+  stroke: rgb(255 255 255 / 0.22);
+}
+@keyframes fan-band {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.fan__ins {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translate(0, 0) scale(0.4);
+  opacity: 0;
+  animation: fan-out 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: calc(var(--i) * 40ms);
+}
+.fan__ins svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px rgb(6 16 28 / 0.45));
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes fan-out {
+  to {
+    transform: translate(var(--x), var(--y)) scale(1);
+    opacity: 1;
+  }
+}
+.fan__ins:hover svg,
+.fan__ins:focus-visible svg {
+  transform: scale(1.18);
+}
+.fan__ins:focus-visible {
+  outline: none;
+}
+.fan__ins:focus-visible svg {
+  filter: drop-shadow(0 0 0 2px var(--c-blue)) drop-shadow(0 2px 2px rgb(6 16 28 / 0.45));
+}
+/* the instrument's code, place on the dam and reading, under it while hovered */
+.fan__lbl {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgb(13 29 48 / 0.92);
+  color: #fff;
+  font: 500 12px/1.45 var(--font-sarabun, Sarabun), sans-serif;
+  text-align: left;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px -6px rgb(6 16 28 / 0.6);
+  opacity: 0;
+  transform: translate(-50%, -4px);
+  transition:
+    opacity 0.15s,
+    transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.fan__lbl b {
+  font-weight: 700;
+}
+.fan__lbl i {
+  font-style: normal;
+  font-weight: 700;
+}
+.fan__ins:hover .fan__lbl,
+.fan__ins:focus-visible .fan__lbl {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fan__ins,
+  .fan__band {
+    animation-duration: 0.01ms;
+    animation-delay: 0s;
+  }
+}
+/* the level word on the dark label: lighter tints of the level colours so they read at 4.5:1 */
+.fan__lbl .mt__lvtx--normal {
+  color: #7fdca2;
+}
+.fan__lbl .mt__lvtx--watch {
+  color: #ffd84d;
+}
+.fan__lbl .mt__lvtx--alarm {
+  color: #ff8a80;
+}
+.fan__lbl .mt__lvtx--offline {
+  color: #c4ccd6;
+}
+
+/* ================================================================
+   3D camera hint (user, 17 Dec 2026: "ใส่การสอนใช้ 3D เหมือนอุทกเหนือ แต่เอาไว้ด้านล่าง"): the
+   northern hydrology demo's card, at the bottom of the map on the same axis as the navbar capsule
+   and the event brief. Navy glass in both themes, so it reads over pale terrain and the dark basemap.
+   ================================================================ */
+.console .mh {
+  position: absolute;
+  z-index: 12;
+  left: var(--eb-axis, 50%);
+  bottom: 28px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px 12px 12px 20px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 18px;
+  background: rgb(10 24 44 / 0.78);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow:
+    0 2px 6px rgb(4 12 24 / 0.22),
+    0 16px 36px -12px rgb(4 12 24 / 0.55);
+  color: #fff;
+  opacity: 0;
+  transform: translate(-50%, 16px);
+  pointer-events: none;
+  transition:
+    opacity 0.35s ease,
+    transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.console .mh[data-on] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+  transition-delay: 0.6s;
+}
+.console .mh__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.console .mh__art {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 54px;
+}
+.console .mh__mouse {
+  width: 33px;
+  height: 46px;
+  color: #e2f2ff;
+}
+.console .mh__rb {
+  fill: transparent;
+}
+.console .mh__wheel {
+  fill: #e2f2ff;
+}
+.console .mh__mouse.is-wheel .mh__wheel {
+  fill: #5cc4f5;
+  animation: mh-wheel 1.1s ease-in-out infinite;
+}
+.console .mh__mouse.is-right .mh__rb {
+  fill: #5cc4f5;
+  animation: mh-press 2.2s ease-in-out infinite;
+}
+.console .mh__item--tilt .mh__mouse {
+  animation: mh-drag 2.2s ease-in-out infinite;
+}
+.console .mh__arr {
+  position: absolute;
+  inset: auto -10px 4px -10px;
+  display: flex;
+  justify-content: space-between;
+  color: #8fd3f7;
+  animation: mh-fade 2.2s ease-in-out infinite;
+}
+.console .mh__arr svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+.console .mh__txt {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.console .mh__txt b {
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+}
+.console .mh__txt span {
+  font-size: 12.5px;
+  color: #a9cbe6;
+}
+.console .mh__sep {
+  width: 1px;
+  height: 38px;
+  background: rgb(255 255 255 / 0.18);
+}
+.console .mh__ok {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #a9cbe6;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.console .mh__ok:hover {
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+}
+.console .mh__ok:focus-visible {
+  outline: 2px solid #8fd3f7;
+  outline-offset: 2px;
+}
+.console .mh__ok svg {
+  width: 15px;
+  height: 15px;
+}
+/* touch: two finger dots that pinch (zoom) or slide together (tilt) */
+.console .mh__f {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #5cc4f5;
+  box-shadow: 0 0 0 4px rgb(92 196 245 / 0.25);
+}
+.console .mh__item--zoom .mh__f:nth-child(1) {
+  animation: mh-pinch-a 1.6s ease-in-out infinite;
+}
+.console .mh__item--zoom .mh__f:nth-child(2) {
+  animation: mh-pinch-b 1.6s ease-in-out infinite;
+}
+.console .mh__item--tilt .mh__f {
+  animation: mh-slide 1.6s ease-in-out infinite;
+}
+.console .mh__item--tilt .mh__f:nth-child(1) {
+  margin-left: -18px;
+}
+.console .mh__item--tilt .mh__f:nth-child(2) {
+  margin-left: 18px;
+}
+@keyframes mh-wheel {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(5px); }
+}
+@keyframes mh-press {
+  0%, 15%, 100% { opacity: 0.25; }
+  25%, 80% { opacity: 1; }
+}
+@keyframes mh-drag {
+  0%, 25% { transform: translateX(0); }
+  50% { transform: translateX(-7px); }
+  75% { transform: translateX(7px); }
+  90%, 100% { transform: translateX(0); }
+}
+@keyframes mh-fade {
+  0%, 20%, 100% { opacity: 0; }
+  35%, 80% { opacity: 1; }
+}
+@keyframes mh-pinch-a {
+  0%, 100% { transform: translate(-5px, 5px); }
+  50% { transform: translate(-15px, 15px); }
+}
+@keyframes mh-pinch-b {
+  0%, 100% { transform: translate(5px, -5px); }
+  50% { transform: translate(15px, -15px); }
+}
+@keyframes mh-slide {
+  0%, 100% { transform: translateY(10px); }
+  50% { transform: translateY(-10px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .mh,
+  .console .mh * {
+    animation: none !important;
+    transition-duration: 0.01s !important;
+  }
+  .console .mh__mouse .mh__rb,
+  .console .mh__mouse .mh__wheel {
+    opacity: 1;
+  }
+}
+@media (max-width: 760px) {
+  .console .mh {
+    left: 50%;
+    bottom: 16px;
+    gap: 10px;
+    padding: 10px 8px 10px 12px;
+    max-width: calc(100vw - 16px);
+  }
+  .console .mh__art {
+    width: 34px;
+    height: 44px;
+  }
+  .console .mh__txt b {
+    font-size: 12.5px;
+  }
+  .console .mh__txt span {
+    font-size: 11px;
+  }
+  .console .mh__sep {
+    height: 32px;
+  }
+}
+
+/* ================================================================
+   Symbol key on its own button (user, 17 Dec 2026: "ย้ายการอธิบายสัญลักษณ์ไปไว้ที่ปุ่ม ให้แสดงตอนแรก
+   ก่อน แล้วแว๊บเข้าไป", after the Mae Yom station diagram demo). The button heads the map controls;
+   the card is the right-hand pane's material: the blue-grey glass, a white card inside it.
+   ================================================================ */
+.console .mapctl .symdock__btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--c-blue) 30%, transparent);
+  border-radius: 50%;
+  background: var(--glass-strong, var(--ctl-bg));
+  color: var(--c-blue);
+}
+.console .mapctl .symdock__btn[aria-expanded="true"] {
+  background: var(--c-blue-fill, #0b5bb5);
+  border-color: transparent;
+  color: #fff;
+}
+.console .mapctl .symdock__btn svg {
+  width: 20px;
+  height: 20px;
+}
+.console .symdock__absorb {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #5aa9ec;
+  pointer-events: none;
+  animation: symdock-absorb 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes symdock-absorb {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+.console .symdock {
+  position: absolute;
+  z-index: 40;
+  width: 320px;
+}
+.console .symdock__card {
+  overflow: hidden;
+  border: 1px solid var(--pane-line);
+  border-radius: 18px;
+  background: var(--pane);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow:
+    0 2px 6px rgb(var(--rgb-shade) / 0.12),
+    0 18px 40px -14px rgb(var(--rgb-shade) / 0.45);
+  transform-origin: center;
+}
+.console .symdock__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 8px 8px 16px;
+}
+.console .symdock__head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--c-blue);
+  -webkit-text-fill-color: currentColor;
+}
+.console .symdock__close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--c-ink-2);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.console .symdock__close:hover {
+  background: rgb(var(--rgb-ink) / 0.08);
+  color: var(--c-ink);
+}
+.console .symdock__close:focus-visible,
+.console .mapctl .symdock__btn:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
+}
+.console .symdock__close svg {
+  width: 15px;
+  height: 15px;
+}
+.console .symdock__body {
+  padding: 0 10px 10px;
+}
+.console .symdock .skey {
+  padding: 12px;
+  border: 1px solid #e3e8ee;
+  border-radius: 14px;
+  background: var(--c-surface);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.05);
+}
+/* the intro's countdown: a hairline that drains left to right; pointing at the card holds it */
+.console .symdock__bar {
+  height: 3px;
+  background: rgb(var(--rgb-ink) / 0.08);
+}
+.console .symdock__bar i {
+  display: block;
+  height: 100%;
+  background: #5aa9ec;
+  transform-origin: left;
+  animation: symdock-count linear forwards;
+}
+.console .symdock__card:hover .symdock__bar i {
+  animation-play-state: paused;
+}
+@keyframes symdock-count {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (max-width: 760px) {
+  .console .symdock {
+    width: min(320px, calc(100vw - 80px));
+  }
+}
+/* the key's rows (user, 17 Dec 2026: one column, as in the station diagram demo) */
+.console .skey {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.console .skey__sec h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-ink-2);
+}
+.console .skey__sec + .skey__sec {
+  padding-top: 12px;
+  border-top: 1px solid var(--c-line);
+}
+.console .skey__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  font-size: 13.5px;
+  line-height: 1.3;
+  color: var(--c-ink);
+}
+.console .skey__row b {
+  font-weight: 700;
+}
+.console .skey__sw {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+}
+.console .skey__sw .sym {
+  width: 28px;
+  height: 28px;
+}
+.console .skey__sw .symkey__sw {
+  width: 22px;
+  height: 12px;
+  border-radius: 999px;
+}
+.console .skey__dim {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--c-ink-2);
 }

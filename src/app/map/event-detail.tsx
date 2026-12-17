@@ -235,8 +235,7 @@ export function EventDetail({
         }
       }}
     >
-      {/* head + facts as one white card (DESIGN.md "Event detail v2"; compact v3, user 14 Dec 2026):
-          what the event was, then the five dam-safety facts in one hairline-split strip */}
+      {/* head card: what the event was (DESIGN.md "Event detail v2"; v4, user 16 Dec 2026) */}
       <div className="evd__card">
       <header className="evd__head">
         <div className="evd__id">
@@ -265,9 +264,12 @@ export function EventDetail({
           <Icon name="close" />
         </button>
       </header>
+      </div>
 
+      {/* the five dam-safety facts as their own small cards, each keyed to a colour by meaning
+          (user, 16 Dec 2026: "ใช้ card แบ่ง layout ... ใส่สีสันจุดต่างๆ") */}
       <dl className="evd__facts" aria-busy={!recs} data-loading={!recs}>
-        <div>
+        <div data-k="radius">
           <dt>
             <Icon name="compass" />
             รัศมี ICOLD
@@ -282,7 +284,7 @@ export function EventDetail({
             )}
           </dd>
         </div>
-        <div>
+        <div data-k="dams">
           <dt>
             <Icon name="dam" />
             เขื่อนในรัศมี
@@ -309,7 +311,7 @@ export function EventDetail({
             <b className="num">{alarm}</b> เขื่อน
           </dd>
         </div>
-        <div className="evd__fact-pga">
+        <div className="evd__fact-pga" data-k="pga" style={top?.pga != null ? ({ "--sw": shakeColor(top.pga) } as React.CSSProperties) : undefined}>
           <dt>
             <Icon name="wave" />
             PGA สูงสุดที่เขื่อน
@@ -333,7 +335,6 @@ export function EventDetail({
           </dd>
         </div>
       </dl>
-      </div>
       <div className="evd__bar">
         <div
           className="evd__tabs"
@@ -379,9 +380,9 @@ export function EventDetail({
             ]}
             onChange={setDef}
           />
-          <button className="evd__btn" onClick={exportCsv} disabled={!recs}>
+          <button className="evd__btn" onClick={exportCsv} disabled={!recs} aria-label="ส่งออก CSV">
             <Icon name="download" />
-            ส่งออก CSV
+            <span className="evd__btn-long">ส่งออก </span>CSV
           </button>
         </div>
       </div>
@@ -627,6 +628,9 @@ const WINDOWS = [
   { id: 0, label: "ทั้งหมด" },
 ];
 const BUCKETS = 700;
+// zoom: the narrowest window, and the tick steps the time axis picks from
+const MIN_SPAN = 4;
+const NICE = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
 
 function groupOf(r: StationRecord) {
   return r.site.kind === "dam" ? "เขื่อน" : (r.site.network ?? "สถานีอื่น").replace("โครงข่าย", "");
@@ -647,13 +651,113 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   const tEnd = live.length
     ? Math.max(...live.map((r) => r.t0 + r.axes![axis].length / r.hz))
     : 120;
-  const x0 = -20;
-  const x1 = win ? win : Math.ceil(tEnd / 50) * 50;
-  const X = (t: number) => ((t - x0) / (x1 - x0)) * 100;
+  const fullX0 = -20;
+  const fullX1 = win ? win : Math.ceil(tEnd / 50) * 50;
+  // zoom (user, 16 Dec 2026: "ให้ซูมขยายดูกราฟได้"): a time window inside the full span. Drag across
+  // the traces to zoom to that stretch, the wheel zooms at the pointer, Shift + wheel (or a
+  // sideways swipe) pans, a double click shows everything; the toolbar buttons do the same by keyboard.
+  // Traces are rebuilt from the samples for the window, so zooming in shows real detail.
+  const [view, setView] = useState<[number, number] | null>(null);
+  const [sel, setSel] = useState<[number, number] | null>(null);
+  const x0 = view ? view[0] : fullX0;
+  const x1 = view ? view[1] : fullX1;
+  const span = x1 - x0;
+  const fit = (a: number, b: number): [number, number] | null => {
+    const full = fullX1 - fullX0;
+    const w = Math.max(MIN_SPAN, Math.min(b - a, full));
+    if (w >= full - 0.01) return null;
+    const st = Math.min(Math.max(a, fullX0), fullX1 - w);
+    return [st, st + w];
+  };
+  const zoomBy = (f: number, at = x0 + span / 2) => setView(fit(at - (at - x0) * f, at + (x1 - at) * f));
+  const panBy = (f: number) => setView(fit(x0 + span * f, x1 + span * f));
+  const X = (t: number) => ((t - x0) / span) * 100;
+  const step = NICE.find((n) => span / n <= 7) ?? 500;
   const ticks: number[] = [];
-  const step = x1 - x0 > 600 ? 100 : x1 - x0 > 250 ? 50 : 20;
-  for (let t = 0; t <= x1; t += step) ticks.push(t);
-  if (x0 < 0) ticks.unshift(-step <= x0 ? x0 : -step);
+  for (let t = Math.ceil(x0 / step) * step; t <= x1 + 1e-6; t += step) ticks.push(Math.round(t * 100) / 100);
+  const fmtT = (t: number) => (step < 1 ? t.toFixed(1) : String(Math.round(t)));
+
+  // wheel zoom needs a non-passive listener to keep the page from scrolling under it
+  const rowsRef = useRef<HTMLDivElement>(null);
+  // the traces' width in pixels, so a tag can tell whether a nearby mark would run through it
+  const [plotW, setPlotW] = useState(700);
+  useEffect(() => {
+    const el = rowsRef.current?.querySelector<HTMLElement>(".rs__plot");
+    if (!el) return;
+    const ro = new ResizeObserver(() => setPlotW(el.clientWidth || 700));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [axis, filter, win, off.size]);
+  // the S tag sits right of its line; when the PGA line falls where that tag would be, it moves to the
+  // left side instead, and stays right when PGA comes just before S (user, 17 Dec 2026: "S ให้หลบซ้ายขวา
+  // ไม่ให้เส้นทับ"). Near the right edge it starts on the left as before.
+  const S_TAG = 26;
+  const sOnLeft = (r: StationRecord) => {
+    const d = ((X(r.tPga) - X(r.ts)) / 100) * plotW;
+    const near = r.tPga >= x0 && r.tPga <= x1;
+    if (near && d >= -1 && d < S_TAG) return true;
+    if (near && d < -1 && d > -S_TAG) return false;
+    return X(r.ts) > 86;
+  };
+  const live$ = useRef({ x0, x1, span, zoomed: !!view });
+  live$.current = { x0, x1, span, zoomed: !!view };
+  useEffect(() => {
+    const el = rowsRef.current;
+    if (!el) return;
+    // the plain wheel zooms over the traces (user, 17 Dec 2026: "การซูมคลื่น เปลี่ยนเป็น ใช้ scroll mouse");
+    // over the station names and the time axis it still scrolls the list, and once the view is fully
+    // out, wheeling further down scrolls the list too. Shift + wheel or a sideways swipe pans.
+    const onWheel = (e: WheelEvent) => {
+      const plot = (e.target as HTMLElement).closest<HTMLElement>(".rs__plot");
+      if (!plot) return;
+      const { x0: a, x1: b, span: w, zoomed } = live$.current;
+      const px = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? plot.clientHeight : 1;
+      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        e.preventDefault();
+        const d = (((e.shiftKey ? e.deltaY : e.deltaX) * px) / plot.clientWidth) * w;
+        setView(fit(a + d, b + d));
+        return;
+      }
+      if (e.deltaY > 0 && !zoomed) return;
+      e.preventDefault();
+      const r = plot.getBoundingClientRect();
+      const at = a + ((e.clientX - r.left) / r.width) * w;
+      const f = Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * px * 0.0025)));
+      setView(fit(at - (at - a) * f, at + (b - at) * f));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  });
+  const drag = useRef<number | null>(null);
+  const tAt = (el: HTMLElement, cx: number) => {
+    const r = el.getBoundingClientRect();
+    return x0 + Math.min(1, Math.max(0, (cx - r.left) / r.width)) * span;
+  };
+  const plotHandlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 || e.pointerType === "touch") return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = tAt(e.currentTarget, e.clientX);
+      setSel([drag.current, drag.current]);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (drag.current == null) return;
+      setSel([drag.current, tAt(e.currentTarget, e.clientX)]);
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+      const a = drag.current;
+      drag.current = null;
+      setSel(null);
+      if (a == null) return;
+      const b = tAt(e.currentTarget, e.clientX);
+      if (Math.abs(b - a) >= Math.max(1, span * 0.01)) setView(fit(Math.min(a, b), Math.max(a, b)));
+    },
+    onPointerCancel: () => {
+      drag.current = null;
+      setSel(null);
+    },
+    onDoubleClick: () => setView(null),
+  };
 
   const traces = useMemo(() => {
     const out = new Map<string, string>();
@@ -715,8 +819,32 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
           label="ช่วงเวลา"
           value={win}
           options={WINDOWS.map((w) => ({ value: w.id, label: w.label }))}
-          onChange={setWin}
+          onChange={(v) => {
+            setWin(v);
+            setView(null);
+          }}
         />
+        <div className="rs__zoom" role="group" aria-label="ซูมกราฟตามเวลา">
+          <button type="button" onClick={() => panBy(-0.4)} disabled={!view || x0 <= fullX0 + 1e-6} aria-label="เลื่อนไปทางซ้าย">
+            <Icon name="chevL" />
+          </button>
+          <button type="button" onClick={() => zoomBy(1.6)} disabled={!view} aria-label="ซูมออก">
+            <Icon name="minus" />
+          </button>
+          <span className="rs__zoom-range num" aria-live="polite">
+            {fmtT(x0)} ถึง {fmtT(x1)} วิ
+          </span>
+          <button type="button" onClick={() => zoomBy(0.5)} disabled={span <= MIN_SPAN + 0.01} aria-label="ซูมเข้า">
+            <Icon name="plus" />
+          </button>
+          <button type="button" onClick={() => panBy(0.4)} disabled={!view || x1 >= fullX1 - 1e-6} aria-label="เลื่อนไปทางขวา">
+            <Icon name="chevR" />
+          </button>
+          <button type="button" className="rs__zoom-all" onClick={() => setView(null)} disabled={!view}>
+            <Icon name="reset" />
+            ทั้งหมด
+          </button>
+        </div>
         <div className="rs__groups" role="group" aria-label="กลุ่มเครื่องวัด (เขื่อน หรือโครงข่าย)">
           {groups.map(([g, n]) => (
             <button
@@ -741,8 +869,13 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
         <span>= เวลาที่คลื่นควรมาถึงตามแบบจำลอง (คาดการณ์)</span>
         <i className="rs__k rs__k--pga" /> PGA
         <i className="rs__k rs__k--d" /> ช่วง D5-95 · เรียงจากใกล้ไปไกล · แต่ละแถวปรับสเกลของตัวเอง
+        <span className="rs__hint">หมุนลูกกลิ้งบนกราฟเพื่อซูม · ลากเลือกช่วงได้ · ดับเบิลคลิกดูทั้งหมด</span>
       </p>
-      <div className="rs__rows" key={`${axis}|${filter}|${win}|${off.size}`}>
+      <div
+        ref={rowsRef}
+        className={`rs__rows${view ? " is-zoomed" : ""}`}
+        key={`${axis}|${filter}|${win}|${off.size}`}
+      >
         {rows.length === 0 && <p className="evd__empty">เลือกกลุ่มเครื่องวัดอย่างน้อยหนึ่งกลุ่ม</p>}
         {rows.map((r, ri) => {
           const pts = traces.get(r.ins.id);
@@ -754,13 +887,17 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
               style={{ "--i": Math.min(ri, 14) } as React.CSSProperties}
             >
               <div className="rs__lab">
-                <b>{r.ins.code}</b>
+                <b className="rs__code" data-lv={r.axes ? levelFor(pgaOf(r, def)) : "offline"}>
+                  {r.ins.code}
+                </b>
                 <small>{r.site.name}</small>
                 <small className="num">
                   {r.deg.toFixed(1)}° · {Math.round(r.distKm)} กม.
                 </small>
                 {r.axes ? (
-                  <small className="num">PGA {g5(pgaOf(r, def))} g</small>
+                  <small className="num">
+                    PGA <em className="rs__pga" data-lv={levelFor(pgaOf(r, def))}>{g5(pgaOf(r, def))}</em> g
+                  </small>
                 ) : null}
                 {r.axes ? (
                   <small className="num">D5-95 {(r.d95 - r.d5).toFixed(1)} วินาที</small>
@@ -771,7 +908,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
                   </span>
                 )}
               </div>
-              <div className="rs__plot">
+              <div className="rs__plot" {...(r.axes ? plotHandlers : {})}>
                 {!r.axes ? (
                   <span className="rs__none">ไม่มีข้อมูล (เครื่องออฟไลน์)</span>
                 ) : (
@@ -783,16 +920,24 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
                         title={`ระยะเวลาการสั่น D5-95: ${(r.d95 - r.d5).toFixed(1)} วินาที (${r.d5.toFixed(1)}–${r.d95.toFixed(1)} วินาทีหลังเกิดเหตุ)`}
                       />
                     )}
-                    <span className="rs__line rs__line--o" style={{ left: `${X(0)}%` }}>
-                      {ri === 0 && <em>เกิดเหตุ</em>}
-                    </span>
+                    {inWin(0) && (
+                      <span className="rs__line rs__line--o" style={{ left: `${X(0)}%` }}>
+                        {ri === 0 && <em>เกิดเหตุ</em>}
+                      </span>
+                    )}
+                    {sel && (
+                      <span
+                        className="rs__sel"
+                        style={{ left: `${X(Math.min(...sel))}%`, width: `${Math.abs(X(sel[1]) - X(sel[0]))}%` }}
+                      />
+                    )}
                     {inWin(r.tp) && (
-                      <span className="rs__line rs__line--p" style={{ left: `${X(r.tp)}%` }}>
+                      <span className={`rs__line rs__line--p${X(r.tp) > 86 ? " is-end" : ""}`} style={{ left: `${X(r.tp)}%` }}>
                         <em>P</em>
                       </span>
                     )}
                     {inWin(r.ts) && (
-                      <span className="rs__line rs__line--s" style={{ left: `${X(r.ts)}%` }}>
+                      <span className={`rs__line rs__line--s${sOnLeft(r) ? " is-end" : ""}`} style={{ left: `${X(r.ts)}%` }}>
                         <em>S</em>
                       </span>
                     )}
@@ -800,7 +945,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
                         not the one that carried the peak; now the mark names that axis instead */}
                     {inWin(r.tPga) && (
                       <span
-                        className={`rs__line rs__line--pga${r.pgaAxis === axis ? "" : " is-other"}`}
+                        className={`rs__line rs__line--pga${r.pgaAxis === axis ? "" : " is-other"}${X(r.tPga) > 80 ? " is-end" : ""}`}
                         style={{ left: `${X(r.tPga)}%` }}
                         title={`PGA ${g5(pgaOf(r, def))} g ที่แกน ${r.pgaAxis}`}
                       >
@@ -820,8 +965,12 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
       <div className="rs__axis" aria-hidden="true">
         <div className="rs__ticks">
           {ticks.map((t) => (
-            <span key={t} style={{ left: `${X(t)}%` }} className="num">
-              {t}
+            <span
+              key={t}
+              style={{ left: `${X(t)}%` }}
+              className={`num${X(t) < 2 ? " is-start" : X(t) > 98 ? " is-end" : ""}`}
+            >
+              {fmtT(t)}
             </span>
           ))}
         </div>

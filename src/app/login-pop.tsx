@@ -50,7 +50,10 @@ export function LoginPop() {
     c.style.top = `${top}px`;
     // never cover the seismic trace along the bottom of the welcome screen
     const trace = document.querySelector(".trace")?.getBoundingClientRect();
-    c.style.maxHeight = trace ? `${Math.max(320, Math.round(trace.top - 12 - top))}px` : "";
+    const room = trace ? Math.round(trace.top - 12 - top) : innerHeight - top - 12;
+    c.style.maxHeight = trace ? `${Math.max(320, room)}px` : "";
+    // the larger card only where all of it fits above the trace (user, 16 Dec 2026)
+    c.classList.toggle("is-roomy", innerWidth > 760 && room >= 600);
     // desktop: sit inward of the button, over the photo's sky, not flush with the screen edge
     const inset = innerWidth > 760 ? Math.round(Math.min(110, innerWidth * 0.055)) : 0;
     // phone: the card spans the screen with an even 12px margin

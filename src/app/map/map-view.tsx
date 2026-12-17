@@ -7,7 +7,7 @@ import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
 import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
-import { W as IMG_W, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
+import { W as IMG_W, GLYPH, SHAPE, quakeDotId, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
 
@@ -125,11 +125,29 @@ type PaintKey = Parameters<MLMap["getPaintProperty"]>[1];
 // badge in a neighbouring tile used to take the spot of a yellow one (user, 13 Dec 2026). With a layer
 // per level, alarm and watch badges are always placed before any green or offline one.
 const SITE_ICON_LAYERS = ["site-icon-alarm", "site-icon-watch", "site-icon"] as const;
+// every badge shows (user, 17 Dec 2026: "สัญลักษณ์ทุกอันบนแผนที่ให้แสดงทั้งหมด ไม่ต้องหายไปแล้ว ถ้าทับกันเองจริงๆ
+// ให้แสดงเป็นตัวเลข พอซูม+ แล้วแสดงแยกออกมา"): the badges come from a clustered copy of the sites
+// ("sites-c"), so the ones that would sit on top of each other merge into one badge with their number
+// (site-cluster); the rest stand on their own, never pushed off by a neighbour. Zooming in splits them.
+const NOT_CLUSTER = ["!", ["has", "point_count"]];
 const SITE_ICON_FILTER: Record<(typeof SITE_ICON_LAYERS)[number], unknown[]> = {
-  "site-icon-alarm": ["==", ["get", "level"], "alarm"],
-  "site-icon-watch": ["==", ["get", "level"], "watch"],
-  "site-icon": ["!", ["in", ["get", "level"], ["literal", ["alarm", "watch"]]]],
+  "site-icon-alarm": ["all", NOT_CLUSTER, ["==", ["get", "level"], "alarm"]],
+  "site-icon-watch": ["all", NOT_CLUSTER, ["==", ["get", "level"], "watch"]],
+  "site-icon": ["all", NOT_CLUSTER, ["!", ["in", ["get", "level"], ["literal", ["alarm", "watch"]]]]],
 };
+/** how close (px) two badges may stand before they merge: their 24px faces overlap by about half */
+const CLUSTER_PX = 18;
+const CLASS_BY_INDEX = ["dam", "reservoir", "sensor"] as const;
+/** a merged badge shows its worst member: key = level rank × 10 + class index, the largest wins */
+const CLUSTER_KEY = ["+", ["*", ["get", "rank"], 10], ["match", ["get", "cls"], "dam", 0, "reservoir", 1, 2]];
+const clusterIcon = (theme: Theme) =>
+  ["concat", `sym-${theme}-`,
+    ["match", ["%", ["get", "worst"], 10], 0, "dam", 1, "reservoir", "sensor"], "-",
+    ["match", ["floor", ["/", ["get", "worst"], 10]], 3, "alarm", 2, "watch", 1, "normal", "offline"], "-0"] as unknown as string;
+const COUNT_MAX = 30;
+/** the merged badge's number: the sites it holds, or with statuses filtered the instruments, as the status bar counts */
+const clusterCount = (filtered: boolean) =>
+  ["concat", "cnt-", ["to-string", ["min", filtered ? ["get", "nsum"] : ["get", "point_count"], COUNT_MAX]]] as unknown as string;
 const REVEAL: [string, PaintKey][] = [
   ...[0, 1, 2, 3, 4, 5, 6].map((i) => [`lbl-${i}`, "text-opacity"] as [string, PaintKey]),
   ["quake-dot", "circle-opacity"],
@@ -138,6 +156,8 @@ const REVEAL: [string, PaintKey][] = [
   ["quake-mark", "icon-opacity"],
   ["quake-epi", "icon-opacity"],
   ...SITE_ICON_LAYERS.map((id) => [id, "icon-opacity"] as [string, PaintKey]),
+  ["site-cluster", "icon-opacity"],
+  ["site-cluster-count", "icon-opacity"],
   ["faults", "line-opacity"],
   ["faults-casing", "line-opacity"],
   ["icold-fill", "fill-opacity"],
@@ -495,25 +515,29 @@ function selBeam(theme: MapTheme): ImageData {
   return g.getImageData(0, 0, W * px, H * px);
 }
 /** a small navy disc with a white number: how many instruments a badge stands for */
-function countChip(k: number): ImageData {
-  const px = 2, S = 17;
+function countChip(k: number, more = false): ImageData {
+  // two digits (merged badges, 17 Dec 2026) stretch the disc into a pill of the same height
+  const label = more ? `${k}+` : String(k);
+  const px = 2, S = 17, Wd = label.length > 1 ? S + (label.length - 1) * 6 : S;
   const c = document.createElement("canvas");
-  c.width = c.height = S * px;
+  c.width = Wd * px;
+  c.height = S * px;
   const g = c.getContext("2d")!;
   g.scale(px, px);
   g.fillStyle = "#13263d";
   g.strokeStyle = "#ffffff";
   g.lineWidth = 1.5;
   g.beginPath();
-  g.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2);
+  const r = S / 2 - 1;
+  g.roundRect(1, 1, Wd - 2, S - 2, r);
   g.fill();
   g.stroke();
   g.fillStyle = "#ffffff";
   g.font = "700 11px Sarabun, system-ui, sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillText(String(k), S / 2, S / 2 + 0.5);
-  return g.getImageData(0, 0, S * px, S * px);
+  g.fillText(label, Wd / 2, S / 2 + 0.5);
+  return g.getImageData(0, 0, Wd * px, S * px);
 }
 const FOCUS_RINGS = 2;
 const FOCUS_MS = 1400; // one pulse
@@ -565,9 +589,9 @@ function siteFC(rs: Reading[], byInstrument = false) {
 const POLE_ZOOM = 7; // zoomed out: badges only; zoomed in: badges stand on their PGA poles
 const WAVES = 3;
 const WAVE_MS = 3200;
-// the faint magnitude-coloured rings on every event when none is selected (.qsoft, 3.2s in console.css)
-const SOFT_RINGS = 2;
-const SOFT_MS = 3200;
+// the pulse of every event when none is selected, one disc every 1.8s like อุทกเหนือ (.qsoft in console.css)
+const SOFT_RINGS = 1;
+const SOFT_MS = 1800;
 // seismic waves: white rings on a thin dark halo. The shaking field under them runs blue → red, so any
 // warm or cool ring colour disappears somewhere in it; white-over-dark reads on every part of the scale.
 const WAVE_COLOUR: Record<Theme, string> = { light: "#ffffff", dark: "#ffffff" };
@@ -605,8 +629,23 @@ const PROVINCE_AREAS: GeoJSON.FeatureCollection = {
   })),
 };
 
-const quakeIcon = (theme: Theme) =>
-  ["step", ["get", "mag"], symbolId(theme, "quake", "sel", 0), ...MAG_CLASSES.slice(1).flatMap((m, i) => [m.min, symbolId(theme, "quake", "sel", i + 1)])] as unknown as string;
+// Every earthquake is one solid disc in its magnitude-class colour (user, 17 Dec 2026: "วงกลม แค่วงเดียวพอ
+// เเละมีสีเหมือนเดิม"), sized by magnitude, with a pulse of the same colour (.qsoft). The theme stays in the
+// signature because the theme effect resets the icon through it.
+const quakeIcon = (_theme: Theme) =>
+  ["step", ["get", "mag"], quakeDotId(0), ...MAG_CLASSES.slice(1).flatMap((m, i) => [m.min, quakeDotId(i + 1)])] as unknown as string;
+/** Disc size by magnitude (USGS steps roughly 6–26px), scaled a little with zoom. */
+const QUAKE_SIZE_STOPS: [number, number][] = [[1.5, 0.4], [3, 0.52], [4, 0.64], [5, 0.78], [6, 0.92], [7, 1.08], [8, 1.26]];
+const QUAKE_SIZE_BY_MAG = ["interpolate", ["linear"], ["get", "mag"], ...QUAKE_SIZE_STOPS.flat()];
+/** The same scale in JS, for the pulse under each disc. */
+function quakeSizeAt(mag: number) {
+  const s = QUAKE_SIZE_STOPS;
+  if (mag <= s[0][0]) return s[0][1];
+  for (let i = 1; i < s.length; i++)
+    if (mag <= s[i][0]) return s[i - 1][1] + ((mag - s[i - 1][0]) / (s[i][0] - s[i - 1][0])) * (s[i][1] - s[i - 1][1]);
+  return s[s.length - 1][1];
+}
+const QUAKE_SIZE = ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.9, QUAKE_SIZE_BY_MAG], 9, ["*", 1.1, QUAKE_SIZE_BY_MAG]] as unknown as number;
 const siteIcon = (theme: Theme, poles: boolean) => {
   const img = (pole: unknown) => ["concat", `sym-${theme}-`, ["get", "cls"], "-", ["get", "level"], "-", pole];
   // poles are off for now: badges only (keep poleBucket data for when they return)
@@ -932,6 +971,15 @@ export function MapView(props: {
       map.addSource("quakes", { type: "geojson", data: empty });
       map.addSource("readings", { type: "geojson", data: empty });
       map.addSource("sites", { type: "geojson", data: empty });
+      map.addSource("sites-c", {
+        type: "geojson",
+        data: empty,
+        cluster: true,
+        clusterRadius: CLUSTER_PX,
+        // past this zoom every badge stands on its own (the instruments take over at SITE_ZOOM)
+        clusterMaxZoom: Math.floor(SITE_ZOOM) - 1,
+        clusterProperties: { worst: ["max", CLUSTER_KEY], nsum: ["+", ["get", "n"]] } as never,
+      });
       for (const t of ["light", "dark"] as const) addSymbols(map, t, SYMBOL_COLOURS[t]);
       map.addSource("columns", { type: "geojson", data: empty });
       map.addSource("icold", { type: "geojson", data: empty });
@@ -1120,15 +1168,15 @@ export function MapView(props: {
       for (const id of SITE_ICON_LAYERS) map.addLayer({
         id,
         type: "symbol",
-        source: "sites",
+        source: "sites-c",
         maxzoom: SITE_ZOOM,
         filter: SITE_ICON_FILTER[id] as never,
         layout: {
           "icon-image": siteIcon(latest.current.theme, latest.current.layers.columns),
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.7, ["match", ["get", "cls"], "sensor", 0.9, "reservoir", 0.95, 0.92]], 7, ["*", 1, ["match", ["get", "cls"], "sensor", 0.9, "reservoir", 0.95, 0.92]], 10, ["*", 1.15, ["match", ["get", "cls"], "sensor", 0.9, "reservoir", 0.95, 0.92]]],
-          // watch and alarm sites never hide (user, 13 Dec 2026): zoomed out the few that are raised sit close
-          // together near the quake and used to knock each other out; they still push normal badges aside
-          "icon-allow-overlap": id !== "site-icon",
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.7, ["match", ["get", "cls"], "sensor", 1.04, "reservoir", 0.97, 1.02]], 7, ["*", 1, ["match", ["get", "cls"], "sensor", 1.04, "reservoir", 0.97, 1.02]], 10, ["*", 1.15, ["match", ["get", "cls"], "sensor", 1.04, "reservoir", 0.97, 1.02]]],
+          // no badge hides any more (user, 17 Dec 2026): the ones that would overlap are merged by the
+          // clustered source into site-cluster, so every badge left on its own may stand where it is
+          "icon-allow-overlap": true,
           "icon-ignore-placement": false,
           // no padding: the image is already the badge plus its shadow, so badges that do not touch both show
           "icon-padding": 0,
@@ -1145,9 +1193,8 @@ export function MapView(props: {
         filter: NO_OTHER_QUAKES,
         layout: {
           "icon-image": quakeIcon(latest.current.theme),
-          // the same size as the selected event's quake-epi: every event wears one symbol (user, 15 Dec 2026)
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.95, 9, 1.15],
-          "icon-offset": [0, 4],
+          // the same symbol and size as the selected event's quake-epi (user, 15 Dec 2026); size = magnitude
+          "icon-size": QUAKE_SIZE,
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
           "icon-pitch-alignment": "viewport",
@@ -1162,9 +1209,8 @@ export function MapView(props: {
         filter: ["==", ["get", "id"], ""],
         layout: {
           "icon-image": quakeIcon(latest.current.theme),
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.95, 9, 1.15],
+          "icon-size": QUAKE_SIZE,
           "icon-anchor": "center",
-          "icon-offset": [0, 4], // the badge sits 4px above the image centre (room for its ground shadow)
           "icon-allow-overlap": true,
           // never pushes a dam out: the dams it shakes are the ones most likely to be at watch or alarm
           "icon-ignore-placement": true,
@@ -1178,13 +1224,46 @@ export function MapView(props: {
       // collide zoomed out, red and orange keep their spot and green gives way.
       for (const id of [...SITE_ICON_LAYERS].reverse()) map.moveLayer(id, "quake-epi");
       // the number of instruments a badge stands for, on its top-right corner (only while statuses are filtered)
-      for (let k = 2; k <= 9; k++) if (!map.hasImage(`cnt-${k}`)) map.addImage(`cnt-${k}`, countChip(k), { pixelRatio: 2 });
+      for (let k = 2; k <= COUNT_MAX; k++) if (!map.hasImage(`cnt-${k}`)) map.addImage(`cnt-${k}`, countChip(k, k === COUNT_MAX), { pixelRatio: 2 });
+      // a merged badge: the worst member's symbol, its number on the same corner chip
+      map.addLayer({
+        id: "site-cluster",
+        type: "symbol",
+        source: "sites-c",
+        maxzoom: SITE_ZOOM,
+        filter: ["has", "point_count"],
+        layout: {
+          "icon-image": clusterIcon(latest.current.theme),
+          "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-pitch-alignment": "viewport",
+          "icon-anchor": "bottom",
+          "icon-offset": [0, 4],
+        },
+      }, "quake-epi");
+      map.addLayer({
+        id: "site-cluster-count",
+        type: "symbol",
+        source: "sites-c",
+        maxzoom: SITE_ZOOM,
+        filter: ["has", "point_count"],
+        layout: {
+          "icon-image": clusterCount(!!latest.current.levelFiltered),
+          "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
+          "icon-anchor": "center",
+          "icon-offset": [15, -33],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-pitch-alignment": "viewport",
+        },
+      }, "quake-epi");
       map.addLayer({
         id: "site-count",
         type: "symbol",
-        source: "sites",
+        source: "sites-c",
         maxzoom: SITE_ZOOM,
-        filter: [">", ["get", "n"], 1],
+        filter: ["all", NOT_CLUSTER, [">", ["get", "n"], 1]] as never,
         layout: {
           visibility: latest.current.levelFiltered ? "visible" : "none",
           "icon-image": ["concat", "cnt-", ["to-string", ["min", ["get", "n"], 9]]] as unknown as string,
@@ -1300,7 +1379,7 @@ export function MapView(props: {
       };
       const pointOf = (f: { geometry: GeoJSON.Geometry }, e: MapLayerMouseEvent | { lngLat: { lng: number; lat: number } }) =>
         f.geometry.type === "Point" ? (f.geometry.coordinates as [number, number]) : e.lngLat;
-      const HOVER = ["sel-lift-sites", "sel-lift-readings", "ins-dot", ...SITE_ICON_LAYERS, "quake-mark", "quake-dot"];
+      const HOVER = ["sel-lift-sites", "sel-lift-readings", "ins-dot", ...SITE_ICON_LAYERS, "site-cluster", "quake-mark", "quake-dot"];
       // hover work runs at most once per frame on the latest pointer position: the mouse fires far more
       // often than the screen redraws, and each pass queries the rendered symbols (it made the pointer stutter)
       let hoverEv: MapLayerMouseEvent | null = null;
@@ -1314,7 +1393,92 @@ export function MapView(props: {
           if (e) hover(e);
         });
       });
+      // ---------- instrument fan (user, 17 Dec 2026: "เขื่อนนึงมีหลาย sensor เวลา hover ที่เขื่อน ให้มีสถานีเป็น
+      // animation ออกมารอบๆ ให้รู้ว่ามีกี่ตัว เเล้วกดดูรายละเอียดได้") ----------
+      // Hovering a dam or reservoir badge fans its instruments out below it (the tooltip sits above), each a
+      // small station triangle in its own level colour on a faded donut band. A press opens the dam,
+      // as an instrument dot does when zoomed in. The fan stays while the pointer is on it and folds away
+      // 280ms after it leaves both, or as soon as the map moves.
+      let fanMarker: Marker | null = null;
+      let fanSite = "";
+      let fanOff = 0;
+      const closeFan = () => {
+        window.clearTimeout(fanOff);
+        fanSite = "";
+        fanMarker?.remove();
+        fanMarker = null;
+      };
+      const laterCloseFan = () => {
+        window.clearTimeout(fanOff);
+        if (fanSite) fanOff = window.setTimeout(closeFan, 280);
+      };
+      const openFan = (siteId: string, at: [number, number] | { lng: number; lat: number }) => {
+        window.clearTimeout(fanOff);
+        if (fanSite === siteId) return;
+        closeFan();
+        const rs = latest.current.readings.filter((r) => r.instrument.siteId === siteId);
+        if (!rs.length) return;
+        fanSite = siteId;
+        const n = rs.length;
+        const R = n > 4 ? 56 : 52;
+        // a lower arc (58° apart) while it fits under the badge; past five, a full ring
+        const step = n > 5 ? 360 / n : n > 3 ? 46 : 58;
+        const start = n > 5 ? -90 : 90 - ((n - 1) * step) / 2;
+        const S = 2 * (R + 24);
+        const el = document.createElement("div");
+        el.className = "fan";
+        el.setAttribute("role", "group");
+        el.setAttribute("aria-label", `เครื่องวัด ${n} เครื่องที่${SITE_BY_ID.get(siteId)?.name ?? "เขื่อนนี้"}`);
+        rs.forEach((r, i) => {
+          const a = ((start + i * step) * Math.PI) / 180;
+          const x = Math.round(Math.cos(a) * R);
+          const y = Math.round(Math.sin(a) * R);
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "fan__ins";
+          b.style.setProperty("--x", `${x}px`);
+          b.style.setProperty("--y", `${y}px`);
+          b.style.setProperty("--i", String(i));
+          const fill = LEVEL_FILL[r.level];
+          const ink = r.level === "watch" ? "#13263d" : "#ffffff";
+          const val = r.level === "offline" ? "ไม่มีข้อมูล" : fmtG(r.pga);
+          b.setAttribute("aria-label", `${r.instrument.code} ${r.instrument.position} ${LEVEL_TEXT[r.level]} ${val} กดเพื่อดูรายละเอียดเขื่อน`);
+          b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${SHAPE.sensor}" fill="${fill}" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="${GLYPH.sensor}" fill="none" stroke="${ink}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="fan__lbl"><b>${r.instrument.code}</b> · ${r.instrument.position}<br><i class="mt__lvtx mt__lvtx--${r.level}">${LEVEL_TEXT[r.level]}</i> · ${val}</span>`;
+          b.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            closeFan();
+            latest.current.onSelectSite(siteId);
+          });
+          el.append(b);
+        });
+        // a faded donut band behind the instruments instead of tethers (user, 17 Dec 2026: "ให้มีโดนัทพื้นหลัง จาง
+        // เลือกสีให้เหมาะสม เเล้วไม่ต้องมีเส้นเชื่อม"): an arc at radius R, 32px wide with round ends, so it holds the
+        // instruments and its ends round off past the outer ones; a full ring past five. Pale on the light map,
+        // navy on the dark one, each with a hairline edge in the other tone.
+        const c = S / 2;
+        const pt = (deg: number) => {
+          const t = (deg * Math.PI) / 180;
+          return `${(c + Math.cos(t) * R).toFixed(1)} ${(c + Math.sin(t) * R).toFixed(1)}`;
+        };
+        // the lower arc always spans at least 150°, so it reads as half a donut under the badge, not a pill
+        const a0 = Math.min(start, 15);
+        const a1 = Math.max(start + (n - 1) * step, 165);
+        const arc = n > 5 ? `M${pt(0)}A${R} ${R} 0 1 1 ${pt(180)}A${R} ${R} 0 1 1 ${pt(360)}` : `M${pt(a0)}A${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(a1)}`;
+        el.classList.add(latest.current.theme === "dark" ? "fan--dark" : "fan--light");
+        el.insertAdjacentHTML("afterbegin", `<svg class="fan__band" width="${S}" height="${S}" style="left:${-c}px;top:${-c}px" aria-hidden="true"><path class="fan__edge" d="${arc}"/><path class="fan__fill" d="${arc}"/></svg>`);
+        el.addEventListener("mouseenter", () => window.clearTimeout(fanOff));
+        el.addEventListener("mouseleave", laterCloseFan);
+        // centred on the badge: the image is anchored at its foot (offset 4, 40 tall, badge centre at 16), so
+        // the badge centre sits 20 icon-px above the point
+        const s = zi([[4, 0.7], [7, 1], [10, 1.15]]);
+        fanMarker = new Marker({ element: el, anchor: "center", offset: [0, -20 * s] }).setLngLat(at).addTo(map);
+      };
+      map.on("movestart", closeFan);
+
       const hover = (e: MapLayerMouseEvent) => {
+        // the pointer is on the fan: keep it (and the dam's tooltip) as they are
+        if ((e.originalEvent?.target as Element | null)?.closest?.(".fan")) return;
+        laterCloseFan();
         const layers = HOVER.filter((l) => map.getLayer(l));
         // a symbol's hit box is its whole image (40px wide, with the ground shadow under it, and the pole
         // when columns are on), larger than the 32px badge you see; only the badge counts, so the tooltip goes
@@ -1344,11 +1508,17 @@ export function MapView(props: {
           } else if (lid === "quake-mark" || lid === "quake-dot") {
             const pr = f.properties as { id: string; mag: number; place: string; depth: number; time: number };
             show(`q:${pr.id}`, pointOf(f, e), tipCard(magBadge(pr.mag), pr.place, [`${thaiDateTime(pr.time)}`, `ลึก ${pr.depth} กม.`], "กดเพื่อดูเหตุการณ์นี้"), lid === "quake-mark" ? quakeBox() : dotBox(8));
+          } else if (lid === "site-cluster") {
+            const pr = f.properties as { point_count: number; nsum: number; worst: number };
+            const cls = CLASS_BY_INDEX[pr.worst % 10] ?? "dam";
+            const lv = (["offline", "normal", "watch", "alarm"] as const)[Math.floor(pr.worst / 10)] ?? "normal";
+            show(`cl:${(f.properties as { cluster_id: number }).cluster_id}`, pointOf(f, e), tipCard(levelBadge(lv), `${pr.point_count} จุดตรวจวัดอยู่ใกล้กัน`, [`${pr.nsum} เครื่องวัด · ระดับสูงสุด <b class="mt__lvtx mt__lvtx--${lv}">${LEVEL_TEXT[lv]}</b>`], "กดหรือซูมเข้าเพื่อดูแยกทีละจุด"), siteBox(cls, 0));
           } else {
             const pr = f.properties as { siteId: string; cls: keyof typeof SYMBOL_TEXT; level: keyof typeof LEVEL_TEXT; pga: number; n: number; pole: number; src?: string };
             const site = SITE_BY_ID.get(pr.siteId);
             const val = pr.level === "offline" ? "ไม่มีข้อมูล" : `PGA สูงสุด ${fmtG(pr.pga)}`;
             show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${SYMBOL_TEXT[pr.cls]} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], site?.kind === "network" ? "กดเพื่อดูรายละเอียดสถานี" : "กดเพื่อดูรายละเอียดเขื่อน", srcFor(pr.level, pr.src)), siteBox(pr.cls, Number(pr.pole) || 0));
+            if (pr.cls !== "sensor") openFan(pr.siteId, pointOf(f, e));
           }
           return;
         }
@@ -1387,6 +1557,14 @@ export function MapView(props: {
         cancelAnimationFrame(provRaf);
         provRaf = 0;
         setProv("");
+      });
+      // a merged badge opens up: the camera zooms in just far enough for its badges to stand apart
+      map.on("click", "site-cluster", async (e) => {
+        const f = e.features?.[0];
+        if (!f || f.geometry.type !== "Point") return;
+        const id = Number((f.properties as { cluster_id: number }).cluster_id);
+        const z = await (map.getSource("sites-c") as GeoJSONSource).getClusterExpansionZoom(id);
+        map.easeTo({ center: f.geometry.coordinates as [number, number], zoom: Math.min(z + 0.2, SITE_ZOOM - 0.1), duration: latest.current.reducedMotion ? 0 : 700 });
       });
       for (const id of SITE_ICON_LAYERS) map.on("click", id, (e) => {
         const f = e.features?.[0];
@@ -1543,6 +1721,7 @@ export function MapView(props: {
     map.setPaintProperty("ins-dot", "circle-color", ["match", ["get", "level"], "alarm", p.alarm, "watch", p.watch, "offline", "rgba(0,0,0,0)", p.normal]);
     map.setPaintProperty("ins-dot", "circle-stroke-color", ["match", ["get", "level"], "offline", p.offline, p.stroke]);
     for (const id of [...SITE_ICON_LAYERS, "sel-lift-sites"]) map.setLayoutProperty(id, "icon-image", siteIcon(theme, latest.current.layers.columns));
+    map.setLayoutProperty("site-cluster", "icon-image", clusterIcon(theme));
     map.setLayoutProperty("quake-epi", "icon-image", quakeIcon(theme));
     map.setLayoutProperty("quake-mark", "icon-image", quakeIcon(theme));
     for (const src of ["sites", "readings"]) {
@@ -1596,11 +1775,13 @@ export function MapView(props: {
     const map = mapRef.current;
     if (!map || !ready) return;
     (map.getSource("readings") as GeoJSONSource).setData(readingFC(readings));
-    (map.getSource("sites") as GeoJSONSource).setData(siteFC(readings, !!props.levelFiltered));
+    const sites = siteFC(readings, !!props.levelFiltered);
+    (map.getSource("sites") as GeoJSONSource).setData(sites);
+    (map.getSource("sites-c") as GeoJSONSource).setData(sites);
     (map.getSource("columns") as GeoJSONSource).setData(columnFC(readings));
-    // filtered, every badge of the picked statuses shows, even where they touch, and a badge that stands
-    // for more than one instrument carries their number, so the map adds up to the count in the status bar
-    map.setLayoutProperty("site-icon", "icon-allow-overlap", !!props.levelFiltered);
+    // filtered, a badge that stands for more than one instrument carries their number, and a merged badge
+    // the instruments of all it holds, so the map adds up to the count in the status bar
+    map.setLayoutProperty("site-cluster-count", "icon-image", clusterCount(!!props.levelFiltered));
     map.setLayoutProperty("site-count", "visibility", props.levelFiltered ? "visible" : "none");
   }, [ready, readings, props.levelFiltered]);
 
@@ -1711,12 +1892,15 @@ export function MapView(props: {
       place(selectedQuake, el);
     } else if (showAllQuakes)
       for (const q of quakes) {
+        // a pulse like อุทกเหนือ's station dots (user, 17 Dec 2026: "เป็นคลื่นออกมา คล้ายอุทกเหนือ"): a disc in the
+        // magnitude colour, 12px past the dot each side, swelling from 0.4x to 1.6x and fading
         let colour: string = MAG_CLASSES[0].colour;
         for (const m of MAG_CLASSES) if (q.mag >= m.min) colour = m.colour;
         const el = document.createElement("div");
         el.className = "qsoft";
         el.setAttribute("aria-hidden", "true");
         el.style.setProperty("--c", colour);
+        el.style.setProperty("--d", `${Math.round(30 * quakeSizeAt(q.mag) + 24)}px`);
         const ph = phaseOf(q.id);
         for (let i = 0; i < SOFT_RINGS; i++) ring(el, -((ph + i / SOFT_RINGS) % 1) * SOFT_MS);
         place(q, el);

@@ -1,0 +1,369 @@
+/* ================================================================
+   Dark theme for the whole map console (user, 16 Dec 2026: "ทำธีมมืด ให้ทุกอย่างเป็นธีมสีมืด ไม่ใช่แค่
+   แผนที่ ... ใช้ layout เดิมทั้งหมด"). Until now the dark switch only darkened the map; the panes and cards
+   stayed white. Same layout, same hierarchy, one night palette:
+
+   - Blue throughout (user: "ธีม ให้มีน้ำเงิน"): every surface is a navy, the lines are blue-tinted.
+   - Surfaces step up in lightness the way the light theme's white cards sit on its blue-grey panes:
+     page/map behind, then the pane (deep navy-slate, slightly see-through over the map), then cards
+     (a little lighter), then inputs and pressed segments (lighter again). Elevation reads as lightness,
+     with darker, softer shadows.
+   - Text is off-white, never pure white on near-black: ink 13.5:1, ink-2 8:1, ink-3 5.5:1 on a card.
+   - RID blue keeps two jobs apart: a light blue (#8bbcf5) for blue text and icons on dark, and a deeper
+     blue (#2766b8) for filled controls that carry white text (5.6:1).
+   - Status colours keep their meaning and order (green, amber, red, grey) but are lifted for dark
+     backgrounds, with tinted fills at low alpha instead of pastel blocks.
+   - Magnitude medallions, the shaking heatmap and the fault colours are data colours: unchanged.
+
+   Everything is scoped to .console[data-theme="dark"], which console.tsx sets from the theme switch.
+   ================================================================ */
+
+.console[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* channels used across console.css for translucent lines, rings and glass */
+  --rgb-ink: 226 234 243;
+  --rgb-navy: 196 212 230;
+  --rgb-white: 17 31 54;
+  --rgb-shade: 0 0 0;
+  --rgb-blue: 139 188 245;
+
+  /* surfaces */
+  --c-bg: #07101e;
+  --c-surface: #13223a;
+  --c-surface-2: #192b47;
+  --c-raise: #1b2e4c;
+  --c-inset: #172843;
+  --c-seg: #1f3556;
+  --pane: rgb(10 22 40 / 0.94);
+  --pane-line: rgb(139 188 245 / 0.12);
+  --pane-rule: rgb(255 255 255 / 0.08);
+  --col-a: rgb(19 34 58 / 0.96);
+  --glass: rgb(17 31 54 / 0.92);
+  --glass-strong: rgb(17 31 54 / 0.97);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.45);
+  --glass-shadow:
+    0 12px 30px -14px rgb(0 0 0 / 0.7),
+    0 2px 6px -2px rgb(0 0 0 / 0.5);
+
+  /* text */
+  --c-ink: #e6edf5;
+  --c-ink-2: #b6c6da;
+  --c-ink-3: #93a6bf;
+  --pane-ink: #e6edf5;
+  --pane-ink-2: #b6c6da;
+  --pane-title: #8bbcf5;
+  --nav-ink: #ffffff;
+  --nav-ink-2: rgb(255 255 255 / 0.88);
+  --c-navy: #dbe6f2;
+  --c-line: rgb(170 200 240 / 0.12);
+  --c-line-2: rgb(170 200 240 / 0.22);
+
+  /* blue: light for text and icons, deep for fills under white text */
+  --c-blue: #8bbcf5;
+  --c-blue-hover: #a9cdf8;
+  --c-blue-soft: rgb(139 188 245 / 0.14);
+  --c-blue-fill: #2766b8;
+  --c-blue-fill-hover: #2f74cc;
+  --c-on-blue: #ffffff;
+  --c-seis: #7fb2ef;
+  --c-seis-soft: rgb(127 178 239 / 0.14);
+  --c-seis-ink: #a9cdf8;
+  --c-q24: #7fb2ef;
+  --c-q7: #6d8fb6;
+  --c-q30: #52677f;
+  --ctl-bg: var(--glass-strong);
+  --ctl-bg-hover: var(--c-blue-soft);
+  --ctl-ink: var(--c-blue);
+  --ctl-line: var(--c-line);
+  --head-blue: linear-gradient(135deg, #2766b8 0%, #1d4f92 100%);
+  --head-seis: linear-gradient(135deg, #2b6fc4 0%, #2766b8 100%);
+  --hero: linear-gradient(140deg, #1d4f92 0%, #183f74 60%, #132f57 100%);
+
+  /* status: same order and hue, lifted for dark; soft fills are low-alpha tints */
+  --c-normal: #5fcf8a;
+  --c-watch: #f2c94c;
+  --c-alarm: #ff8a7a;
+  --c-offline: #a3afbd;
+  --c-normal-soft: rgb(95 207 138 / 0.14);
+  --c-watch-soft: rgb(242 201 76 / 0.16);
+  --c-alarm-soft: rgb(255 138 122 / 0.16);
+  --c-offline-soft: rgb(163 175 189 / 0.14);
+  --f-normal: #3fb771;
+  --f-watch: #f5c400;
+  --f-alarm: #f0554a;
+  --f-offline: #8a96a3;
+}
+
+/* filled controls: the deep blue under white text (the light text blue would leave white at 2:1) */
+.console[data-theme="dark"] :is(
+    .bmseg button[aria-checked="true"],
+    .chips button[aria-checked="true"],
+    .ebrief__more,
+    .lstack__head--bare .fbtn.is-on,
+    .pill--primary,
+    .qfilter .rcal__day.is-anchor,
+    .seg button[aria-checked="true"],
+    .spanel__back,
+    .evback:hover,
+    .evd__seg [aria-checked="true"],
+    .evd__tabs [aria-selected="true"],
+    .fbtn[aria-expanded="true"],
+    .fbtn__n,
+    .rtile[aria-pressed="true"],
+    .rcal__day.is-anchor span,
+    .rcal__day.is-to:hover span,
+    .tgl[aria-checked="true"] .tgl__track,
+    .themeseg__btn[aria-pressed="true"]
+  ) {
+  background: var(--c-blue-fill);
+  color: #fff;
+}
+.console[data-theme="dark"] :is(.ebrief__more, .pill--primary, .evd__seg [aria-checked="true"], .seg button[aria-checked="true"]):hover {
+  background: var(--c-blue-fill-hover);
+}
+.console[data-theme="dark"] :is(.rtile[aria-pressed="true"], .themeseg__btn[aria-pressed="true"], .pill--primary, .ebrief__more) :is(svg, span) {
+  color: #fff;
+}
+.console[data-theme="dark"] .ebrief__more {
+  border-color: var(--c-blue-fill);
+}
+.console[data-theme="dark"] ::selection {
+  background: #2766b8;
+  color: #fff;
+}
+
+/* ---------- panes, rails and cards whose light colours were written in place ---------- */
+.console[data-theme="dark"] :is(.rail-left, .rail-tools, .tpanel, .evcol, .ebrief, .evd) {
+  background: var(--pane);
+  border-color: var(--pane-line);
+}
+.console[data-theme="dark"] :is(.tcard, .qcard, .hero, .spanel .tcard) {
+  background: var(--c-surface);
+  border-color: var(--c-line);
+}
+.console[data-theme="dark"] :is(.rtile, .fbtn, .tpanel__icon, .dd__btn) {
+  background: var(--c-surface-2);
+  border-color: var(--c-line);
+  color: var(--c-ink);
+}
+.console[data-theme="dark"] :is(.rtile, .fbtn, .tpanel__icon) svg {
+  color: var(--c-blue);
+}
+.console[data-theme="dark"] .rtile:hover {
+  background: var(--c-raise);
+}
+/* the picked event card: a blue wash from the left instead of the light peach */
+.console[data-theme="dark"] .qcard.is-sel {
+  background-image: linear-gradient(90deg, rgb(139 188 245 / 0.2), rgb(139 188 245 / 0.04) 70%);
+  background-color: var(--c-surface);
+}
+/* criteria level rows: tints of their own status colour */
+.console[data-theme="dark"] .tpanel li {
+  background-color: var(--c-surface-2);
+}
+
+/* ---------- text written in light-theme colours ---------- */
+/* magnitude medallions are bright data colours in both themes: their figures stay dark navy */
+.console[data-theme="dark"] :is(.qcard__mag, .ebrief__mag, .mag, .evd__mag) {
+  color: #13263d;
+}
+.console[data-theme="dark"] :is(.qcard__mag, .ebrief__mag, .mag, .evd__mag) :is(small, b, span, .num) {
+  color: #13263d;
+}
+/* headings and small blue labels that were set in the light theme's dark blue */
+.console[data-theme="dark"] :is(.tcard h3, .tcard h4, .lstack__order, .lstack__ttl p, .evcol h3, .hero__sub, .spanel h3) {
+  color: var(--pane-title);
+}
+.console[data-theme="dark"] .tpanel__foot {
+  color: var(--c-ink-3);
+}
+.console[data-theme="dark"] .qtag--age {
+  color: var(--c-normal);
+}
+/* the title on the navbar's dark shade stays white (its second line used the white channel) */
+.console[data-theme="dark"] .nav .brand__text :is(strong, span) {
+  color: #fff;
+}
+.console[data-theme="dark"] .nav .brand__text span {
+  color: rgb(255 255 255 / 0.9);
+}
+.console[data-theme="dark"] .nav .brand__text {
+  border-left-color: rgb(255 255 255 / 0.5);
+}
+
+/* rail tiles: the light theme sets them with higher-specificity rules (.console .rail-left .rtile…) */
+.console[data-theme="dark"] :is(.rail-left, .rail-tools) .rtile[aria-pressed="false"] {
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+}
+.console[data-theme="dark"] :is(.rail-left, .rail-tools) .rtile[aria-pressed="false"]:hover {
+  background: var(--c-raise);
+}
+.console[data-theme="dark"] :is(.rail-left, .rail-tools) .rtile[aria-pressed="true"] {
+  background: var(--c-blue-fill);
+  color: #fff;
+}
+.console[data-theme="dark"] :is(.rail-left, .rail-tools) .rtile[aria-pressed="true"] :is(svg, span) {
+  color: #fff;
+}
+.console[data-theme="dark"] .rail-tools .rtile[aria-pressed="false"] span {
+  color: var(--c-ink-2);
+}
+.console[data-theme="dark"] .tpanel__ttl p {
+  color: var(--c-ink-3);
+}
+
+/* instruments view, filters */
+.console[data-theme="dark"] .lstack__head {
+  background: var(--pane);
+  border-color: var(--pane-line);
+}
+.console[data-theme="dark"] :is(.gcard, .qdates, .qfilter, .rcal) {
+  background: var(--c-surface);
+  border-color: var(--c-line);
+  color: var(--c-ink);
+}
+.console[data-theme="dark"] .seg {
+  background: var(--c-seg);
+}
+.console[data-theme="dark"] .qfilter .qpanel .tcard .seg,
+.console[data-theme="dark"] .qfilter .seg {
+  background: var(--c-seg);
+}
+
+/* ---------- full event detail ---------- */
+.console[data-theme="dark"] .evd {
+  color: var(--c-ink);
+}
+.console[data-theme="dark"] :is(.evd__card, .evd__body, .rs__ctl, .rs__key, .rs__axis, .evd table, .evd thead, .evd th) {
+  background: var(--c-surface);
+  border-color: var(--c-line);
+}
+.console[data-theme="dark"] :is(.evd__close, .evd__btn) {
+  background: var(--c-surface-2);
+  border-color: var(--c-line);
+  color: var(--c-ink);
+}
+.console[data-theme="dark"] :is(.evd__close, .evd__btn):hover {
+  background: var(--c-raise);
+}
+.console[data-theme="dark"] .evd__tabs {
+  background: var(--c-seg);
+}
+.console[data-theme="dark"] .evd__tabs button:not([aria-selected="true"]) {
+  color: var(--c-ink-2);
+}
+.console[data-theme="dark"] .evd svg text {
+  fill: var(--c-ink-3);
+}
+.console[data-theme="dark"] .evd .evd__facts [data-zero="true"] dd b,
+.console[data-theme="dark"] .evd .rs__line--o em {
+  color: var(--c-ink-3);
+}
+
+/* ---------- dam panel, filter calendar, search ---------- */
+.console[data-theme="dark"] :is(.spanel .facts dt, .spanel .ins-list__pos, .spanel .tcard h3 small) {
+  color: var(--c-ink-3);
+  -webkit-text-fill-color: currentColor;
+}
+.console[data-theme="dark"] :is(.spanel .ins-list button[aria-checked="true"], .qfilter .rcal__day.has-ev, .fbtn.is-on) {
+  background: var(--c-blue-soft);
+}
+.console[data-theme="dark"] .nav .search__list {
+  background: var(--c-surface);
+  border-color: var(--c-line);
+  box-shadow: 0 16px 36px -10px rgb(0 0 0 / 0.7);
+}
+.console[data-theme="dark"] .nav .search__list li[aria-selected="true"] {
+  background: var(--c-blue-soft);
+}
+.console[data-theme="dark"] .nav .navhub .search input {
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+}
+.console[data-theme="dark"] .nav .navhub .search:focus-within input {
+  background: var(--c-raise);
+}
+
+/* ---------- menus and map tooltips ---------- */
+.console[data-theme="dark"] .dd__list {
+  background: var(--c-raise);
+  border-color: var(--c-line-2);
+  box-shadow: 0 16px 36px -10px rgb(0 0 0 / 0.7);
+}
+.console[data-theme="dark"] .dd__list li.is-act {
+  background: var(--c-blue-soft);
+}
+.console[data-theme="dark"] .dd__list li[aria-selected="true"] span {
+  color: var(--c-blue);
+}
+.console[data-theme="dark"] .map-tip .maplibregl-popup-content {
+  border-color: var(--c-line-2);
+  background: var(--c-raise);
+  box-shadow:
+    0 3px 6px rgb(0 0 0 / 0.45),
+    0 14px 30px -8px rgb(0 0 0 / 0.7);
+}
+.console[data-theme="dark"] .map-tip:is(.maplibregl-popup-anchor-bottom, .maplibregl-popup-anchor-bottom-left, .maplibregl-popup-anchor-bottom-right) .maplibregl-popup-tip {
+  border-top-color: var(--c-raise) !important;
+}
+.console[data-theme="dark"] .map-tip:is(.maplibregl-popup-anchor-top, .maplibregl-popup-anchor-top-left, .maplibregl-popup-anchor-top-right) .maplibregl-popup-tip {
+  border-bottom-color: var(--c-raise) !important;
+}
+.console[data-theme="dark"] .map-tip .mt__mag {
+  border-color: var(--c-raise);
+}
+
+/* Some headings paint with -webkit-text-fill-color, which wins over color: in the light theme they were
+   fixed to a dark navy (#0b3a70), so on the dark panes they vanished (user, 16 Dec 2026: "ตัวหนังสือ
+   บางจุดโดนกลืน"). In the dark theme every text paints in its own colour. */
+.console[data-theme="dark"] :is(.tpanel .tcard h3, .lstack__ttl h2, .evcol__head h2, .spanel .tcard h3 small) {
+  -webkit-text-fill-color: currentColor;
+}
+.console[data-theme="dark"] :is(.tpanel .tcard h3, .lstack__ttl h2, .evcol__head h2) {
+  color: var(--pane-title);
+}
+
+/* Event cards float straight on the map, with no pane behind them, and the dark map is nearly the same
+   navy as a card (user, 16 Dec 2026: "สีเหตุการณ์ กลืนกับแผนที่"). They step up one level of lightness,
+   take a hairline blue edge all round and a deeper shadow, so each card lifts clear of the map. The
+   filter chip and instrument cards that float the same way get the same treatment. */
+.console[data-theme="dark"] .lcol :is(.qcard, .gcard) {
+  background-color: #1d3456;
+  border-color: rgb(139 188 245 / 0.3);
+  box-shadow:
+    0 0 0 1px rgb(139 188 245 / 0.14),
+    0 10px 24px -8px rgb(0 0 0 / 0.75),
+    0 2px 6px rgb(0 0 0 / 0.4);
+}
+.console[data-theme="dark"] .lcol .qcard:hover {
+  background-color: #223c62;
+  border-color: rgb(139 188 245 / 0.45);
+}
+.console[data-theme="dark"] .lcol .qcard.is-sel {
+  background-color: #1d3456;
+  background-image: linear-gradient(90deg, rgb(139 188 245 / 0.26), rgb(139 188 245 / 0.06) 70%);
+  border-color: rgb(139 188 245 / 0.7);
+}
+.console[data-theme="dark"] .lcol .fbtn {
+  background: #1d3456;
+  border-color: rgb(139 188 245 / 0.3);
+  box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.7);
+}
+
+/* 3D camera hint: the same navy glass, with the blue rim the dark cards carry so it lifts off the
+   dark basemap */
+.console[data-theme="dark"] .mh {
+  border-color: rgb(139 188 245 / 0.3);
+  background: rgb(14 30 54 / 0.86);
+}
+
+/* symbol key card and its button: the dark pane, a navy card inside, tiles one step up */
+.console[data-theme="dark"] .symdock .skey {
+  border-color: var(--c-line);
+  background: var(--c-surface);
+}
+.console[data-theme="dark"] .symdock .symkey__sites li {
+  background: var(--c-surface-2);
+}

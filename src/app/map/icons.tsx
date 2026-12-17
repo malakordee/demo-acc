@@ -33,6 +33,9 @@ const paths = {
   wave: "M2 12h3l2-6 3 12 3-15 3 15 2-6h4",
   dam: "M3 20h18M5 20V9l4-3h6l4 3v11M9 20v-6h6v6",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-5v-4.5M12 8h.01",
+  mouse: "M12 3a6 6 0 0 0-6 6v6a6 6 0 0 0 12 0V9a6 6 0 0 0-6-6ZM12 7v3",
+  shapes:
+    "M7 10.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM14 13.5h6.5V20H14v-6.5ZM17.25 3.5 21 10h-7.5l3.75-6.5ZM7 13.5 10.5 20h-7L7 13.5Z",
 } as const;
 
 export type IconName = keyof typeof paths;

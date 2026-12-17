@@ -768,3 +768,59 @@ body {
 .welcome__login[aria-expanded="true"] {
   z-index: 51;
 }
+
+/* ---------- larger sign-in card on tall screens (user, 16 Dec 2026: "ขยาย popup login เเต่ระวัง ไม่ให้
+   ทับเส้นคลื่น") ----------
+   The card grows wider and its type and fields step up one size, but only when the room measured
+   between the button and the seismic trace takes the whole larger card (login-pop.tsx sets .is-roomy
+   at 600px or more). Less room keeps the compact card, and max-height still stops at the trace. */
+.login.is-roomy {
+  width: min(520px, calc(100vw - 24px));
+  border-radius: 24px;
+}
+.login.is-roomy .login__close {
+  top: 16px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+}
+.login.is-roomy .login__head {
+  gap: 6px;
+  padding: 34px 48px 24px;
+}
+.login.is-roomy .login__head img {
+  width: 84px;
+  margin-bottom: 8px;
+}
+.login.is-roomy .login__head h2 {
+  font-size: 28px;
+}
+.login.is-roomy .login__head p {
+  font-size: 14.5px;
+}
+.login.is-roomy .login__body {
+  gap: 18px;
+  padding: 26px 48px 30px;
+}
+.login.is-roomy .login__field {
+  gap: 8px;
+  font-size: 14px;
+}
+.login.is-roomy .login__input svg {
+  left: 15px;
+  width: 19px;
+  height: 19px;
+}
+.login.is-roomy .login__input input {
+  padding: 14px 14px 14px 44px;
+  border-radius: 14px;
+  font-size: 16px;
+}
+.login.is-roomy .login__go {
+  padding: 15px;
+  border-radius: 14px;
+  font-size: 17px;
+}
+.login.is-roomy .login__note {
+  font-size: 13.5px;
+}
