@@ -43,6 +43,43 @@ export interface StationRecord {
   /** corner period of the simulated spectrum (s) and a per-station wiggle phase */
   tc: number;
   phase: number;
+  /** a telemetry gap in this record, seconds after origin (the samples there are flat) */
+  gap?: [number, number];
+}
+
+/**
+ * What makes each event its own (user, 17 Dec 2026: "mockup ข้อมูลทำให้สมจริง เเตกต่างกันไปในแต่ละ
+ * เหตุการณ์"), drawn from the event id so it never changes between visits: the fault's strike and
+ * mechanism (they set the radiation pattern, so which stations and which horizontal axis shake hardest),
+ * the stress drop (frequency content and how impulsive the record is), whether it struck by day (more
+ * cultural noise at the dams) and, from M5.5, an aftershock inside the record.
+ */
+export interface EventSource {
+  strike: number; // degrees from north
+  mech: "strike-slip" | "thrust" | "normal";
+  stressDrop: number; // relative, 0.6–1.7
+  day: boolean;
+  aftershock: { t: number; mag: number } | null;
+}
+export const MECH_TEXT: Record<EventSource["mech"], string> = {
+  "strike-slip": "รอยเลื่อนตามแนวระดับ",
+  thrust: "รอยเลื่อนย้อน",
+  normal: "รอยเลื่อนปกติ",
+};
+export function eventSource(q: Quake): EventSource {
+  const r = rng(hash(`src|${q.id}`));
+  const m = r();
+  // the region's faults are mostly strike-slip (Mae Chan, Phayao, Sagaing); the Andaman–Sumatra arc thrusts
+  const mech: EventSource["mech"] = q.lng < 97 || q.lat < 9 ? (m < 0.75 ? "thrust" : "strike-slip") : m < 0.72 ? "strike-slip" : m < 0.88 ? "normal" : "thrust";
+  const hour = (new Date(q.time).getUTCHours() + 7) % 24;
+  const asR = r();
+  return {
+    strike: Math.round(r() * 180),
+    mech,
+    stressDrop: 0.6 + r() * 1.1,
+    day: hour >= 7 && hour < 19,
+    aftershock: q.mag >= 5.5 ? { t: 38 + asR * 55, mag: q.mag - 1.1 - r() * 0.9 } : null,
+  };
 }
 
 // 20 Hz near the event; stations past 250 km get 10 Hz (their shaking is low-frequency, and it halves the work)
@@ -72,11 +109,13 @@ export function noiseFloor(ins: Instrument) {
 function record(ins: Instrument, q: Quake): StationRecord {
   const site = SITE_BY_ID.get(ins.siteId)!;
   const r = rng(hash(`${ins.id}|${q.id}`));
+  const src = eventSource(q);
   const distKm = distanceKm(q.lat, q.lng, ins.lat, ins.lng);
   const R = Math.hypot(distKm, q.depthKm);
   const tp = R / 6.9 + 0.6;
   const ts = R / 3.95 + 0.9;
-  const noise = noiseFloor(ins);
+  // daytime traffic and machinery at the dams lift the floor, most on the crest
+  const noise = noiseFloor(ins) * (src.day ? (ins.amp > 1.2 ? 1.7 : 1.35) : 1);
   const sig = pgaFor(q, ins.lat, ins.lng, ins.amp);
   const tc = 0.22 + 0.07 * Math.max(0, q.mag - 4) + distKm / 2400 + (ins.amp - 1) * 0.25;
   const phase = r() * Math.PI * 2;
@@ -113,9 +152,10 @@ function record(ins: Instrument, q: Quake): StationRecord {
   const end = ts + 70 + q.mag * 12 + (far ? distKm / 12 : 0);
   const n = Math.round((end + PRE) * base.hz);
   const nyq = base.hz * 0.4;
-  const fS = Math.min(nyq, (far ? 0.9 : 2.2) + r() * 1.6);
+  // a higher stress drop gives a richer, sharper record; a bigger event a longer one
+  const fS = Math.min(nyq, ((far ? 0.9 : 2.2) + r() * 1.6) * (0.75 + src.stressDrop * 0.35));
   const fP = Math.min(nyq, fS * 2.1);
-  const sDecay = 3 + q.mag * 1.4 + distKm / 40;
+  const sDecay = (3 + q.mag * 1.4 + distKm / 40) * (1.25 - src.stressDrop * 0.25);
   const pDecay = 2 + q.mag + distKm / 90;
 
   // Ground motion is built in the ray frame, then turned onto the sensor's N and E:
@@ -130,13 +170,23 @@ function record(ins: Instrument, q: Quake): StationRecord {
   const tL = R / 3.45 + 1; // Love wave onset
   const tR = R / 3.05 + 1.5; // Rayleigh wave onset
   // surface waves grow with distance and magnitude; near the event the body waves dominate
-  const surf = Math.min(1.3, Math.max(0, (distKm - 120) / 380)) * Math.min(1, Math.max(0.2, (q.mag - 5) / 2.5));
-  const pZ = 0.5 + r() * 0.2; // P on the vertical, against S on the horizontals
+  // deep events make weak surface waves
+  const surf =
+    Math.min(1.3, Math.max(0, (distKm - 120) / 380)) * Math.min(1, Math.max(0.2, (q.mag - 5) / 2.5)) * (q.depthKm > 30 ? 0.45 : 1);
+  // the fault's radiation pattern: SH peaks across the strike for a strike-slip event and dips along it;
+  // a thrust or a normal fault sends more energy up the vertical (P and SV)
+  const azDeg = (az: number) => ((az * 180) / Math.PI + 360) % 360;
+  const azS = azDeg(
+    Math.atan2((ins.lng - q.lng) * Math.cos((q.lat * Math.PI) / 180), ins.lat - q.lat),
+  );
+  const lobe = Math.abs(Math.sin((2 * (azS - src.strike) * Math.PI) / 180));
+  const dipSlip = src.mech !== "strike-slip";
+  const pZ = (0.5 + r() * 0.2) * (dipSlip ? 1.35 : 1); // P on the vertical, against S on the horizontals
   const pR = 0.3 + r() * 0.15;
-  const svZ = 0.25 + r() * 0.1;
+  const svZ = (0.25 + r() * 0.1) * (dipSlip ? 1.5 : 1);
   const svR = 0.7 + r() * 0.2;
   const sh = 0.85 + r() * 0.3;
-  const rad = 0.75 + r() * 0.4; // SH radiation against SV for this path
+  const rad = dipSlip ? 0.6 + 0.35 * lobe + r() * 0.15 : 0.35 + 0.95 * lobe + r() * 0.15; // SH radiation against SV for this path
   const phP = r() * 6.28, phSV = r() * 6.28, phSH = r() * 6.28, phL = r() * 6.28, phRy = r() * 6.28;
   const fP2 = fP * (1.3 + r() * 0.4);
   const fS2 = fS * (1.5 + r() * 0.4);
@@ -178,6 +228,29 @@ function record(ins: Instrument, q: Quake): StationRecord {
       z += surf * 0.85 * e * Math.cos(6.283 * f * dt + phRy);
       rr += surf * 0.6 * e * Math.sin(6.283 * f * dt + phRy);
     }
+    // the aftershock, a smaller copy of the body waves from the same place, arriving later
+    if (src.aftershock) {
+      const a = src.aftershock;
+      // amplitude falls about 0.6 decades per magnitude unit at these distances, so it shows in the record
+      const f = Math.pow(10, (a.mag - q.mag) * 0.6);
+      const ta = a.t + tp;
+      const tb = a.t + ts;
+      if (t > ta) {
+        const dt = t - ta;
+        const e = Math.min(1, dt / 0.3) * Math.exp(-dt / (pDecay * 0.6));
+        const w = Math.sin(6.283 * fP * 1.2 * t + phSV) + 0.9 * (r() - 0.5);
+        z += f * pZ * e * w;
+        rr += f * pR * e * w;
+      }
+      if (t > tb) {
+        const dt = t - tb;
+        const e = Math.min(1, dt / 1) * Math.exp(-dt / (sDecay * 0.55));
+        const w = Math.sin(6.283 * fS * 1.15 * t + phSH) + 0.8 * (r() - 0.5);
+        z += f * svZ * e * w;
+        rr += f * svR * e * w;
+        tt += f * sh * rad * e * w;
+      }
+    }
     Z[i] = z;
     Rd[i] = rr;
     Tr[i] = tt;
@@ -213,6 +286,22 @@ function record(ins: Instrument, q: Quake): StationRecord {
     }
     axes[ax] = v;
     peak[ax] = pk;
+  }
+  // a telemetry gap on about one record in twelve, a few seconds after S: the logger held its last value
+  let gap: [number, number] | undefined;
+  if (r() < 0.085) {
+    const g0 = ts + 4 + r() * 40;
+    const g1 = g0 + 2 + r() * 7;
+    const i0 = Math.round((g0 + PRE) * base.hz);
+    const i1 = Math.min(n, Math.round((g1 + PRE) * base.hz));
+    if (i0 < n) {
+      gap = [g0, Math.min(g1, end)];
+      for (const ax of AXES) {
+        const v = axes[ax];
+        const hold = v[i0 - 1] ?? 0;
+        for (let i = i0; i < i1; i++) v[i] = hold;
+      }
+    }
   }
   const pgaAxis: Axis = peak.N >= peak.E ? "N" : "E";
   const pgaMax = peak[pgaAxis];
@@ -254,6 +343,7 @@ function record(ins: Instrument, q: Quake): StationRecord {
     d5: -PRE + i5 / base.hz,
     d95: -PRE + i95 / base.hz,
     pgvCms: (pgaMax * 981) / (2 * Math.PI * fS),
+    gap,
   };
 }
 

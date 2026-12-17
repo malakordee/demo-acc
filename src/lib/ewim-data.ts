@@ -223,11 +223,17 @@ const BIG: { id?: string; place: string; lat: number; lng: number; depthKm: numb
   { place: "ภาคกลางประเทศเมียนมา (รอยเลื่อนสะกาย)", lat: 21.92, lng: 95.96, depthKm: 10, mag: 7.6, daysAgo: 12.3, source: "TMD" },
   { place: "ทะเลอันดามัน", lat: 10.42, lng: 94.88, depthKm: 20, mag: 4.4, daysAgo: 22.7, source: "USGS" },
   { place: "มณฑลยูนนาน ประเทศจีน", lat: 24.62, lng: 100.21, depthKm: 12, mag: 6.6, daysAgo: 9.1, source: "EMSC" },
-  { place: "ประเทศลาว", lat: 20.88, lng: 101.02, depthKm: 10, mag: 3.8, daysAgo: 5.4, source: "TMD" },
+  // 10.4 days ago, not 5.4: the 7-day list keeps to the Thai cases (user, 17 Dec 2026)
+  { place: "ประเทศลาว", lat: 20.88, lng: 101.02, depthKm: 10, mag: 3.8, daysAgo: 10.4, source: "TMD" },
   { place: "ภาคตะวันออกของประเทศเมียนมา", lat: 20.15, lng: 98.9, depthKm: 10, mag: 3.6, daysAgo: 15.8, source: "TMD" },
   { place: "อ.พร้าว จ.เชียงใหม่", lat: 19.38, lng: 99.18, depthKm: 9, mag: 4.9, daysAgo: 3.2, source: "TMD" },
   { place: "อ.ศรีสวัสดิ์ จ.กาญจนบุรี", lat: 14.9, lng: 99.02, depthKm: 7, mag: 4.6, daysAgo: 7.6, source: "TMD" },
   { place: "ภาคเหนือของประเทศเวียดนาม", lat: 21.55, lng: 103.2, depthKm: 12, mag: 3.9, daysAgo: 17.5, source: "EMSC" },
+  // the mockup shows one alarm (user, 17 Dec 2026: "ให้ mockup มีเตือนภัย 1 ด้วย"): a shallow M5.6 about 1.4 km
+  // from เขื่อนกิ่วลม this morning. Its only instrument is on the crest (0.36 g); the dam is judged at the
+  // foundation (×0.85/1.3 ≈ 0.23 g), so it is over 0.2 g too and the dam turns red with its sensor (user,
+  // 17 Dec 2026: "ทำไม sensor แดงแต่เขื่อนไม่แดง", when an M5.2 left the foundation at 0.15 g)
+  { id: "q-kiewlom", place: "อ.เมืองปาน จ.ลำปาง", lat: 18.535, lng: 99.63, depthKm: 4, mag: 5.6, daysAgo: 0.21, source: "TMD" },
 ];
 
 function makeQuakes(): Quake[] {
@@ -273,7 +279,15 @@ function makeQuakes(): Quake[] {
   const kept: Quake[] = [];
   for (const q of out.filter((x) => !drop.has(x)).sort((a, b) => b.mag - a.mag))
     if (!kept.some((k) => distanceKm(k.lat, k.lng, q.lat, q.lng) < SPOT_KM)) kept.push(q);
-  return kept.sort((a, b) => b.time - a.time);
+  // fewer events (user, 17 Dec 2026: "ข้อมูล mockup 30 วัน ยังเยอะอยู่ ปรับให้เท่า 7 วัน แล้ว 7 วันให้น้อยลงไปอีก"):
+  // every featured case still standing (BIG, q-main; ids "q-…") stays, and of the generated background only
+  // its four largest events older than 7 days do. 30 days then lists 14 (what 7 days used to) and 7 days only
+  // the 5 cases in and next to Thailand.
+  const background = kept
+    .filter((q) => !q.id.startsWith("q-") && q.time < DEMO_NOW - 7 * DAY)
+    .sort((a, b) => b.mag - a.mag)
+    .slice(0, 4);
+  return kept.filter((q) => q.id.startsWith("q-") || background.includes(q)).sort((a, b) => b.time - a.time);
 }
 
 export const QUAKES: Quake[] = makeQuakes();

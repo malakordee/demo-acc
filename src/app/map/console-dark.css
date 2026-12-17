@@ -134,7 +134,7 @@
 }
 
 /* ---------- panes, rails and cards whose light colours were written in place ---------- */
-.console[data-theme="dark"] :is(.rail-left, .rail-tools, .tpanel, .evcol, .ebrief, .evd) {
+.console[data-theme="dark"] :is(.rail-left, .rail-tools, .tpanel, .evcol, .ebrief, .evd, .symdock__card) {
   background: var(--pane);
   border-color: var(--pane-line);
 }
@@ -161,6 +161,21 @@
 /* criteria level rows: tints of their own status colour */
 .console[data-theme="dark"] .tpanel li {
   background-color: var(--c-surface-2);
+}
+/* the magnitude table: its rows touch, so one tinted card with the criteria rows' 10px corners
+   holds them, and the column labels above line up with the row text */
+.console[data-theme="dark"] .tpanel .tcard .radius-list {
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: var(--c-surface-2);
+}
+.console[data-theme="dark"] .tpanel .tcard .radius-list li {
+  background-color: transparent;
+}
+.console[data-theme="dark"] .tpanel .tcard .radius-head {
+  margin-bottom: 6px;
+  padding-inline: 12px;
+  border-bottom: 0;
 }
 
 /* ---------- text written in light-theme colours ---------- */
@@ -267,7 +282,7 @@
   color: var(--c-ink-3);
   -webkit-text-fill-color: currentColor;
 }
-.console[data-theme="dark"] :is(.spanel .ins-list button[aria-checked="true"], .qfilter .rcal__day.has-ev, .fbtn.is-on) {
+.console[data-theme="dark"] :is(.qfilter .rcal__day.has-ev, .fbtn.is-on) {
   background: var(--c-blue-soft);
 }
 .console[data-theme="dark"] .nav .search__list {
@@ -366,4 +381,82 @@
 }
 .console[data-theme="dark"] .symdock .symkey__sites li {
   background: var(--c-surface-2);
+}
+
+/* the picked instrument card: one step up from the rows, with a deeper shadow (no ring) */
+.console[data-theme="dark"] .spanel .ins-list button[aria-checked="true"] {
+  background: var(--c-raise);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.4),
+    0 8px 18px -6px rgb(0 0 0 / 0.7);
+}
+
+/* status filter, the picked chip (user, 17 Dec 2026: "เฉพาะธีมมืด กดเลือกเลือกแต่ละอันเเล้ว ทำให้รู้ว่า กดอันไหน
+   ดีกว่านี้"). The light theme's picked chip is the surface colour, which on the dark capsule is the capsule's
+   own navy, so nothing showed which status was picked. Here it rises as a lighter navy pill washed with its
+   status colour and ringed in it, with white figures, while the chips not picked keep the capsule. The
+   selectors carry .navhub .hstats to outrank the light theme's .is-on[aria-pressed] rule. */
+.console[data-theme="dark"] .navhub .hstats .hstats__lv[aria-pressed="true"] {
+  --hs-pick: color-mix(in srgb, var(--hs-dot) 24%, #22395e);
+  background: var(--hs-pick);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--hs-dot) 85%, transparent),
+    0 4px 12px -4px rgb(0 0 0 / 0.7);
+  color: #fff;
+}
+.console[data-theme="dark"] .navhub .hstats .hstats__lv[aria-pressed="true"] :is(.hstats__lbl, strong) {
+  color: #fff;
+}
+/* "ทั้งหมด" has no status colour: the console blue */
+.console[data-theme="dark"] .navhub .hstats .hstats__all[aria-pressed="true"] {
+  --hs-pick: #2a4a7a;
+  box-shadow:
+    inset 0 0 0 1.5px rgb(139 188 245 / 0.75),
+    0 4px 12px -4px rgb(0 0 0 / 0.7);
+}
+/* offline's dot is an outline: ring the chip in its grey */
+.console[data-theme="dark"] .navhub .hstats .hstats__lv[data-lv="offline"][aria-pressed="true"] {
+  --hs-pick: #2b3a52;
+  box-shadow:
+    inset 0 0 0 1.5px var(--f-offline),
+    0 4px 12px -4px rgb(0 0 0 / 0.7);
+}
+/* the dot's separating ring takes the pill's colour, not the capsule's */
+.console[data-theme="dark"] .navhub .hstats .hstats__lv[aria-pressed="true"] .hstats__dot {
+  box-shadow:
+    0 0 0 2px var(--hs-pick),
+    0 0 0 4px color-mix(in srgb, var(--hs-dot) 45%, transparent);
+}
+.console[data-theme="dark"] .navhub .hstats .hstats__lv[data-lv="offline"][aria-pressed="true"] .hstats__dot {
+  box-shadow:
+    inset 0 0 0 2px var(--f-offline),
+    0 0 0 2px var(--hs-pick),
+    0 0 0 4px rgb(138 150 163 / 0.35);
+}
+/* while one status is shown alone, the others drop their status wash (watch and alarm keep one at rest to
+   say they hold instruments) and step back a little, so only the picked chip reads as picked */
+.console[data-theme="dark"] .navhub .hstats.has-solo .hstats__lv[aria-pressed="false"] {
+  background: transparent;
+  opacity: 0.72;
+}
+.console[data-theme="dark"] .navhub .hstats.has-solo .hstats__lv[aria-pressed="false"]:hover {
+  background: rgb(255 255 255 / 0.06);
+  opacity: 1;
+}
+
+/* the event brief's close button on hover (user, 17 Dec 2026: "เฉพาะธีมมืด hover ปิด ทำให้ดีหน่อย"). The light
+   theme fills it with --c-navy and a white cross; on the dark theme --c-navy is a pale grey-blue, so the
+   white cross all but vanished. Here it fills with the console's light blue and the cross turns deep navy,
+   the dark theme's mirror of the light one (about 9:1), with a soft blue halo so it reads as lit. */
+.console[data-theme="dark"] .ebrief__close:hover {
+  border-color: var(--c-blue);
+  background: var(--c-blue);
+  color: #0b1a2e;
+  box-shadow:
+    0 0 0 4px rgb(139 188 245 / 0.18),
+    0 6px 14px -4px rgb(0 0 0 / 0.6);
+}
+.console[data-theme="dark"] .ebrief__close:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
 }

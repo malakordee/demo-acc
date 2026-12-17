@@ -7,7 +7,7 @@ import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
 import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
-import { W as IMG_W, GLYPH, SHAPE, quakeDotId, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
+import { W as IMG_W, GLYPH, SHAPE, WATCH_INK, quakeDotId, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
 
@@ -450,8 +450,7 @@ const LEVEL_RANK: Record<Level, number> = { offline: 0, normal: 1, watch: 2, ala
 const TERRAIN_ZOOM = 8; // 3D terrain from here in
 const SITE_ZOOM = 10.5; // below this one symbol per site; above it the individual instruments
 // selection (user, 13 Dec 2026): no ring. The picked dam or instrument rises off the map on a cone of
-// blue light, with a soft blue glow and a ripple on the ground under it.
-const SEL_BLUE = "#3d9bff";
+// light, with a bright spot on the ground under it.
 const SEL_LIFT = 26; // px the picked dam badge rises
 const SEL_LIFT_DOT = 28; // px a picked instrument dot rises
 /** the light cone, upright (user, 15 Dec 2026: "กรวยหงาย"): it rises from a point on the ground and opens
@@ -459,30 +458,34 @@ const SEL_LIFT_DOT = 28; // px a picked instrument dot rises
  *  draw the funnel so it reads on the busy relief; the badge sits in the mouth. Each theme has its own
  *  blues: the light map needs a deeper, saturated blue (a pale one turns to a grey smudge on the relief),
  *  the dark map a bright one that reads as light. */
-type BeamFill = [rgb: string, ground: number, top: number];
+// Two hues, not one (user, 17 Dec 2026: "ลองเปลี่ยนสีให้ดูสวยกว่านี้"): the light leaves the ground a bright
+// cyan and cools to a soft periwinkle blue at the mouth, so the cone reads as a beam of light rather than
+// a flat blue wedge. [ground rgb, ground alpha, mouth rgb, mouth alpha]
+type BeamFill = [ground: string, groundA: number, mouth: string, mouthA: number];
 const SEL_BEAM: Record<MapTheme, { soft: BeamFill; core: BeamFill; edge: number; spot: string }> = {
-  light: { soft: ["37,128,240", 0.55, 0.2], core: ["20,100,215", 0.9, 0.36], edge: 0.55, spot: "#2a8cff" },
-  dark: { soft: ["61,155,255", 0.6, 0.22], core: ["160,210,255", 0.95, 0.38], edge: 0.45, spot: "#8fc6ff" },
+  light: { soft: ["0,160,235", 0.55, "92,110,245", 0.2], core: ["0,190,250", 0.9, "70,125,245", 0.32], edge: 0.6, spot: "#14b4ff" },
+  dark: { soft: ["40,200,255", 0.58, "125,140,255", 0.22], core: ["195,245,255", 0.95, "140,170,255", 0.36], edge: 0.5, spot: "#a2ecff" },
 };
 function selBeam(theme: MapTheme): ImageData {
-  const W = 56, H = 34, px = 2, MOUTH = 36, LIP = 3; // LIP: the mouth's height in the image
+  // the mouth is a little narrower and flatter than the badge (user, 17 Dec 2026: "รัศมีวงรีด้านบนให้เล็กลงนิดนึง")
+  const W = 56, H = 34, px = 2, MOUTH = 31, LIP = 3; // LIP: the mouth's height in the image
   const c = document.createElement("canvas");
   c.width = W * px;
   c.height = H * px;
   const g = c.getContext("2d")!;
   g.scale(px, px);
   const t = SEL_BEAM[theme];
-  const rgb = t.soft[0];
+  const [lowRgb, , rgb] = t.soft;
   const upward = (a0: number, a1: number) => {
     const gr = g.createLinearGradient(0, H, 0, 0);
-    gr.addColorStop(0, `rgba(${rgb},${a0})`);
+    gr.addColorStop(0, `rgba(${lowRgb},${a0})`);
     gr.addColorStop(1, `rgba(${rgb},${a1})`);
     return gr;
   };
-  const cone = ([fill, ground, top]: BeamFill, apex: number, mouth: number) => {
+  const cone = ([low, ground, high, top]: BeamFill, apex: number, mouth: number) => {
     const gr = g.createLinearGradient(0, H, 0, 0);
-    gr.addColorStop(0, `rgba(${fill},${ground})`);
-    gr.addColorStop(1, `rgba(${fill},${top})`);
+    gr.addColorStop(0, `rgba(${low},${ground})`);
+    gr.addColorStop(1, `rgba(${high},${top})`);
     g.fillStyle = gr;
     g.beginPath();
     g.moveTo(W / 2 - apex / 2, H - 2);
@@ -506,10 +509,10 @@ function selBeam(theme: MapTheme): ImageData {
   g.lineTo(W / 2 + MOUTH / 2, LIP);
   g.stroke();
   // the open mouth the badge sits in: its rim shows either side of the badge
-  g.fillStyle = `rgba(${rgb},${t.soft[2] * 1.4})`;
+  g.fillStyle = `rgba(${rgb},${t.soft[3] * 1.4})`;
   g.strokeStyle = `rgba(${rgb},${t.edge})`;
   g.beginPath();
-  g.ellipse(W / 2, LIP + 0.6, MOUTH / 2, 2.8, 0, 0, Math.PI * 2);
+  g.ellipse(W / 2, LIP + 0.6, MOUTH / 2, 2.3, 0, 0, Math.PI * 2);
   g.fill();
   g.stroke();
   return g.getImageData(0, 0, W * px, H * px);
@@ -727,6 +730,8 @@ export function MapView(props: {
   const mapRef = useRef<MLMap | null>(null);
   const [ready, setReady] = useState(false);
   const fitViewRef = useRef<() => void>(() => {});
+  /** keeps the picked dam's instrument fan open on the map (set up with the map) */
+  const pinFanRef = useRef<(siteId: string | null, rebuild?: boolean) => void>(() => {});
   const latest = useRef(props);
   const terrainSync = useRef<() => void>(() => {});
   latest.current = props;
@@ -1276,15 +1281,15 @@ export function MapView(props: {
         },
       }, "quake-epi");
 
-      // selection: ground glow, ripple, light cone, then the risen symbol itself (all above the badges,
-      // under the selected epicentre). The picked feature leaves its normal layer while it is risen.
+      // selection: a bright spot on the ground, the light cone, then the risen symbol itself (all above the
+      // badges, under the selected epicentre). The picked feature leaves its normal layer while it is risen.
+      // The soft ground glow and the spreading ripple under the cone are gone (user, 17 Dec 2026: "กรวยไม่ต้องมี
+      // วงกลมหลายชั้นซ้อนกัน"): one spot where the light meets the ground.
       for (const t of ["light", "dark"] as const) if (!map.hasImage(`sel-beam-${t}`)) map.addImage(`sel-beam-${t}`, selBeam(t), { pixelRatio: 2 });
       const none = ["==", ["get", "siteId"], ""] as never;
-      for (const [src, z, r0, r1] of [["sites", { maxzoom: SITE_ZOOM }, ["interpolate", ["linear"], ["zoom"], 4, 15, 10, 26], 1], ["readings", { minzoom: SITE_ZOOM }, ["interpolate", ["linear"], ["zoom"], 10, 16, 14, 22], 0.85]] as const) {
-        map.addLayer({ id: `sel-glow-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": r0 as never, "circle-color": SEL_BLUE, "circle-opacity": 0.5, "circle-blur": 0.85, "circle-pitch-alignment": "map" } }, "quake-epi");
+      for (const [src, z, r1] of [["sites", { maxzoom: SITE_ZOOM }, 1], ["readings", { minzoom: SITE_ZOOM }, 0.85]] as const) {
         // a bright spot where the light meets the ground
         map.addLayer({ id: `sel-core-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": src === "sites" ? 6 : 5, "circle-color": SEL_BEAM[latest.current.theme].spot, "circle-opacity": 0.9, "circle-blur": 0.6, "circle-pitch-alignment": "map" } }, "quake-epi");
-        map.addLayer({ id: `sel-ripple-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": 10, "circle-opacity": 0, "circle-stroke-color": SEL_BLUE, "circle-stroke-width": 2.6, "circle-stroke-opacity": 0, "circle-pitch-alignment": "map" } }, "quake-epi");
         map.addLayer({ id: `sel-beam-${src}`, type: "symbol", source: src, ...z, filter: none, layout: { "icon-image": `sel-beam-${latest.current.theme}`, "icon-anchor": "bottom", "icon-size": r1, "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": 0 } }, "quake-epi");
       }
       map.addLayer({
@@ -1397,28 +1402,54 @@ export function MapView(props: {
       // animation ออกมารอบๆ ให้รู้ว่ามีกี่ตัว เเล้วกดดูรายละเอียดได้") ----------
       // Hovering a dam or reservoir badge fans its instruments out below it (the tooltip sits above), each a
       // small station triangle in its own level colour on a faded donut band. A press opens the dam,
-      // as an instrument dot does when zoomed in. The fan stays while the pointer is on it and folds away
-      // 280ms after it leaves both, or as soon as the map moves.
+      // as an instrument dot does when zoomed in. The fan stays while the pointer is on it; half a second after it
+      // leaves both, the instruments slide back into the badge and the band shrinks away (user, 17 Dec 2026:
+      // "พอไม่ hover เมาส์ 1 วิ ให้มี animation หุบเข้าไปด้วย", then "พอเอาเมาส์ออกเเล้ว ปิดใน 0.5วิ"). Moving the map still removes it at once, and
+      // pointing back at the badge while it folds opens it again.
       let fanMarker: Marker | null = null;
       let fanSite = "";
       let fanOff = 0;
+      let fanFolding = false;
       const closeFan = () => {
         window.clearTimeout(fanOff);
         fanSite = "";
+        fanFolding = false;
         fanMarker?.remove();
         fanMarker = null;
       };
-      const laterCloseFan = () => {
-        window.clearTimeout(fanOff);
-        if (fanSite) fanOff = window.setTimeout(closeFan, 280);
+      const foldFan = () => {
+        const el = fanMarker?.getElement();
+        // with reduced motion the same class plays a plain fade instead (console.css), so it never just blinks out
+        if (!el) return closeFan();
+        fanFolding = true;
+        el.classList.add("is-folding");
+        // the band's fold is the last thing to end (console.css, .fan.is-folding: it is gone at
+        // (n-1)*60 + 550ms): remove the fan when it really ends, so a slow first frame never cuts the fold
+        // short, with a timer behind it in case the animation never runs
+        const band = el.querySelector(".fan__band");
+        const done = (ev: Event) => {
+          if ((ev as AnimationEvent).animationName !== "fan-band-fold" && (ev as AnimationEvent).animationName !== "fan-fade") return;
+          band?.removeEventListener("animationend", done);
+          if (fanFolding && fanMarker?.getElement() === el) closeFan();
+        };
+        band?.addEventListener("animationend", done);
+        const n = Number(el.style.getPropertyValue("--n")) || 1;
+        fanOff = window.setTimeout(closeFan, (n - 1) * 60 + 1500);
       };
-      const openFan = (siteId: string, at: [number, number] | { lng: number; lat: number }) => {
+      const unfoldFan = () => {
+        if (!fanFolding) return;
+        fanFolding = false;
+        fanMarker?.getElement().classList.remove("is-folding");
+      };
+      const laterCloseFan = () => {
+        if (!fanSite || fanFolding) return;
         window.clearTimeout(fanOff);
-        if (fanSite === siteId) return;
-        closeFan();
+        fanOff = window.setTimeout(foldFan, 500);
+      };
+      /** the fan's element for a site: its instruments on the band, unplaced; null when it has none */
+      const buildFan = (siteId: string): HTMLElement | null => {
         const rs = latest.current.readings.filter((r) => r.instrument.siteId === siteId);
-        if (!rs.length) return;
-        fanSite = siteId;
+        if (!rs.length) return null;
         const n = rs.length;
         const R = n > 4 ? 56 : 52;
         // a lower arc (58° apart) while it fits under the badge; past five, a full ring
@@ -1427,6 +1458,7 @@ export function MapView(props: {
         const S = 2 * (R + 24);
         const el = document.createElement("div");
         el.className = "fan";
+        el.style.setProperty("--n", String(rs.length));
         el.setAttribute("role", "group");
         el.setAttribute("aria-label", `เครื่องวัด ${n} เครื่องที่${SITE_BY_ID.get(siteId)?.name ?? "เขื่อนนี้"}`);
         rs.forEach((r, i) => {
@@ -1440,7 +1472,7 @@ export function MapView(props: {
           b.style.setProperty("--y", `${y}px`);
           b.style.setProperty("--i", String(i));
           const fill = LEVEL_FILL[r.level];
-          const ink = r.level === "watch" ? "#13263d" : "#ffffff";
+          const ink = r.level === "watch" ? WATCH_INK : "#ffffff";
           const val = r.level === "offline" ? "ไม่มีข้อมูล" : fmtG(r.pga);
           b.setAttribute("aria-label", `${r.instrument.code} ${r.instrument.position} ${LEVEL_TEXT[r.level]} ${val} กดเพื่อดูรายละเอียดเขื่อน`);
           b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${SHAPE.sensor}" fill="${fill}" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="${GLYPH.sensor}" fill="none" stroke="${ink}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="fan__lbl"><b>${r.instrument.code}</b> · ${r.instrument.position}<br><i class="mt__lvtx mt__lvtx--${r.level}">${LEVEL_TEXT[r.level]}</i> · ${val}</span>`;
@@ -1451,10 +1483,10 @@ export function MapView(props: {
           });
           el.append(b);
         });
-        // a faded donut band behind the instruments instead of tethers (user, 17 Dec 2026: "ให้มีโดนัทพื้นหลัง จาง
-        // เลือกสีให้เหมาะสม เเล้วไม่ต้องมีเส้นเชื่อม"): an arc at radius R, 32px wide with round ends, so it holds the
-        // instruments and its ends round off past the outer ones; a full ring past five. Pale on the light map,
-        // navy on the dark one, each with a hairline edge in the other tone.
+        // a faded donut band behind the instruments (user, 17 Dec 2026: "ให้มีโดนัทพื้นหลัง จาง เลือกสีให้เหมาะสม
+        // เเล้วไม่ต้องมีเส้นเชื่อม"; back to it after trying a cone: "ปรับเป็นแบบเดิมดีกว่า"): an arc at radius R, 32px
+        // wide with round ends, so it holds the instruments and its ends round off past the outer ones; a full
+        // ring past five. Pale on the light map, navy on the dark one, each with a hairline edge in the other tone.
         const c = S / 2;
         const pt = (deg: number) => {
           const t = (deg * Math.PI) / 180;
@@ -1466,7 +1498,23 @@ export function MapView(props: {
         const arc = n > 5 ? `M${pt(0)}A${R} ${R} 0 1 1 ${pt(180)}A${R} ${R} 0 1 1 ${pt(360)}` : `M${pt(a0)}A${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(a1)}`;
         el.classList.add(latest.current.theme === "dark" ? "fan--dark" : "fan--light");
         el.insertAdjacentHTML("afterbegin", `<svg class="fan__band" width="${S}" height="${S}" style="left:${-c}px;top:${-c}px" aria-hidden="true"><path class="fan__edge" d="${arc}"/><path class="fan__fill" d="${arc}"/></svg>`);
-        el.addEventListener("mouseenter", () => window.clearTimeout(fanOff));
+        // the instruments start at the badge's centre, under the pointer: until they have spread out they
+        // take no pointer (console.css), or the pointer resting on the badge would count as leaving the map
+        // for the fan and then leaving the fan, and the fan would fold with the pointer still on the badge
+        window.setTimeout(() => el.classList.add("is-live"), 380 + (n - 1) * 40);
+        return el;
+      };
+      const openFan = (siteId: string, at: [number, number] | { lng: number; lat: number }) => {
+        window.clearTimeout(fanOff);
+        if (fanSite === siteId) return unfoldFan();
+        closeFan();
+        const el = buildFan(siteId);
+        if (!el) return;
+        fanSite = siteId;
+        el.addEventListener("mouseenter", () => {
+          if (fanFolding) return;
+          window.clearTimeout(fanOff);
+        });
         el.addEventListener("mouseleave", laterCloseFan);
         // centred on the badge: the image is anchored at its foot (offset 4, 40 tall, badge centre at 16), so
         // the badge centre sits 20 icon-px above the point
@@ -1474,6 +1522,49 @@ export function MapView(props: {
         fanMarker = new Marker({ element: el, anchor: "center", offset: [0, -20 * s] }).setLngLat(at).addTo(map);
       };
       map.on("movestart", closeFan);
+
+      // ---------- the picked dam's fan, kept open (user, 17 Dec 2026: "เลือก สถานีเเล้ว ที่แผนที่ให้เเสดง sensor
+      // ของเขื่อนนั้นๆด้วย") ----------
+      // While a dam or reservoir is picked its instruments stay fanned out under it, round the badge as it
+      // has risen (SEL_LIFT), with no fold on leave and no close when the map moves: it is a marker and
+      // travels with the map. From SITE_ZOOM in the instruments are on the map as their own dots, so the fan
+      // steps aside. A new reading or theme rebuilds it in place without replaying the fan-out; dropping
+      // the pick folds it away.
+      let pinMarker: Marker | null = null;
+      let pinSite = "";
+      const pinOffset = (): [number, number] => [0, -20 * zi([[4, 0.7], [7, 1], [10, 1.15]]) - SEL_LIFT];
+      const placePin = () => {
+        if (!pinMarker) return;
+        pinMarker.setOffset(pinOffset());
+        pinMarker.getElement().style.visibility = map.getZoom() < SITE_ZOOM ? "" : "hidden";
+      };
+      map.on("zoom", placePin);
+      pinFanRef.current = (siteId, rebuild = false) => {
+        if (siteId === pinSite && !rebuild) return;
+        const old = pinMarker;
+        pinMarker = null;
+        if (old) {
+          if (siteId) old.remove();
+          else {
+            // the pick was dropped: fold it like a hover fan, then take it off
+            const el = old.getElement();
+            el.classList.remove("is-static");
+            el.classList.add("is-folding");
+            window.setTimeout(() => old.remove(), Number(el.style.getPropertyValue("--n")) * 60 + 700);
+          }
+        }
+        pinSite = "";
+        const site = siteId ? SITE_BY_ID.get(siteId) : undefined;
+        if (!siteId || !site || site.kind === "network") return;
+        const el = buildFan(siteId);
+        if (!el) return;
+        el.classList.add("fan--pinned");
+        if (rebuild && old) el.classList.add("is-static", "is-live");
+        pinSite = siteId;
+        if (fanSite === siteId) closeFan();
+        pinMarker = new Marker({ element: el, anchor: "center", offset: pinOffset() }).setLngLat([site.lng, site.lat]).addTo(map);
+        placePin();
+      };
 
       const hover = (e: MapLayerMouseEvent) => {
         // the pointer is on the fan: keep it (and the dam's tooltip) as they are
@@ -1518,7 +1609,7 @@ export function MapView(props: {
             const site = SITE_BY_ID.get(pr.siteId);
             const val = pr.level === "offline" ? "ไม่มีข้อมูล" : `PGA สูงสุด ${fmtG(pr.pga)}`;
             show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${SYMBOL_TEXT[pr.cls]} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], site?.kind === "network" ? "กดเพื่อดูรายละเอียดสถานี" : "กดเพื่อดูรายละเอียดเขื่อน", srcFor(pr.level, pr.src)), siteBox(pr.cls, Number(pr.pole) || 0));
-            if (pr.cls !== "sensor") openFan(pr.siteId, pointOf(f, e));
+            if (pr.cls !== "sensor" && pr.siteId !== pinSite) openFan(pr.siteId, pointOf(f, e));
           }
           return;
         }
@@ -1537,6 +1628,8 @@ export function MapView(props: {
         cancelAnimationFrame(hoverRaf);
         hoverRaf = 0;
         out();
+        // off the map altogether (or onto the fan, whose mouseenter cancels this)
+        laterCloseFan();
       });
       let hoverProv = "";
       const setProv = (name: string) => {
@@ -1918,6 +2011,18 @@ export function MapView(props: {
     map.setLayoutProperty("shake", "visibility", show ? "visible" : "none");
   }, [ready, shakeOn, selectedQuake]);
 
+  // the picked dam's instruments, fanned out under it; rebuilt in place when the readings or theme change
+  const pinIn = useRef({ readings, theme });
+  useEffect(() => {
+    if (!ready) return;
+    pinFanRef.current(selectedSiteId ?? null);
+  }, [ready, selectedSiteId]);
+  useEffect(() => {
+    if (!ready || (pinIn.current.readings === readings && pinIn.current.theme === theme)) return;
+    pinIn.current = { readings, theme };
+    if (selectedSiteId) pinFanRef.current(selectedSiteId, true);
+  }, [ready, readings, theme, selectedSiteId]);
+
   // selected site
   useEffect(() => {
     const map = mapRef.current;
@@ -1925,27 +2030,24 @@ export function MapView(props: {
     const id = selectedSiteId ?? "";
     const is = ["==", ["get", "siteId"], id] as never;
     const not = ["!=", ["get", "siteId"], id] as never;
-    for (const src of ["sites", "readings"]) for (const k of ["glow", "core", "ripple", "beam", "lift"]) map.setFilter(`sel-${k}-${src}`, is);
+    for (const src of ["sites", "readings"]) for (const k of ["core", "beam", "lift"]) map.setFilter(`sel-${k}-${src}`, is);
     for (const l of SITE_ICON_LAYERS) map.setFilter(l, ["all", SITE_ICON_FILTER[l], not] as never);
     map.setFilter("ins-dot", id ? not : null);
-    // rise: the symbol lifts with a small overshoot while the cone fades in, then floats gently and the
-    // ripple keeps spreading on the ground; reduced motion shows the risen state still
+    // rise: the symbol lifts with a small overshoot while the cone fades in, then floats gently; reduced
+    // motion shows the risen state still
     let raf = 0;
     const t0 = performance.now();
-    const set = (lift: number, beam: number, ring: number, glow: number) => {
+    const set = (lift: number, beam: number) => {
       // only the layers drawn at this zoom are painted: dam badges below SITE_ZOOM, instrument dots above
       const zoomedIn = map.getZoom() >= SITE_ZOOM;
       if (zoomedIn) map.setPaintProperty("sel-lift-readings", "circle-translate", [0, -SEL_LIFT_DOT * lift]);
       else map.setPaintProperty("sel-lift-sites", "icon-translate", [0, -SEL_LIFT * lift]);
       for (const src of [zoomedIn ? "readings" : "sites"]) {
         map.setPaintProperty(`sel-beam-${src}`, "icon-opacity", beam);
-        map.setPaintProperty(`sel-glow-${src}`, "circle-opacity", glow);
-        map.setPaintProperty(`sel-ripple-${src}`, "circle-radius", (src === "sites" ? 12 : 9) + ring * (src === "sites" ? 30 : 22));
-        map.setPaintProperty(`sel-ripple-${src}`, "circle-stroke-opacity", ring > 0 ? 0.85 * (1 - ring) : 0);
       }
     };
     const back = (t: number) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
-    if (id && reducedMotion) set(1, 1, 0, 0.45);
+    if (id && reducedMotion) set(1, 1);
     else if (id) {
       let last = 0;
       const tick = (now: number) => {
@@ -1956,7 +2058,7 @@ export function MapView(props: {
         last = now;
         const rise = Math.min(1, t / 0.55);
         const float = t > 0.55 ? Math.sin((t - 0.55) * 2.4) * 0.08 : 0;
-        set(back(rise) + float, Math.min(1, t / 0.4) * (0.85 + 0.15 * Math.sin(t * 3)), (t % 1.8) / 1.8, 0.42 + 0.12 * Math.sin(t * 2.4));
+        set(back(rise) + float, Math.min(1, t / 0.4) * (0.85 + 0.15 * Math.sin(t * 3)));
       };
       raf = requestAnimationFrame(tick);
     }

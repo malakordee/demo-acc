@@ -74,6 +74,9 @@ export interface SymbolColours {
 
 const LEVELS: Level[] = ["normal", "watch", "alarm", "offline"];
 const DARK_INK = "#13263d";
+// the glyph on the watch yellow: a dark grey rather than navy-black, which stood apart from the white glyphs
+// on the other levels (user, 17 Dec 2026: "ไอคอนเขื่อนให้เป็นสีเทาเข้ม ดำดูเเปลกเเยกเกินไป"); 6.6:1 on #f5c400
+export const WATCH_INK = "#3f4650";
 
 /** Mix a hex colour toward white (t > 0) or black (t < 0). */
 function shade(hex: string, t: number): string {
@@ -245,7 +248,7 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
         if (!map.hasImage(id))
           // offline is a solid grey badge like the other levels (user, 17 Dec 2026: "ทำไมออฟไลน์ ไม่เป็นพื้นหลังเทา"):
           // the hollow version tried the same day melted into the light map
-          map.addImage(id, draw(kind, col[lv], col.ring, h, lv === "watch" ? DARK_INK : "#ffffff"), { pixelRatio: 2 });
+          map.addImage(id, draw(kind, col[lv], col.ring, h, lv === "watch" ? WATCH_INK : "#ffffff"), { pixelRatio: 2 });
       });
   // the selected epicentre takes its magnitude class colour (index = class)
   MAG_CLASSES.forEach((m, i) => {

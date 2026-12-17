@@ -9165,9 +9165,13 @@ button.qcard:hover:not(.is-sel) {
 .console .spanel .ins-list button:hover {
   background: var(--c-seg);
 }
+/* the picked instrument: no ring, it rises as a card off the grey rows (user, 17 Dec 2026: "ไม่ต้องมีขอบ",
+   "ให้เป็น card แทน"); dark: console-dark.css */
 .console .spanel .ins-list button[aria-checked="true"] {
-  background: #eef4fb;
-  box-shadow: inset 0 0 0 1.5px var(--c-blue);
+  background: var(--c-surface);
+  box-shadow:
+    0 1px 3px rgb(var(--rgb-shade) / 0.18),
+    0 8px 18px -6px rgb(var(--rgb-shade) / 0.4);
 }
 .console .spanel .ins-list__pos {
   overflow: hidden;
@@ -12129,8 +12133,8 @@ button.qcard:hover:not(.is-sel) {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* the band: 32px wide with a 1px edge, leaving a clear ring round the badge; pale on the light map, navy on the dark one (user, 17 Dec 2026:
-   "ให้มีโดนัทพื้นหลัง จาง เลือกสีให้เหมาะสม เเล้วไม่ต้องมีเส้นเชื่อม") */
+/* the band (back from the cone, user 17 Dec 2026: "ปรับเป็นแบบเดิมดีกว่า"): 32px wide with a 1px edge, leaving a
+   clear ring round the badge; pale on the light map, navy on the dark one */
 .fan__fill {
   stroke-width: 32;
 }
@@ -12165,11 +12169,26 @@ button.qcard:hover:not(.is-sel) {
   border: 0;
   background: none;
   cursor: pointer;
-  pointer-events: auto;
+  pointer-events: none;
   transform: translate(0, 0) scale(0.4);
   opacity: 0;
   animation: fan-out 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   animation-delay: calc(var(--i) * 40ms);
+}
+/* the picked dam's fan rebuilt in place (new readings, a theme switch): already spread, no fan-out replay */
+.fan.is-static .fan__ins {
+  animation: none;
+  opacity: 1;
+  transform: translate(var(--x), var(--y));
+}
+.fan.is-static .fan__band {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+/* pressable once spread out (openFan sets is-live when the fan-out ends) */
+.fan.is-live .fan__ins {
+  pointer-events: auto;
 }
 .fan__ins svg {
   display: block;
@@ -12226,6 +12245,67 @@ button.qcard:hover:not(.is-sel) {
 .fan__ins:focus-visible .fan__lbl {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+/* folding away a second after the pointer leaves (foldFan in map-view.tsx): the reverse of the fan-out, the
+   last instrument first (60ms apart), each sliding the whole way back into the badge while still solid and
+   fading only in its last stretch, then the band shrinks into the badge behind them. The first try (0.26s,
+   eased in, fading the whole way) read as a plain vanish (user, 17 Dec 2026: "ตอนหาย ไม่เห็นมี animation"),
+   so the travel is slower and visible: 0.45s, eased in and out */
+.fan.is-folding .fan__ins {
+  pointer-events: none;
+  animation: fan-fold 0.45s cubic-bezier(0.55, 0, 0.35, 1) both;
+  animation-delay: calc((var(--n) - 1 - var(--i)) * 60ms);
+}
+.fan.is-folding .fan__lbl {
+  opacity: 0;
+}
+.fan.is-folding .fan__band {
+  animation: fan-band-fold 0.4s cubic-bezier(0.55, 0, 0.35, 1) both;
+  animation-delay: calc((var(--n) - 1) * 60ms + 150ms);
+}
+@keyframes fan-fold {
+  0% {
+    transform: translate(var(--x), var(--y)) scale(1);
+    opacity: 1;
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0, 0) scale(0.35);
+    opacity: 0;
+  }
+}
+@keyframes fan-band-fold {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+}
+/* reduced motion: no travel, the whole fan just fades out in place */
+@media (prefers-reduced-motion: reduce) {
+  .fan.is-folding :is(.fan__ins, .fan__band) {
+    animation: fan-fade 0.4s linear both;
+  }
+  /* the fade does not touch transform, so hold each part where the fan-out left it */
+  .fan.is-folding .fan__ins {
+    transform: translate(var(--x), var(--y));
+  }
+  .fan.is-folding .fan__band {
+    transform: none;
+  }
+}
+@keyframes fan-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .fan__ins,
@@ -12516,7 +12596,9 @@ button.qcard:hover:not(.is-sel) {
   overflow: hidden;
   border: 1px solid var(--pane-line);
   border-radius: 18px;
-  background: var(--pane);
+  /* the same blue-grey as the right-hand pane and the event column (user, 17 Dec 2026: "สีพื้นหลังสุด
+     card ไม่เป็นไปตามธีมระบบ"); dark: console-dark.css */
+  background: rgba(226, 234, 243, 0.96);
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
   backdrop-filter: blur(14px) saturate(1.2);
   box-shadow:
@@ -12648,4 +12730,439 @@ button.qcard:hover:not(.is-sel) {
   font-size: 12.5px;
   font-weight: 500;
   color: var(--c-ink-2);
+}
+
+/* ================================================================
+   Station panel, colour v2 (user, 17 Dec 2026: "popup รายละเอียดสถานี เพิ่มสีสันให้เด่นกว่านี้ ตอนนี้ดูจางไปหมด
+   โดยไม่ให้มีสีพื้นหลังใหญ่ๆ"). Colour goes into small, solid pieces: the level chips are filled in their level
+   colour, the readings take their level ink, the ICOLD bar is drawn in full-strength zones, and each axis of
+   the waveform has its own colour. The pale level wash behind "สถานะรวม" is gone; no area is tinted.
+   ================================================================ */
+.console .spanel .chip {
+  height: 24px;
+  padding: 0 10px;
+  font-weight: 800;
+}
+.console .spanel .chip svg {
+  display: none;
+}
+.console .spanel .chip--normal {
+  background: var(--f-normal);
+  color: #fff;
+}
+.console .spanel .chip--watch {
+  background: var(--f-watch);
+  color: #3f4650;
+}
+.console .spanel .chip--alarm {
+  background: var(--f-alarm);
+  color: #fff;
+}
+.console .spanel .chip--offline {
+  background: var(--f-offline);
+  color: #fff;
+}
+.console .spanel .spanel__state,
+.console .spanel .spanel__state:is(.lv-normal, .lv-watch, .lv-alarm) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--c-line);
+}
+.console .spanel .facts dd {
+  color: var(--c-blue);
+}
+.console .spanel .ins-list__code {
+  color: var(--c-blue);
+  font-weight: 800;
+}
+.console .spanel .ins-list__val {
+  font-weight: 800;
+}
+.console .spanel .ins-list [data-lv="normal"] .ins-list__val,
+.console .spanel .spanel__pga.lv-normal {
+  color: var(--c-normal);
+}
+.console .spanel .ins-list [data-lv="watch"] .ins-list__val,
+.console .spanel .spanel__pga.lv-watch {
+  color: var(--c-watch);
+}
+.console .spanel .ins-list [data-lv="alarm"] .ins-list__val,
+.console .spanel .spanel__pga.lv-alarm {
+  color: var(--c-alarm);
+}
+/* the picked reading, large, beside the ICOLD heading */
+.console .spanel .tcard h3:has(.spanel__pga) {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.console .spanel .spanel__pga {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+/* the ICOLD bar in full-strength zones, its marker a navy needle with a white casing */
+.console .spanel .scale__bar {
+  height: 12px;
+}
+.console .spanel .scale__zone {
+  box-shadow: none;
+}
+.console .spanel .scale__zone--normal {
+  background: var(--f-normal);
+}
+.console .spanel .scale__zone--watch {
+  background: var(--f-watch);
+}
+.console .spanel .scale__zone--alarm {
+  background: var(--f-alarm);
+}
+.console .spanel .scale__mark {
+  top: -6px;
+  width: 5px;
+  height: 24px;
+  margin-left: -2.5px;
+  border-radius: 3px;
+  background: #13263d;
+  box-shadow: 0 0 0 2px #fff, 0 2px 6px rgb(6 16 28 / 0.4);
+}
+/* one colour per axis: vertical in RID blue, north–south teal, east–west violet */
+.console .spanel .wave__row {
+  --ax: var(--c-blue);
+}
+.console .spanel .wave__row:nth-child(2) {
+  --ax: #0e8a7d;
+}
+.console .spanel .wave__row:nth-child(3) {
+  --ax: #7a3fb8;
+}
+.console .spanel .wave__line {
+  stroke: var(--ax);
+  stroke-width: 1.3;
+}
+.console .spanel .wave__label > :first-child {
+  color: var(--ax);
+  font-weight: 700;
+}
+/* dark map: the card headings kept the light theme's navy text fill and all but vanished; they take the
+   dark theme's own heading colour */
+.console[data-theme="dark"] .spanel .tcard h3 {
+  -webkit-text-fill-color: currentColor;
+}
+
+/* ================================================================
+   Event detail v5 (user, 17 Dec 2026: "จัด Layout filter เเละ header ใหม่ ให้กินพื้นที่บรรทัดน้อยกว่านี้ /
+   ให้เเสดงรายละเอียดทุกเหตุการณ์ แต่ให้โฟกัสในแต่ละเหตุการณ์ได้"). A thin switcher strip of every event
+   on top; the head is one row with the five facts as compact figures; the record section's tools sit in
+   one row and its key is one short line; a station label is two lines.
+   ================================================================ */
+/* the switcher strip */
+.console .evd .evs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 12px 0;
+  min-width: 0;
+}
+.console .evd .evs__list {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  padding: 2px 14px;
+}
+.console .evd .evs__list::-webkit-scrollbar {
+  display: none;
+}
+.console .evd .evs__chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  max-width: 230px;
+  height: 32px;
+  padding: 0 11px 0 4px;
+  border: 1px solid var(--c-line);
+  border-radius: 9999px;
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  scroll-snap-align: center;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.console .evd .evs__chip:hover {
+  border-color: var(--c-blue);
+}
+.console .evd .evs__chip[aria-current="true"] {
+  border-color: var(--c-blue);
+  background: var(--c-blue);
+  color: #fff;
+}
+.console .evd .evs__chip:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
+}
+.console .evd .evs__mag {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--mag, #f2b400);
+  box-shadow: inset 0 0 0 1px rgb(42 29 8 / 0.45);
+  color: #2a1d08;
+  font-size: 11px;
+  font-weight: 800;
+}
+.console .evd .evs__mag.mag--0 { --mag: #f2ec3a; }
+.console .evd .evs__mag.mag--1 { --mag: #f0d200; }
+.console .evd .evs__mag.mag--2 { --mag: #f2b400; }
+.console .evd .evs__mag.mag--3 { --mag: #d99a26; }
+.console .evd .evs__mag.mag--4 { --mag: #fb8a00; color: #fff; }
+.console .evd .evs__mag.mag--5 { --mag: #ff5a00; color: #fff; }
+.console .evd .evs__place {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .evd .evs__ago {
+  flex: none;
+  color: var(--c-ink-3);
+  font-weight: 500;
+}
+.console .evd .evs__chip[aria-current="true"] .evs__ago {
+  color: rgb(255 255 255 / 0.8);
+}
+.console .evd .evs__step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--c-line);
+  border-radius: 50%;
+  background: var(--c-surface);
+  color: var(--c-blue);
+  cursor: pointer;
+}
+.console .evd .evs__step:hover {
+  border-color: var(--c-blue);
+}
+.console .evd .evs__step svg {
+  width: 16px;
+  height: 16px;
+}
+.console .evd .evs__count {
+  flex: none;
+  color: var(--c-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* the head: identity left, the five facts as compact figures in the same row, close at the end */
+.console .evd .evd__card {
+  margin-top: 8px;
+}
+.console .evd .evd__head.evd__head--v5 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+.console .evd .evd__head--v5 .evd__id {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+.console .evd .evd__head--v5 .evd__close {
+  margin-left: auto;
+}
+.console .evd .evd__as {
+  color: var(--c-seis);
+  font-weight: 700;
+}
+.console .evd .evd__facts.evd__facts--inline {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 0;
+  margin: 0;
+}
+.console .evd .evd__facts--inline > div,
+.console .evd .evd__facts--inline > div + div {
+  column-gap: 7px;
+  padding: 2px 14px;
+  border: 0;
+  border-left: 1px solid var(--c-line);
+  border-radius: 0;
+  background: none;
+}
+.console .evd .evd__facts--inline > div:first-child {
+  border-left: 0;
+}
+.console .evd .evd__facts--inline dt {
+  font-size: 11.5px;
+}
+.console .evd .evd__facts--inline dt svg,
+.console .evd .evd__facts--inline [data-level] dt svg {
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+}
+.console .evd .evd__facts--inline [data-level] dt svg {
+  padding: 8px;
+}
+.console .evd .evd__facts--inline dd {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.console .evd .evd__facts--inline dd b {
+  font-size: 16px;
+}
+.console .evd .evd__facts--inline .evd__link {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+/* the record section: tools in one wrapping row, the key one short line */
+.console .evd .rs__ctl {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  padding-top: 8px;
+  padding-bottom: 6px;
+}
+.console .evd .rs__groups {
+  margin-left: auto;
+}
+.console .evd .rs__key {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  padding-top: 4px;
+  padding-bottom: 6px;
+  white-space: nowrap;
+}
+.console .evd .rs__key .rs__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--c-ink-3);
+}
+.console .evd .rs__key .rs__hint svg {
+  width: 13px;
+  height: 13px;
+}
+.console .evd .rs__k--gap {
+  background: repeating-linear-gradient(135deg, rgb(180 35 24 / 0.55) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 1px rgb(180 35 24 / 0.5);
+}
+/* a station label is two lines: code and dam, then distance and PGA */
+.console .evd .rs__l1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.console .evd .rs__l1 .rs__code {
+  flex: none;
+  margin-bottom: 0;
+}
+.console .evd .rs__site {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .evd .rs__lab > small.num {
+  margin-top: 2px;
+}
+/* a telemetry gap, hatched across the trace where the logger held its last value */
+.console .evd .rs__gap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  background: repeating-linear-gradient(135deg, rgb(180 35 24 / 0.22) 0 3px, transparent 3px 7px);
+  box-shadow:
+    inset 1px 0 0 rgb(180 35 24 / 0.45),
+    inset -1px 0 0 rgb(180 35 24 / 0.45);
+  pointer-events: auto;
+}
+.console .evd .rs__gaptag {
+  background: var(--c-alarm-soft);
+  color: var(--c-alarm);
+}
+@media (max-width: 760px) {
+  .console .evd .evs__count {
+    display: none;
+  }
+  .console .evd .evd__facts--inline > div {
+    padding: 2px 10px;
+  }
+}
+/* v5 follow-up: one line for the key and the station groups (the groups scroll sideways when tight); the
+   close button floats on the head's corner so it never takes a row of its own */
+.console .evd .rs__key {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.console .evd .rs__key .rs__hint {
+  margin-left: 4px;
+  cursor: help;
+}
+.console .evd .rs__key .rs__groups {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  gap: 5px;
+  min-width: 0;
+  margin-left: auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.console .evd .rs__key .rs__groups button {
+  flex: none;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.console .evd .rs__key .rs__groups svg {
+  width: 12px;
+  height: 12px;
+}
+.console .evd .evd__card {
+  position: relative;
+}
+.console .evd .evd__head--v5 {
+  padding-right: 44px;
+}
+.console .evd .evd__head--v5 .evd__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  margin: 0;
+}
+/* the two-line label left the traces too flat: each trace keeps a 58px band (still well under the old
+   five-line rows) */
+.console .evd .rs__row {
+  min-height: 58px;
+}
+.console .evd .rs__plot {
+  min-height: 58px;
 }

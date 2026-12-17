@@ -74,8 +74,9 @@ const THEME_KEY = "ewim-map-theme-2";
  *  (audit, 15 Dec 2026: they overlapped at 761–900px), so opening one closes the other. */
 const NARROW = 900;
 type Range = "24h" | "7d" | "30d";
-/** the event list opens on the last 7 days (user, 15 Dec 2026); "ล้างตัวกรอง" returns here */
-const DEFAULT_RANGE: Range = "7d";
+/** the event list opens on the last 30 days, the whole mockup (user, 17 Dec 2026: "ให้ mockup ปัจจุบันคือ 30 วัน ถ้า 7 วัน
+ *  ให้น้อยลงกว่านี้ แล้ว default เป็น 30 วัน"); "ล้างตัวกรอง" returns here */
+const DEFAULT_RANGE: Range = "30d";
 type Tab = "ledger" | "events";
 
 const RANGE_MS: Record<Range, number> = {
@@ -514,6 +515,8 @@ export function Console() {
       {evOpen && quake && (
         <EventDetail
           q={quake}
+          events={quakes}
+          onPick={selectQuake}
           onClose={() => setEvOpen(false)}
           onSelectSite={selectSite}
         />
@@ -3227,6 +3230,7 @@ function SitePanel({
             <button
               key={x.instrument.id}
               role="radio"
+              data-lv={x.level}
               aria-checked={x.instrument.id === pick}
               onClick={() => setPick(x.instrument.id)}
             >
@@ -3251,7 +3255,10 @@ function SitePanel({
       ) : (
         <>
           <section className="tcard">
-            <h3>เทียบกับเกณฑ์ ICOLD</h3>
+            <h3>
+              เทียบกับเกณฑ์ ICOLD
+              <b className={`spanel__pga num lv-${r.level}`}>{fmtG(r.pga)}</b>
+            </h3>
             <PgaScale pga={r.pga} level={r.level} />
           </section>
           <section className="tcard">

@@ -20,9 +20,11 @@ import {
 } from "@/lib/ewim-data";
 import {
   AXES,
+  MECH_TEXT,
   PERIODS,
   bandpass,
   eventRecords,
+  eventSource,
   pgaOf,
   provenance,
   sa,
@@ -70,12 +72,74 @@ interface DamRow {
   computed: number;
 }
 
+/**
+ * Every event, one in focus (user, 17 Dec 2026: "ให้เเสดงรายละเอียดทุกเหตุการณ์ แต่ให้โฟกัสในแต่ละเหตุการณ์ได้";
+ * picked: a switcher strip). One row of chips, newest first: the magnitude disc in its class colour, the
+ * place and how long ago. The focused one is filled; ‹ › and the arrow keys step through them.
+ */
+function EventStrip({ events, current, onPick }: { events: Quake[]; current: string; onPick(id: string): void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const list = useMemo(() => [...events].sort((a, b) => b.time - a.time), [events]);
+  const i = list.findIndex((e) => e.id === current);
+  const go = (d: number) => {
+    const n = list[(i + d + list.length) % list.length];
+    if (n) onPick(n.id);
+  };
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  }, [current]);
+  if (list.length < 2) return null;
+  return (
+    <nav className="evs" aria-label="สลับเหตุการณ์">
+      <button type="button" className="evs__step" onClick={() => go(-1)} aria-label="เหตุการณ์ใหม่กว่า">
+        <Icon name="chevL" />
+      </button>
+      <div
+        ref={ref}
+        className="evs__list"
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") go(1);
+          else if (e.key === "ArrowLeft") go(-1);
+          else return;
+          e.preventDefault();
+        }}
+      >
+        {list.map((e) => (
+          <button
+            key={e.id}
+            type="button"
+            className="evs__chip"
+            aria-current={e.id === current ? "true" : undefined}
+            onClick={() => onPick(e.id)}
+            title={`${e.place} · M${e.mag.toFixed(1)} · ${thaiDateTime(e.time)}`}
+          >
+            <b className={`evs__mag num mag--${magClass(e.mag)}`}>{e.mag.toFixed(1)}</b>
+            <span className="evs__place">{e.place}</span>
+            <span className="evs__ago">{ago(e.time)}</span>
+          </button>
+        ))}
+      </div>
+      <span className="evs__count num" aria-hidden="true">
+        {i + 1}/{list.length}
+      </span>
+      <button type="button" className="evs__step" onClick={() => go(1)} aria-label="เหตุการณ์เก่ากว่า">
+        <Icon name="chevR" />
+      </button>
+    </nav>
+  );
+}
+
 export function EventDetail({
   q,
+  events,
+  onPick,
   onClose,
   onSelectSite,
 }: {
   q: Quake;
+  /** every event in the list, for the switcher strip */
+  events: Quake[];
+  onPick(id: string): void;
   onClose(): void;
   onSelectSite(id: string): void;
 }) {
@@ -90,6 +154,7 @@ export function EventDetail({
   }, [q.id]);
   const recs = useMemo(() => (ready === q.id ? eventRecords(q) : null), [ready, q]);
   const prov = provenance(q);
+  const src = eventSource(q);
   const R = icoldRadiusKm(q.mag);
 
   const dams = useMemo<DamRow[]>(() => {
@@ -235,9 +300,12 @@ export function EventDetail({
         }
       }}
     >
-      {/* head card: what the event was (DESIGN.md "Event detail v2"; v4, user 16 Dec 2026) */}
+      <EventStrip events={events} current={q.id} onPick={onPick} />
+      {/* head card: what the event was (DESIGN.md "Event detail v2"; v4, user 16 Dec 2026). v5 (17 Dec 2026:
+          "จัด Layout filter เเละ header ใหม่ ให้กินพื้นที่บรรทัดน้อยกว่านี้"): the five facts sit in the head's own
+          row as compact figures instead of a second row of cards */}
       <div className="evd__card">
-      <header className="evd__head">
+      <header className="evd__head evd__head--v5">
         <div className="evd__id">
           <span className={`evd__mag mag--${magClass(q.mag)}`}>
             <small>ขนาด</small>
@@ -252,23 +320,20 @@ export function EventDetail({
               ลึก {q.depthKm} กม.
               <i className="evd__sep" aria-hidden="true">·</i>
               {q.lat.toFixed(2)}°N, {q.lng.toFixed(2)}°E
+              <i className="evd__sep" aria-hidden="true">·</i>
+              {MECH_TEXT[src.mech]} แนว {src.strike}°
+              {src.aftershock && (
+                <>
+                  <i className="evd__sep" aria-hidden="true">·</i>
+                  <span className="evd__as">อาฟเตอร์ช็อก M{src.aftershock.mag.toFixed(1)} +{Math.round(src.aftershock.t)} วิ</span>
+                </>
+              )}
             </p>
           </div>
         </div>
-        <button
-          ref={closeRef}
-          className="evd__close"
-          onClick={onClose}
-          aria-label="ปิดรายละเอียดเหตุการณ์"
-        >
-          <Icon name="close" />
-        </button>
-      </header>
-      </div>
-
-      {/* the five dam-safety facts as their own small cards, each keyed to a colour by meaning
-          (user, 16 Dec 2026: "ใช้ card แบ่ง layout ... ใส่สีสันจุดต่างๆ") */}
-      <dl className="evd__facts" aria-busy={!recs} data-loading={!recs}>
+      {/* the five dam-safety facts, each keyed to a colour by meaning (user, 16 Dec 2026), now compact
+          figures in the head's row */}
+      <dl className="evd__facts evd__facts--inline" aria-busy={!recs} data-loading={!recs}>
         <div data-k="radius">
           <dt>
             <Icon name="compass" />
@@ -335,6 +400,16 @@ export function EventDetail({
           </dd>
         </div>
       </dl>
+        <button
+          ref={closeRef}
+          className="evd__close"
+          onClick={onClose}
+          aria-label="ปิดรายละเอียดเหตุการณ์"
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+      </div>
       <div className="evd__bar">
         <div
           className="evd__tabs"
@@ -845,6 +920,17 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
             ทั้งหมด
           </button>
         </div>
+      </div>
+      {/* one short line (v5, 17 Dec 2026): the key, then how to zoom behind an ⓘ */}
+      <div className="rs__key">
+        <i className="rs__k rs__k--p" /> P
+        <i className="rs__k rs__k--s" /> S คาดการณ์
+        <i className="rs__k rs__k--pga" /> PGA
+        <i className="rs__k rs__k--d" /> D5-95
+        <i className="rs__k rs__k--gap" /> ขาดช่วง
+        <span className="rs__hint" aria-label="วิธีใช้กราฟ" role="img" title="หมุนลูกกลิ้งบนกราฟเพื่อซูม · ลากเลือกช่วงได้ · ดับเบิลคลิกดูทั้งหมด · เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง">
+          <Icon name="info" />
+        </span>
         <div className="rs__groups" role="group" aria-label="กลุ่มเครื่องวัด (เขื่อน หรือโครงข่าย)">
           {groups.map(([g, n]) => (
             <button
@@ -863,14 +949,6 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
           ))}
         </div>
       </div>
-      <p className="rs__key">
-        <i className="rs__k rs__k--p" /> P
-        <i className="rs__k rs__k--s" /> S
-        <span>= เวลาที่คลื่นควรมาถึงตามแบบจำลอง (คาดการณ์)</span>
-        <i className="rs__k rs__k--pga" /> PGA
-        <i className="rs__k rs__k--d" /> ช่วง D5-95 · เรียงจากใกล้ไปไกล · แต่ละแถวปรับสเกลของตัวเอง
-        <span className="rs__hint">หมุนลูกกลิ้งบนกราฟเพื่อซูม · ลากเลือกช่วงได้ · ดับเบิลคลิกดูทั้งหมด</span>
-      </p>
       <div
         ref={rowsRef}
         className={`rs__rows${view ? " is-zoomed" : ""}`}
@@ -887,21 +965,23 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
               style={{ "--i": Math.min(ri, 14) } as React.CSSProperties}
             >
               <div className="rs__lab">
-                <b className="rs__code" data-lv={r.axes ? levelFor(pgaOf(r, def)) : "offline"}>
-                  {r.ins.code}
-                </b>
-                <small>{r.site.name}</small>
-                <small className="num">
-                  {r.deg.toFixed(1)}° · {Math.round(r.distKm)} กม.
+                {/* two lines (v5): code and dam, then distance and PGA; D5-95 is in the title */}
+                <span className="rs__l1">
+                  <b className="rs__code" data-lv={r.axes ? levelFor(pgaOf(r, def)) : "offline"}>
+                    {r.ins.code}
+                  </b>
+                  <small className="rs__site">{r.site.name}</small>
+                </span>
+                <small className="num" title={r.axes ? `D5-95 ${(r.d95 - r.d5).toFixed(1)} วินาที · ${r.deg.toFixed(1)}°` : undefined}>
+                  {Math.round(r.distKm)} กม.
+                  {r.axes ? (
+                    <>
+                      {" · "}
+                      <em className="rs__pga" data-lv={levelFor(pgaOf(r, def))}>{fmtG(pgaOf(r, def))}</em>
+                    </>
+                  ) : null}
                 </small>
-                {r.axes ? (
-                  <small className="num">
-                    PGA <em className="rs__pga" data-lv={levelFor(pgaOf(r, def))}>{g5(pgaOf(r, def))}</em> g
-                  </small>
-                ) : null}
-                {r.axes ? (
-                  <small className="num">D5-95 {(r.d95 - r.d5).toFixed(1)} วินาที</small>
-                ) : null}
+                {r.gap && <span className="rs__weak rs__gaptag">ขาดช่วง {(r.gap[1] - r.gap[0]).toFixed(0)} วิ</span>}
                 {r.axes && r.weak && (
                   <span className="rs__weak" title={`S/N ${r.snr.toFixed(1)} ต่ำกว่า 3`}>
                     สัญญาณอ่อน
@@ -918,6 +998,13 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
                         className="rs__d"
                         style={{ left: `${Math.max(0, X(r.d5))}%`, width: `${Math.min(100, X(r.d95)) - Math.max(0, X(r.d5))}%` }}
                         title={`ระยะเวลาการสั่น D5-95: ${(r.d95 - r.d5).toFixed(1)} วินาที (${r.d5.toFixed(1)}–${r.d95.toFixed(1)} วินาทีหลังเกิดเหตุ)`}
+                      />
+                    )}
+                    {r.gap && r.gap[1] > x0 && r.gap[0] < x1 && (
+                      <span
+                        className="rs__gap"
+                        style={{ left: `${Math.max(0, X(r.gap[0]))}%`, width: `${Math.min(100, X(r.gap[1])) - Math.max(0, X(r.gap[0]))}%` }}
+                        title={`สัญญาณขาดช่วง ${r.gap[0].toFixed(1)}–${r.gap[1].toFixed(1)} วินาที (เครื่องบันทึกค้างค่าเดิม)`}
                       />
                     )}
                     {inWin(0) && (
