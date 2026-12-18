@@ -6,7 +6,7 @@
 // The fill carries the ICOLD level (sites) or the magnitude class (epicentre). The glyph is white, or dark
 // ink on the light yellow fills, where white would not read.
 import type { Map as MLMap } from "maplibre-gl";
-import { MAG_CLASSES, type Level, type Site } from "@/lib/ewim-data";
+import { LEVEL_FILL, MAG_CLASSES, type Level, type Site } from "@/lib/ewim-data";
 
 export type SymbolKind = "dam" | "reservoir" | "sensor" | "quake";
 export type SiteClass = Exclude<SymbolKind, "quake">;
@@ -215,31 +215,54 @@ export const symbolId = (
  * Size still tells the magnitude and age still fades it. 40px logical, drawn at 2x; id by class index.
  */
 export const quakeDotId = (i: number) => `quake-dot-${i}`;
-function quakeDot(colour: string): ImageData {
+/**
+ * Age fades the disc in three steps that match the list's filter (user, 17 Dec 2026: "ให้มีความจางเข้ม ขึ้นอยู่กับ
+ * วันที่ผ่านมาเเล้ว"): within 24 h solid, 1–7 days a lighter fill, 7–30 days a faint fill. Only the fill fades: the
+ * edge stays, and on the oldest step it turns to a ring of the disc's own colour, so an old event still reads as
+ * a circle on the dark basemap where a dark edge would vanish. The suffix joins quakeDotId(i).
+ */
+export const QUAKE_AGES = [
+  { suffix: "", fill: 1, max: 1 },
+  { suffix: "-w", fill: 0.55, max: 7 },
+  { suffix: "-o", fill: 0.22, max: 30 },
+] as const;
+function quakeDot(colour: string, fill: number): ImageData {
   const px = 2, S = 40, cx = S / 2;
   const c = document.createElement("canvas");
   c.width = c.height = S * px;
   const g = c.getContext("2d")!;
   g.scale(px, px);
   g.save();
-  g.shadowColor = "rgba(6, 16, 28, 0.45)";
+  g.shadowColor = `rgba(6, 16, 28, ${(0.45 * fill).toFixed(2)})`;
   g.shadowBlur = 3;
   g.shadowOffsetY = 1.5;
   g.beginPath();
   g.arc(cx, cx, 15, 0, Math.PI * 2);
+  g.globalAlpha = fill;
   g.fillStyle = colour;
   g.fill();
   g.restore();
-  g.lineWidth = 1.3;
-  g.strokeStyle = "rgba(42, 29, 8, 0.75)";
-  g.stroke();
+  if (fill < 0.5) {
+    // the faint step: a ring of its own colour, outlined thinly in dark so it holds on the pale basemap too
+    g.lineWidth = 3.2;
+    g.strokeStyle = "rgba(42, 29, 8, 0.55)";
+    g.stroke();
+    g.lineWidth = 2;
+    g.strokeStyle = colour;
+    g.stroke();
+  } else {
+    g.lineWidth = 1.3;
+    g.strokeStyle = "rgba(42, 29, 8, 0.75)";
+    g.stroke();
+  }
   return g.getImageData(0, 0, c.width, c.height);
 }
 
 /** Register every symbol for one theme (idempotent). */
 export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
   MAG_CLASSES.forEach((m, i) => {
-    if (!map.hasImage(quakeDotId(i))) map.addImage(quakeDotId(i), quakeDot(m.colour), { pixelRatio: 2 });
+    for (const a of QUAKE_AGES)
+      if (!map.hasImage(quakeDotId(i) + a.suffix)) map.addImage(quakeDotId(i) + a.suffix, quakeDot(m.colour, a.fill), { pixelRatio: 2 });
   });
   for (const kind of ["dam", "reservoir", "sensor"] as const)
     for (const lv of LEVELS)
@@ -256,4 +279,23 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
     if (!map.hasImage(q))
       map.addImage(q, draw("quake", m.colour, col.ring, 0, i <= 3 ? DARK_INK : "#ffffff"), { pixelRatio: 2 });
   });
+}
+
+/**
+ * The same raised badge the map draws, as an image URL for the symbol key (user, 17 Dec 2026:
+ * "สัญลักษณ์ให้เหมือนในแผนที่ด้วย เป็น 3D"): sites in the normal level colour with no pole, the earthquake as
+ * its disc. Browser only; cached per kind.
+ */
+const keyUrls = new Map<SymbolKind, string>();
+export function symbolImageUrl(kind: SymbolKind): string {
+  const hit = keyUrls.get(kind);
+  if (hit) return hit;
+  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour, 1) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0);
+  const c = document.createElement("canvas");
+  c.width = img.width;
+  c.height = img.height;
+  c.getContext("2d")!.putImageData(img, 0, 0);
+  const url = c.toDataURL("image/png");
+  keyUrls.set(kind, url);
+  return url;
 }

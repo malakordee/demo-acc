@@ -46,9 +46,9 @@ export const DEMO_NOW = Date.UTC(2026, 11, 11, 3, 0, 0);
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 
-// ---------- sites (31 dams + 16 network stations) ----------
+// ---------- sites (37 dams + 16 network stations, 77 instruments) ----------
 
-type DamRow = [id: string, name: string, province: string, office: number, lat: number, lng: number, heightM: number, type: string, instruments: [string, string][]];
+type DamRow = [id: string, name: string, province: string, office: number, lat: number, lng: number, heightM: number | null, type: string, instruments: [string, string][]];
 
 const DAMS: DamRow[] = [
   ["huai-pa-rai", "อ่างเก็บน้ำห้วยป่าไร่", "กาญจนบุรี", 13, 14.696, 99.462, 22, "เขื่อนดิน", [["025", "สันเขื่อน"]]],
@@ -69,8 +69,8 @@ const DAMS: DamRow[] = [
   ["huai-nam-hi", "อ่างเก็บน้ำห้วยน้ำฮิ", "น่าน", 2, 18.59, 100.685, 23, "เขื่อนดิน", [["015", "สันเขื่อน"], ["016", "ฐานยันเขื่อน"]]],
   ["mae-tak", "อ่างเก็บน้ำแม่ต๊าก", "เชียงราย", 2, 19.797, 100.016, 27, "เขื่อนดิน", [["003", "สันเขื่อน"], ["004", "ฐานยันเขื่อนฝั่งซ้าย"]]],
   ["nam-chun", "อ่างเก็บน้ำน้ำจุน", "พะเยา", 2, 19.28, 100.15, 26, "เขื่อนดิน", [["012", "สันเขื่อน"], ["013", "ไหล่เขื่อน"]]],
-  ["mae-riang", "อ่างเก็บน้ำแม่เรียง", "ตาก", 2, 17.822, 99.338, 22, "เขื่อนดิน", [["008", "สันเขื่อน"]]],
-  ["kiew-lom", "เขื่อนกิ่วลม", "ลำปาง", 2, 18.523, 99.625, 27, "เขื่อนคอนกรีตแรงโน้มถ่วง", [["031", "สันเขื่อน"]]],
+  ["mae-riang", "อ่างเก็บน้ำแม่เรียง", "ตาก", 2, 17.822, 99.338, 22, "เขื่อนดิน", [["008", "สันเขื่อน"], ["MRIA", "ฐานยันเขื่อนฝั่งซ้าย"]]],
+  ["kiew-lom", "เขื่อนกิ่วลม", "ลำปาง", 2, 18.523, 99.625, 27, "เขื่อนคอนกรีตแรงโน้มถ่วง", [["031", "สันเขื่อน"], ["KELA", "ไหล่เขื่อน"]]],
   ["mae-tam", "อ่างเก็บน้ำแม่ต๋ำ", "พะเยา", 2, 19.005, 99.941, 25, "เขื่อนดิน", [["014", "ฐานยันเขื่อน"]]],
   ["huai-mae-sot", "อ่างเก็บน้ำห้วยแม่สอดตอนบน", "ตาก", 4, 16.716, 98.642, 34, "เขื่อนดิน", [["DS02", "สันเขื่อน"], ["DS03", "ไหล่เขื่อน"]]],
   ["krasiao", "เขื่อนกระเสียว", "สุพรรณบุรี", 12, 14.837, 99.664, 32, "เขื่อนดิน", [["021", "สันเขื่อน"]]],
@@ -82,6 +82,16 @@ const DAMS: DamRow[] = [
   ["khun-dan", "เขื่อนขุนด่านปราการชล", "นครนายก", 9, 14.309, 101.32, 93, "เขื่อนคอนกรีตบดอัด (RCC)", [["DS06", "สันเขื่อน"], ["DS07", "ไหล่เขื่อน"]]],
   ["huai-lam-sai", "อ่างเก็บน้ำห้วยลำทราย", "กาญจนบุรี", 13, 13.877, 99.18, 18, "เขื่อนดิน", [["022", "สันเขื่อน"]]],
   ["huai-so", "อ่างเก็บน้ำห้วยซ้อ", "เชียงราย", 2, 20.018, 100.235, 21, "เขื่อนดิน", [["030", "สันเขื่อน"]]],
+  // the rest of the kb register's EWIM instruments (user, 17 Dec 2026: "ใช้ 77 ตาม kb"; kb "EWIM: เครื่องวัดในภาคสนาม",
+  // column "EWIM project" ✅). Codes are the kb's; positions and crest coordinates from the EWIM V1 database
+  // (geosig_info, where these were still marked inactive); heights from RID MIS in the kb ("EWIM: แผนตั้งค่า
+  // เครื่องวัดใหม่"). แม่พริก (ผาวิ่งชู้) has no height in any source, so none is shown.
+  ["mae-chai", "อ่างเก็บน้ำแม่ใจ", "พะเยา", 2, 19.385, 99.739, 33.5, "เขื่อนดิน", [["MAJD", "สันเขื่อน"], ["MAJA", "ไหล่เขื่อน"]]],
+  ["mae-thok", "อ่างเก็บน้ำแม่ทก", "ลำปาง", 2, 17.827, 99.357, 12, "เขื่อนดิน", [["MTOD", "สันเขื่อน"], ["MTOA", "ฐานยันเขื่อน"]]],
+  ["mae-wa", "อ่างเก็บน้ำแม่วะ", "ลำปาง", 2, 18.053, 99.49, 24, "เขื่อนดิน", [["MAWD", "สันเขื่อน"], ["MAWA", "ฐานยันเขื่อนฝั่งซ้าย"]]],
+  ["mae-phrik", "อ่างเก็บน้ำแม่พริก (ผาวิ่งชู้)", "ลำปาง", 2, 17.501, 99.069, null, "เขื่อนดิน", [["MAPD", "สันเขื่อน"]]],
+  ["nam-haeng", "อ่างเก็บน้ำน้ำแหง", "น่าน", 2, 18.327, 100.681, 30, "เขื่อนดิน", [["NAMHD", "สันเขื่อน"]]],
+  ["khwae-noi", "เขื่อนแควน้อยบำรุงแดน", "พิษณุโลก", 3, 17.184, 100.415, 75, "เขื่อนหินถมดาดหน้าคอนกรีต", [["KND", "สันเขื่อน"]]],
 ];
 
 type NetRow = [code: string, network: string, name: string, province: string, office: number, lat: number, lng: number];
@@ -93,7 +103,8 @@ const NETWORK: NetRow[] = [
   // demo positions: no station closer than ~15 km to another site, so no two symbols sit on each other
   // (user, 14 Dec 2026; Geo04 stood 0.5 km from the แม่ต๊าก dam, Geo13 and Geo16 ~9 km from their dams)
   ["Geo04", "โครงข่ายแม่สรวย", "สถานีแม่ต๊าก", "เชียงราย", 2, 19.95, 99.86],
-  ["Geo05", "โครงข่ายแควน้อย", "สถานีแควน้อย", "พิษณุโลก", 3, 17.184, 100.412],
+  // demo position ~16 km off: its real spot is 0.3 km from the แควน้อยบำรุงแดน dam (KND, added 17 Dec 2026)
+  ["Geo05", "โครงข่ายแควน้อย", "สถานีแควน้อย", "พิษณุโลก", 3, 17.32, 100.36],
   ["Geo06", "โครงข่ายแควน้อย", "โครงการชลประทานเพชรบูรณ์", "เพชรบูรณ์", 3, 16.455, 101.092],
   ["Geo07", "โครงข่ายแควน้อย", "สถานีผาจุก", "อุตรดิตถ์", 3, 17.643, 100.267],
   ["Geo08", "โครงข่ายแควน้อย", "สถานีห้วยน้ำรี", "อุตรดิตถ์", 3, 17.887, 100.355],
@@ -120,7 +131,7 @@ export const SITES: Site[] = [];
 export const INSTRUMENTS: Instrument[] = [];
 
 for (const [id, name, province, office, lat, lng, heightM, type, ins] of DAMS) {
-  SITES.push({ id, name, kind: "dam", province, office: `สชป.${office}`, lat, lng, heightM, type });
+  SITES.push({ id, name, kind: "dam", province, office: `สชป.${office}`, lat, lng, heightM: heightM ?? undefined, type });
   ins.forEach(([code, position], i) => {
     const key = `${id}:${code}`;
     // spread instruments of one dam a few hundred metres apart (crest / abutment / toe)
@@ -229,11 +240,12 @@ const BIG: { id?: string; place: string; lat: number; lng: number; depthKm: numb
   { place: "อ.พร้าว จ.เชียงใหม่", lat: 19.38, lng: 99.18, depthKm: 9, mag: 4.9, daysAgo: 3.2, source: "TMD" },
   { place: "อ.ศรีสวัสดิ์ จ.กาญจนบุรี", lat: 14.9, lng: 99.02, depthKm: 7, mag: 4.6, daysAgo: 7.6, source: "TMD" },
   { place: "ภาคเหนือของประเทศเวียดนาม", lat: 21.55, lng: 103.2, depthKm: 12, mag: 3.9, daysAgo: 17.5, source: "EMSC" },
-  // the mockup shows one alarm (user, 17 Dec 2026: "ให้ mockup มีเตือนภัย 1 ด้วย"): a shallow M5.6 about 1.4 km
-  // from เขื่อนกิ่วลม this morning. Its only instrument is on the crest (0.36 g); the dam is judged at the
-  // foundation (×0.85/1.3 ≈ 0.23 g), so it is over 0.2 g too and the dam turns red with its sensor (user,
-  // 17 Dec 2026: "ทำไม sensor แดงแต่เขื่อนไม่แดง", when an M5.2 left the foundation at 0.15 g)
-  { id: "q-kiewlom", place: "อ.เมืองปาน จ.ลำปาง", lat: 18.535, lng: 99.63, depthKm: 4, mag: 5.6, daysAgo: 0.21, source: "TMD" },
+  // the mockup shows exactly one alarm (user, 17 Dec 2026: "ให้ mockup มีเตือนภัย 1 ด้วย", then "ย้ายให้เหลือ 1"): a
+  // shallow M5.5 on the พะเยา fault about 1.5 km from อ่างเก็บน้ำแม่ต๋ำ this morning. The dam's one instrument
+  // stands on its abutment (ฐานยันเขื่อน), so the dam is judged on that reading as is (0.28 g) and dam and
+  // sensor turn red together. It sat by เขื่อนกิ่วลม before, but กิ่วลม gained a second instrument (KELA, kb
+  // register) 100 m from the first, and both went over 0.2 g: two alarms
+  { id: "q-maetam", place: "อ.เมืองพะเยา จ.พะเยา", lat: 19.015, lng: 99.95, depthKm: 3, mag: 5.5, daysAgo: 0.21, source: "TMD" },
 ];
 
 function makeQuakes(): Quake[] {

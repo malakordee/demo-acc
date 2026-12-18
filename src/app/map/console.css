@@ -9783,7 +9783,7 @@ button.qcard:hover:not(.is-sel) {
 }
 .console .evd .evd__card .evd__sep {
   font-style: normal;
-  color: rgb(19 38 61 / 0.35);
+  color: var(--c-ink-3); /* was navy at 35%, 2.1:1: the facts it parts read as one line */
   margin: 0 7px;
 }
 .console .evd .evd__card .evd__close {
@@ -12831,7 +12831,7 @@ button.qcard:hover:not(.is-sel) {
   --ax: var(--c-blue);
 }
 .console .spanel .wave__row:nth-child(2) {
-  --ax: #0e8a7d;
+  --ax: #0b766c; /* a step deeper than #0e8a7d (4.2:1 on white) so its label reads at 5.4:1 */
 }
 .console .spanel .wave__row:nth-child(3) {
   --ax: #7a3fb8;
@@ -12930,8 +12930,10 @@ button.qcard:hover:not(.is-sel) {
 .console .evd .evs__mag.mag--1 { --mag: #f0d200; }
 .console .evd .evs__mag.mag--2 { --mag: #f2b400; }
 .console .evd .evs__mag.mag--3 { --mag: #d99a26; }
-.console .evd .evs__mag.mag--4 { --mag: #fb8a00; color: #fff; }
-.console .evd .evs__mag.mag--5 { --mag: #ff5a00; color: #fff; }
+/* the two strongest classes kept the dark figure too (17 Dec 2026 contrast pass): white on #fb8a00 is 2.3:1
+   and on #ff5a00 3.1:1, the dark brown is 5:1 and more, as on every other medallion */
+.console .evd .evs__mag.mag--4 { --mag: #fb8a00; }
+.console .evd .evs__mag.mag--5 { --mag: #ff5a00; }
 .console .evd .evs__place {
   overflow: hidden;
   min-width: 0;
@@ -13165,4 +13167,592 @@ button.qcard:hover:not(.is-sel) {
 }
 .console .evd .rs__plot {
   min-height: 58px;
+}
+
+/* the mouse hint, larger (user, 17 Dec 2026: "ให้แนะนำใหญ่กว่านี้ เเล้วสัญลักษณ์เลื่อนขึ้นบน ลองจัด layout ให้ดูดี
+   สมดุล"): with the symbol key moved up top, the foot of the map is the hint's alone, so it grows to a
+   clear, readable band centred on the open map */
+@media (min-width: 761px) {
+  .console .mh {
+    gap: 28px;
+    padding: 16px 16px 16px 28px;
+    border-radius: 22px;
+    bottom: 32px;
+  }
+  .console .mh__item {
+    gap: 16px;
+  }
+  .console .mh__art {
+    width: 60px;
+    height: 70px;
+  }
+  .console .mh__mouse {
+    width: 44px;
+    height: 62px;
+  }
+  .console .mh__arr {
+    inset: auto -14px 6px -14px;
+  }
+  .console .mh__arr svg {
+    width: 20px;
+    height: 20px;
+  }
+  .console .mh__txt b {
+    font-size: 17px;
+  }
+  .console .mh__txt span {
+    font-size: 14px;
+  }
+  .console .mh__sep {
+    height: 50px;
+  }
+  .console .mh__ok {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* the symbol key, narrower (user, 17 Dec 2026: "ลองจัดให้ความกว้างน้อยกว่านี้ได้ไหม"): 236px, just past the
+   longest name; the earthquake row breaks into a name and a note under it */
+@media (min-width: 761px) {
+  .console .symdock {
+    width: 236px;
+  }
+}
+.console .skey__two {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* the key's badges are the map's own images (36×40 for a site, its contact shadow under it; 40×40 for the
+   earthquake disc), shown at the map's size so the key and the map read the same */
+.console .skey__sw .sym--img,
+.console .sym--img {
+  width: 34px;
+  height: auto;
+  margin: -2px 0 -4px;
+  -webkit-user-drag: none;
+}
+.console .skey__sw .sym--img.sym--quake {
+  width: 36px;
+  margin: -4px -2px;
+}
+.console .skey__sw {
+  width: 36px;
+}
+
+/* one card per group (user, 17 Dec 2026: "ใส่ card ครอบ แผ่นดินไหว เเละเครื่องวัดด้วย"): the earthquake and the
+   instruments each sit in their own card instead of one card split by a rule */
+.console .symdock .skey {
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.console .symdock .skey__sec {
+  padding: 10px 12px 8px;
+  border: 1px solid #e3e8ee;
+  border-radius: 14px;
+  background: var(--c-surface);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.05);
+}
+.console .symdock .skey__sec + .skey__sec {
+  padding-top: 10px;
+  border-top: 1px solid #e3e8ee;
+}
+
+/* even rows (user, 17 Dec 2026: "จัด layout เว้นระยะห่างระหว่างบรรทัดให้สมดุล"): every badge sits in the same
+   34×32 box, centred on the badge itself (the site images carry their contact shadow below, so they hang
+   out of the box rather than pushing the row down); each name stays on one line and the key widens to
+   the longest one instead of wrapping it */
+@media (min-width: 761px) {
+  .console .symdock {
+    width: max-content;
+    min-width: 236px;
+    max-width: 300px;
+  }
+}
+.console .symdock .skey__row {
+  gap: 10px;
+  min-height: 36px;
+  white-space: nowrap;
+}
+.console .symdock .skey__rows,
+.console .symdock .skey__sec {
+  display: flex;
+  flex-direction: column;
+}
+.console .symdock .skey__sec h4 {
+  margin: 0 0 4px;
+}
+.console .symdock .skey__sw {
+  position: relative;
+  width: 34px;
+  height: 32px;
+}
+.console .symdock .skey__sw .sym--img {
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 34px;
+  height: auto;
+  margin: 0;
+}
+.console .symdock .skey__sw .sym--img.sym--quake {
+  left: -1px;
+  top: -2px;
+  width: 36px;
+  margin: 0;
+}
+.console .symdock .skey__two {
+  white-space: nowrap;
+  line-height: 1.35;
+}
+
+/* lifted over the event brief, the mouse hint also sits above the floating keys and panes it may cross */
+.console .mh[data-on] {
+  z-index: 45;
+}
+
+/* ================================================================
+   Waveform reveal and hover, true to both themes (user, 17 Dec 2026: "ไม่เอาพื้นหลังขาว ทั้ง animation ตอนเเรก
+   เเละตอน hover เมาส์ ปรับให้ดูดีกว่านี้"). The reveal used a white sheet (.rs__plot::after) that shrank off
+   each trace, and the hovered row turned #f8fafc: both read as white blocks on the dark card. Now the
+   trace draws itself from the left (clip-path), led by a soft band of its own colour that runs ahead of
+   it like a recorder's pen and fades at the end; the hovered row takes a faint wash of the trace colour.
+   ================================================================ */
+.console .evd .rs__plot svg {
+  animation: rs-draw 1.25s cubic-bezier(0.45, 0.05, 0.25, 1) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.console .evd .rs__plot::after {
+  inset: 0;
+  width: auto;
+  background: linear-gradient(
+    90deg,
+    transparent calc(100% - 40px),
+    color-mix(in srgb, var(--c-seis) 18%, transparent) calc(100% - 3px),
+    color-mix(in srgb, var(--c-seis) 75%, transparent) 100%
+  );
+  transform: translateX(-100%);
+  transform-origin: 0 50%;
+  animation: rs-pen 1.25s cubic-bezier(0.45, 0.05, 0.25, 1) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+@keyframes rs-pen {
+  0% {
+    transform: translateX(-100%);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+}
+.console .evd .rs__row:hover .rs__plot {
+  background: color-mix(in srgb, var(--c-seis) 7%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .evd .rs__plot svg {
+    animation: none;
+  }
+  .console .evd .rs__plot::after {
+    display: none;
+  }
+}
+
+/* ================================================================
+   Event detail switcher: a filter and "all events" (user, 17 Dec 2026: "เพิ่มปุ่มเล็กๆให้ FIlter เหมือนหน้าเเรก
+   เเละ ปุ่มให้เลือกเหตุการณ์ทั้งหมด"). Two small pills close the strip after a hairline, the steppers'
+   height: "ทั้งหมด" with the count opens a menu of every event; the filter pill names what the list shows,
+   as the list's own filter button does, fills blue when narrowed, and opens the same filter panel.
+   ================================================================ */
+.console .evd .evs {
+  position: relative;
+}
+.console .evd .evs__step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.console .evd .evs__step:disabled:hover {
+  border-color: var(--c-line);
+}
+.console .evd .evs__div {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: var(--c-line);
+}
+.console .evd .evs__tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px 0 9px;
+  border: 1px solid var(--c-line);
+  border-radius: 9999px;
+  background: var(--c-surface);
+  color: var(--c-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.console .evd .evs__tool svg {
+  width: 15px;
+  height: 15px;
+  color: var(--c-blue);
+}
+.console .evd .evs__tool b {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: var(--c-blue-soft);
+  color: var(--c-blue);
+  font-size: 11.5px;
+  text-align: center;
+}
+.console .evd .evs__tool:hover,
+.console .evd .evs__tool[aria-expanded="true"] {
+  border-color: var(--c-blue);
+  color: var(--c-ink);
+}
+.console .evd .evs__tool--filter.is-on {
+  border-color: var(--c-blue);
+  background: var(--c-blue);
+  color: var(--c-on-blue);
+}
+.console .evd .evs__tool--filter.is-on svg {
+  color: currentColor;
+}
+.console .evd .evs__tool:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
+}
+.console .evd .evs__none {
+  align-self: center;
+  padding: 0 6px;
+  color: var(--c-ink-3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+/* the popovers hang from the strip's right end, over the detail, with the panes' hairline and shadow */
+.console .evd .evs__pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  animation: evs-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes evs-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.console .evd .evs__pop--filter {
+  display: block;
+  width: 340px;
+  margin: 0;
+}
+.console .evd .evs__pop--filter .qpanel {
+  max-height: min(560px, calc(100dvh - 220px));
+}
+.console .evd .evs__pop--all {
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  max-height: min(460px, calc(100dvh - 220px));
+  overflow: hidden;
+  border: 1px solid var(--c-line);
+  border-radius: 16px;
+  background: var(--c-surface);
+  box-shadow: 0 14px 34px rgb(var(--rgb-shade) / 0.28);
+}
+.console .evd .evs__pophead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 8px;
+  border-bottom: 1px solid var(--c-line);
+  color: var(--c-ink);
+  font-size: 14px;
+}
+.console .evd .evs__pophead span {
+  color: var(--c-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+.console .evd .evs__menu {
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.console .evd .evs__menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--c-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.console .evd .evs__menu button:hover {
+  background: rgb(var(--rgb-shade) / 0.06);
+}
+.console .evd .evs__menu button[aria-current="true"] {
+  background: var(--c-blue-soft);
+  box-shadow: inset 3px 0 0 var(--c-blue);
+}
+.console .evd .evs__menu button:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: -2px;
+}
+.console .evd .evs__menu .evs__mag {
+  width: 30px;
+  height: 30px;
+  font-size: 12px;
+}
+.console .evd .evs__mplace {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .evd .evs__mplace small {
+  color: var(--c-ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.console .evd .evs__menu .evs__ago {
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .evd .evs__pop {
+    animation: none;
+  }
+}
+
+/* ================================================================
+   Every event at once (user, 17 Dec 2026: "มีปุ่มซ้ายสุดให้กดเลือก ทั้งหมด คือเเสดงรายละเอียดทุกเครื่องวัด แต่ถ้า
+   เลือกเหตุการณ์ไหน ให้เเสดงข้อมูลเฉพาะที่เกี่ยวกับเหตุการณ์นั้นๆ"). The strip opens on a "ทั้งหมด" chip; picked,
+   the head counts the events in a blue disc where the magnitude sits, and the tables give each instrument
+   and dam its highest reading with the event behind it, one press from that event alone.
+   ================================================================ */
+.console .evd .evs__chip--all {
+  flex: none;
+  padding-left: 4px;
+}
+.console .evd .evs__allnum {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 25px;
+  height: 25px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: var(--c-blue-soft);
+  color: var(--c-blue);
+  font-size: 11px;
+  font-weight: 800;
+}
+.console .evd .evs__chip--all[aria-current="true"] .evs__allnum {
+  background: rgb(255 255 255 / 0.22);
+  color: inherit;
+}
+.console .evd .evd__mag.evd__mag--all {
+  background: var(--c-blue);
+  box-shadow: none;
+  color: var(--c-on-blue);
+}
+.console .evd .evd__mag.evd__mag--all :is(small, b) {
+  color: var(--c-on-blue);
+}
+/* the event behind a reading, in the all-events tables: its disc and place, a press focuses it */
+.console .evd .evt__ev {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  padding: 3px 10px 3px 3px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: none;
+  color: var(--c-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.console .evd .evt__ev > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+.console .evd .evt__ev small {
+  display: inline;
+  max-width: none;
+  color: var(--c-ink-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+.console .evd .evt__ev:hover {
+  border-color: var(--c-blue);
+  background: var(--c-blue-soft);
+}
+.console .evd .evt__ev:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
+}
+.console .evd .evt--all td {
+  white-space: nowrap;
+}
+.console .evd .evt--all td small {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .evd .evt--all td small {
+  max-width: 180px;
+}
+.console .evd .evt--all .evt__ev {
+  max-width: 220px;
+}
+.console .evd .evt--all .evt__ev {
+  max-width: 196px;
+}
+.console .evd .evt--all th,
+.console .evd .evt--all td {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.console .evd .evt--all th:first-child,
+.console .evd .evt--all td:first-child {
+  padding-left: 16px;
+}
+.console .evd .evt--all .evt__track {
+  width: 40px;
+}
+
+/* ================================================================
+   Record section v6 (user, 17 Dec 2026: "กราฟไม่เอา scroll mouse เพื่อซูมเเละคลิกซ้าย + ลาก ให้มีปุ่มกดซูมแต่ละอัน /
+   Default เวลาแสดงกราฟ อยากให้รูปคลื่นดูชัดเเละสวยกว่านี้ ตอนนี้เล็กเเล้วมองทับกันไปหมด"). The default window fits
+   the shaking; rows are taller with a little air between traces; the line is a touch heavier. Each row's
+   zoom buttons float at its right end, shown on pointing at the row or focusing a button (always on touch). */
+.console .evd .rs__row,
+.console .evd .rs__plot {
+  min-height: 84px;
+}
+.console .evd .rs__plot svg {
+  inset: 8px 0;
+  height: calc(100% - 16px);
+}
+.console .evd .rs__plot polyline {
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+.console .evd .rs__plot {
+  cursor: default;
+}
+.console .evd .rs__row {
+  min-height: 84px;
+}
+
+/* the instrument the dam pane shows, ringed in the picked dam's fan (user, 17 Dec 2026: "กดเลือกแล้ว รายละเอียด
+   เปลี่ยนตามด้วย"): a ring in the console blue with a soft halo, the triangle a step larger */
+.fan__ins.is-sel svg {
+  transform: scale(1.14);
+}
+.fan__ins.is-sel::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: 2px solid #0b4a8f;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgb(11 74 143 / 0.18);
+  pointer-events: none;
+}
+.fan--dark .fan__ins.is-sel::before {
+  border-color: #8bbcf5;
+  box-shadow: 0 0 0 4px rgb(139 188 245 / 0.22);
+}
+
+/* the tab bar's dropdown (นิยาม PGA) hangs over the body: the bar sits above everything in the body,
+   including the traces' sticky controls (z-index 7), or the open list slid under them */
+.console .evd .evd__bar {
+  position: relative;
+  z-index: 12;
+}
+
+/* the time axis scrolls (user, 17 Dec 2026: "กราฟ เลื่อนดูกราฟที่หายไปไม่ได้"): a slim native scrollbar
+   over the traces' column, sized to the shown share of the whole record; hidden when all of it shows */
+.console .evd .rs__bar {
+  overflow-x: auto;
+  overflow-y: hidden;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-ink-3) 14%, transparent);
+}
+.console .evd .rs__bar::-webkit-scrollbar {
+  height: 10px;
+}
+.console .evd .rs__bar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.console .evd .rs__bar::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-ink-3) 75%, transparent) padding-box;
+}
+.console .evd .rs__bar::-webkit-scrollbar-thumb:hover,
+.console .evd .rs__bar::-webkit-scrollbar-thumb:active {
+  background-color: var(--c-seis, #2f6fd1);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .console .evd .rs__bar {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--c-ink-3) 75%, transparent) transparent;
+  }
+}
+.console .evd .rs__bar > div {
+  height: 1px;
+}
+.console .evd .rs__bar[data-off] {
+  visibility: hidden;
+}
+.console .evd .rs__bar:focus-visible {
+  outline: 2px solid var(--c-accent, #1f6feb);
+  outline-offset: 1px;
 }

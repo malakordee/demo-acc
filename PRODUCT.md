@@ -28,7 +28,7 @@ It replaces the old site at ewim.rid.go.th.
 
 ## Positioning
 
-The site measures shaking at the dams themselves: there are 66 strong-motion instruments across 37 dams and reservoirs. Generic earthquake feeds only report the epicentre. EWIM reports what each dam felt.
+The site measures shaking at the dams themselves: the demo carries the 77 strong-motion instruments that the kb register ("EWIM: เครื่องวัดในภาคสนาม") marks as in the EWIM project, at 37 dams and reservoirs and 16 network stations (17 Dec 2026; the old site counted 66). Generic earthquake feeds only report the epicentre. EWIM reports what each dam felt.
 
 ## Operating Context
 

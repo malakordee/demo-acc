@@ -7,7 +7,7 @@ import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
 import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
-import { W as IMG_W, GLYPH, SHAPE, WATCH_INK, quakeDotId, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
+import { W as IMG_W, GLYPH, SHAPE, WATCH_INK, quakeDotId, QUAKE_AGES, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
 
@@ -347,7 +347,8 @@ const SYMBOL_COLOURS: Record<Theme, SymbolColours> = {
   dark: { ...LEVEL_FILL, ring: "#ffffff" },
 };
 
-// quake dots: colour by magnitude class, older events fade (24 h solid, 7 d lighter, 30 d faint)
+// quake dots: colour by magnitude class. The visible disc (quake-mark) fades by age in its icon (QUAKE_AGES);
+// AGE_OPACITY still dims the plain circle under it and the selected event's ripples
 const MAG_COLOUR = ["step", ["get", "mag"], MAG_CLASSES[0].colour, ...MAG_CLASSES.slice(1).flatMap((m) => [m.min, m.colour])] as unknown as string;
 const AGE_OPACITY = ["step", ["get", "age"], 0.95, DAY, 0.82, 7 * DAY, 0.55] as unknown as number;
 
@@ -634,9 +635,14 @@ const PROVINCE_AREAS: GeoJSON.FeatureCollection = {
 
 // Every earthquake is one solid disc in its magnitude-class colour (user, 17 Dec 2026: "วงกลม แค่วงเดียวพอ
 // เเละมีสีเหมือนเดิม"), sized by magnitude, with a pulse of the same colour (.qsoft). The theme stays in the
-// signature because the theme effect resets the icon through it.
-const quakeIcon = (_theme: Theme) =>
-  ["step", ["get", "mag"], quakeDotId(0), ...MAG_CLASSES.slice(1).flatMap((m, i) => [m.min, quakeDotId(i + 1)])] as unknown as string;
+// signature because the theme effect resets the icon through it. `aged` picks the disc's age step (QUAKE_AGES);
+// the selected event (quake-epi) always draws solid, however old.
+const quakeIcon = (_theme: Theme, aged = true) => {
+  const byMag = ["step", ["get", "mag"], quakeDotId(0), ...MAG_CLASSES.slice(1).flatMap((m, i) => [m.min, quakeDotId(i + 1)])];
+  if (!aged) return byMag as unknown as string;
+  const byAge = ["step", ["get", "age"], QUAKE_AGES[0].suffix, ...QUAKE_AGES.slice(1).flatMap((a, i) => [QUAKE_AGES[i].max * DAY, a.suffix])];
+  return ["concat", byMag, byAge] as unknown as string;
+};
 /** Disc size by magnitude (USGS steps roughly 6–26px), scaled a little with zoom. */
 const QUAKE_SIZE_STOPS: [number, number][] = [[1.5, 0.4], [3, 0.52], [4, 0.64], [5, 0.78], [6, 0.92], [7, 1.08], [8, 1.26]];
 const QUAKE_SIZE_BY_MAG = ["interpolate", ["linear"], ["get", "mag"], ...QUAKE_SIZE_STOPS.flat()];
@@ -714,10 +720,13 @@ export function MapView(props: {
   /** no event is selected: every event's symbol is on the map */
   showAllQuakes: boolean;
   selectedSiteId: string | null;
+  /** the instrument shown in the dam pane: ringed in the picked dam's fan */
+  selectedInsId?: string | null;
   padding: { top: number; left: number; right: number; bottom: number };
   reducedMotion: boolean;
   onSelectQuake(id: string): void;
-  onSelectSite(id: string): void;
+  /** a dam, and the instrument on it when one was pressed */
+  onSelectSite(id: string, insId?: string): void;
   onReady(api: MapApi): void;
   /** the opening flight has landed (or the user took over): the panels may come in now */
   onLanded?(): void;
@@ -1205,7 +1214,8 @@ export function MapView(props: {
           "icon-pitch-alignment": "viewport",
           "symbol-sort-key": ["get", "mag"],
         },
-        paint: { "icon-opacity": AGE_OPACITY },
+        // age lives in the icon itself (QUAKE_AGES: the fill fades, the edge stays), not in icon-opacity
+        paint: { "icon-opacity": 1 },
       });
       map.addLayer({
         id: "quake-epi",
@@ -1213,7 +1223,7 @@ export function MapView(props: {
         source: "quakes",
         filter: ["==", ["get", "id"], ""],
         layout: {
-          "icon-image": quakeIcon(latest.current.theme),
+          "icon-image": quakeIcon(latest.current.theme, false),
           "icon-size": QUAKE_SIZE,
           "icon-anchor": "center",
           "icon-allow-overlap": true,
@@ -1468,6 +1478,7 @@ export function MapView(props: {
           const b = document.createElement("button");
           b.type = "button";
           b.className = "fan__ins";
+          b.dataset.ins = r.instrument.id;
           b.style.setProperty("--x", `${x}px`);
           b.style.setProperty("--y", `${y}px`);
           b.style.setProperty("--i", String(i));
@@ -1479,7 +1490,7 @@ export function MapView(props: {
           b.addEventListener("click", (ev) => {
             ev.stopPropagation();
             closeFan();
-            latest.current.onSelectSite(siteId);
+            latest.current.onSelectSite(siteId, r.instrument.id);
           });
           el.append(b);
         });
@@ -1665,7 +1676,8 @@ export function MapView(props: {
       });
       map.on("click", "ins-dot", (e) => {
         const f = e.features?.[0];
-        if (f) latest.current.onSelectSite((f.properties as { siteId: string }).siteId);
+        const pr = f?.properties as { siteId: string; id?: string } | undefined;
+        if (pr) latest.current.onSelectSite(pr.siteId, pr.id);
       });
       for (const id of ["quake-dot", "quake-mark"])
         map.on("click", id, (e) => {
@@ -1771,7 +1783,7 @@ export function MapView(props: {
     };
   }, []);
 
-  const { theme, basemap, layers, quakes, readings, now, selectedQuake, showAllQuakes, selectedSiteId, reducedMotion } = props;
+  const { theme, basemap, layers, quakes, readings, now, selectedQuake, showAllQuakes, selectedSiteId, selectedInsId, reducedMotion } = props;
 
   // the covered edges change at the layout breakpoints
   const { top, left, right, bottom } = props.padding;
@@ -1815,7 +1827,7 @@ export function MapView(props: {
     map.setPaintProperty("ins-dot", "circle-stroke-color", ["match", ["get", "level"], "offline", p.offline, p.stroke]);
     for (const id of [...SITE_ICON_LAYERS, "sel-lift-sites"]) map.setLayoutProperty(id, "icon-image", siteIcon(theme, latest.current.layers.columns));
     map.setLayoutProperty("site-cluster", "icon-image", clusterIcon(theme));
-    map.setLayoutProperty("quake-epi", "icon-image", quakeIcon(theme));
+    map.setLayoutProperty("quake-epi", "icon-image", quakeIcon(theme, false));
     map.setLayoutProperty("quake-mark", "icon-image", quakeIcon(theme));
     for (const src of ["sites", "readings"]) {
       map.setLayoutProperty(`sel-beam-${src}`, "icon-image", `sel-beam-${theme}`);
@@ -1985,6 +1997,8 @@ export function MapView(props: {
       place(selectedQuake, el);
     } else if (showAllQuakes)
       for (const q of quakes) {
+        // only events of the last 24 h pulse (user, 17 Dec 2026), so what just happened moves and older ones rest
+        if (now - q.time >= DAY) continue;
         // a pulse like อุทกเหนือ's station dots (user, 17 Dec 2026: "เป็นคลื่นออกมา คล้ายอุทกเหนือ"): a disc in the
         // magnitude colour, 12px past the dot each side, swelling from 0.4x to 1.6x and fading
         let colour: string = MAG_CLASSES[0].colour;
@@ -1999,7 +2013,7 @@ export function MapView(props: {
         place(q, el);
       }
     return () => markers.forEach((m) => m.remove());
-  }, [ready, selectedQuake, showAllQuakes, quakes]);
+  }, [ready, selectedQuake, showAllQuakes, quakes, now]);
 
   // shaking field of the selected event
   const shakeOn = layers.heat === "shake";
@@ -2022,6 +2036,13 @@ export function MapView(props: {
     pinIn.current = { readings, theme };
     if (selectedSiteId) pinFanRef.current(selectedSiteId, true);
   }, [ready, readings, theme, selectedSiteId]);
+
+  // the instrument the dam pane shows wears a ring in the picked dam's fan (user, 17 Dec 2026: "กดเลือกแล้ว
+  // รายละเอียด เปลี่ยนตามด้วย"); runs after the fan is built or rebuilt
+  useEffect(() => {
+    for (const b of document.querySelectorAll<HTMLElement>(".fan--pinned .fan__ins"))
+      b.classList.toggle("is-sel", !!selectedInsId && b.dataset.ins === selectedInsId);
+  }, [ready, selectedSiteId, selectedInsId, readings, theme]);
 
   // selected site
   useEffect(() => {

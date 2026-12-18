@@ -180,10 +180,10 @@
 
 /* ---------- text written in light-theme colours ---------- */
 /* magnitude medallions are bright data colours in both themes: their figures stay dark navy */
-.console[data-theme="dark"] :is(.qcard__mag, .ebrief__mag, .mag, .evd__mag) {
+.console[data-theme="dark"] :is(.qcard__mag, .ebrief__mag, .mag, .evd__mag, .mt__mag, .evrow__mag) {
   color: #13263d;
 }
-.console[data-theme="dark"] :is(.qcard__mag, .ebrief__mag, .mag, .evd__mag) :is(small, b, span, .num) {
+.console[data-theme="dark"] :is(.qcard__mag, .ebrief__mag, .mag, .evd__mag, .mt__mag, .evrow__mag) :is(small, b, span, .num) {
   color: #13263d;
 }
 /* headings and small blue labels that were set in the light theme's dark blue */
@@ -459,4 +459,66 @@
 .console[data-theme="dark"] .ebrief__close:focus-visible {
   outline: 2px solid var(--c-blue);
   outline-offset: 2px;
+}
+
+/* ---------- contrast pass over the event detail (user, 17 Dec 2026: "ตรวจสอบทุกจุด 2ธีม ปรับให้ถูก สีให้ถูก UX") ---------- */
+/* the picked event in the switcher strip is filled with the dark theme's light blue: its words go deep navy
+   (white on #8bbcf5 was 2:1) */
+.console[data-theme="dark"] .evd .evs__chip[aria-current="true"] {
+  color: #0b1a2e;
+}
+.console[data-theme="dark"] .evd .evs__chip[aria-current="true"] .evs__ago {
+  color: rgb(11 26 46 / 0.78);
+}
+/* the dots between the head's facts were the light theme's navy, invisible on the navy card */
+.console[data-theme="dark"] .evd .evd__card .evd__sep {
+  color: var(--c-ink-3);
+}
+/* "สัญญาณอ่อน" sat on the light theme's pale grey chip in pale text: a faint navy step instead */
+.console[data-theme="dark"] .rs__weak {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--c-ink-2);
+}
+/* the tables' hovered row was the light theme's #f4f8fc: on the dark card it turned into a white bar that
+   swallowed its pale figures (1.1:1). A faint light step marks it instead */
+.console[data-theme="dark"] .evt tbody tr:hover td {
+  background: rgb(255 255 255 / 0.06);
+}
+/* the dam pane's three-axis wave: the light theme's teal and violet are too deep for the navy card (3.8:1
+   and 2.5:1), so their lines and labels take lighter tints of the same hues (about 8:1 and 6.5:1) */
+.console[data-theme="dark"] .spanel .wave__row:nth-child(2) {
+  --ax: #4fd1c1;
+}
+.console[data-theme="dark"] .spanel .wave__row:nth-child(3) {
+  --ax: #b794f6;
+}
+
+/* symbol key, one card per group (see console.css) */
+.console[data-theme="dark"] .symdock .skey {
+  border: 0;
+  background: none;
+}
+.console[data-theme="dark"] .symdock .skey__sec,
+.console[data-theme="dark"] .symdock .skey__sec + .skey__sec {
+  border-color: var(--c-line);
+  background: var(--c-surface);
+}
+/* the detail's filter pill when narrowed: filled with the dark theme's light blue, so its words go deep navy */
+.console[data-theme="dark"] .evd .evs__tool--filter.is-on {
+  color: #0b1a2e;
+}
+/* the all-events chip and disc in the dark theme: light blue fills take deep navy figures */
+.console[data-theme="dark"] .evd .evd__mag.evd__mag--all,
+.console[data-theme="dark"] .evd .evd__mag.evd__mag--all :is(small, b) {
+  color: #0b1a2e;
+}
+.console[data-theme="dark"] .evd .evs__chip--all[aria-current="true"] .evs__allnum {
+  background: rgb(11 26 46 / 0.16);
+}
+/* the filter's wrapper only holds the panel: the rule above painted it as a square navy block, which showed
+   past the panel's 20px corners (user, 17 Dec 2026: "เฉพาะธีมมืด ตัวกรองเห็นเหลี่ยม"). The panel paints itself */
+.console[data-theme="dark"] .qfilter {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }

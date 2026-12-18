@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
 
   LEVEL_TEXT,
@@ -16,6 +16,8 @@ import {
   thaiTime,
   type Level,
   type Quake,
+  type Instrument,
+  type Site,
   assessedPga,
 } from "@/lib/ewim-data";
 import {
@@ -72,26 +74,94 @@ interface DamRow {
   computed: number;
 }
 
+/** the console's event filter, handed in so the detail can show and change it without owning it */
+export interface StripFilter {
+  /** what it shows, e.g. "7 วัน M4+" */
+  scope: string;
+  /** narrower than the default */
+  on: boolean;
+  /** the filter panel; close() shuts the popover */
+  panel(close: () => void): ReactNode;
+}
+
 /**
  * Every event, one in focus (user, 17 Dec 2026: "ให้เเสดงรายละเอียดทุกเหตุการณ์ แต่ให้โฟกัสในแต่ละเหตุการณ์ได้";
  * picked: a switcher strip). One row of chips, newest first: the magnitude disc in its class colour, the
  * place and how long ago. The focused one is filled; ‹ › and the arrow keys step through them.
+ * Two small buttons close the row (user, 17 Dec 2026: "เพิ่มปุ่มเล็กๆให้ FIlter เหมือนหน้าเเรก เเละ ปุ่มให้เลือก
+ * เหตุการณ์ทั้งหมด"): the list's own filter, naming what it shows, and "ทั้งหมด", a menu of every event to
+ * jump to one without stepping through the strip.
  */
-function EventStrip({ events, current, onPick }: { events: Quake[]; current: string; onPick(id: string): void }) {
+function EventStrip({
+  events,
+  current,
+  onPick,
+  filter,
+  all,
+  onAll,
+}: {
+  events: Quake[];
+  current: string;
+  onPick(id: string): void;
+  filter?: StripFilter;
+  /** the "every event" view is showing */
+  all: boolean;
+  onAll(): void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const [pop, setPop] = useState<"filter" | "all" | null>(null);
   const list = useMemo(() => [...events].sort((a, b) => b.time - a.time), [events]);
-  const i = list.findIndex((e) => e.id === current);
+  const i = all ? -1 : list.findIndex((e) => e.id === current);
   const go = (d: number) => {
-    const n = list[(i + d + list.length) % list.length];
+    const n = list[i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length];
     if (n) onPick(n.id);
   };
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
-  }, [current]);
-  if (list.length < 2) return null;
+  }, [current, all]);
+  // a popover closes on a press outside the strip or on Escape, handing focus back to its button
+  useEffect(() => {
+    if (!pop) return;
+    const onDown = (e: PointerEvent) => {
+      if (!navRef.current?.contains(e.target as Node)) setPop(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      navRef.current?.querySelector<HTMLElement>(`[data-pop="${pop}"]`)?.focus();
+      setPop(null);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [pop]);
+  useEffect(() => {
+    if (pop === "all") navRef.current?.querySelector<HTMLElement>('.evs__menu [aria-current="true"]')?.scrollIntoView({ block: "center" });
+  }, [pop]);
+  if (list.length < 1 && !filter) return null;
+  const close = () => {
+    navRef.current?.querySelector<HTMLElement>(`[data-pop="${pop}"]`)?.focus();
+    setPop(null);
+  };
   return (
-    <nav className="evs" aria-label="สลับเหตุการณ์">
-      <button type="button" className="evs__step" onClick={() => go(-1)} aria-label="เหตุการณ์ใหม่กว่า">
+    <nav className="evs" aria-label="สลับเหตุการณ์" ref={navRef}>
+      {/* the leftmost chip (user, 17 Dec 2026: "มีปุ่มซ้ายสุดให้กดเลือก ทั้งหมด คือเเสดงรายละเอียดทุกเครื่องวัด แต่ถ้า
+          เลือกเหตุการณ์ไหน ให้เเสดงข้อมูลเฉพาะที่เกี่ยวกับเหตุการณ์นั้นๆ"): every event at once */}
+      <button
+        type="button"
+        className="evs__chip evs__chip--all"
+        aria-current={all ? "true" : undefined}
+        onClick={onAll}
+        title={`ข้อมูลรวมของทุกเหตุการณ์ในรายการ (${list.length} เหตุการณ์)`}
+      >
+        <b className="evs__allnum num">{list.length}</b>
+        <span className="evs__place">ทั้งหมด</span>
+      </button>
+      <button type="button" className="evs__step" onClick={() => go(-1)} aria-label="เหตุการณ์ใหม่กว่า" disabled={list.length < 2}>
         <Icon name="chevL" />
       </button>
       <div
@@ -104,12 +174,13 @@ function EventStrip({ events, current, onPick }: { events: Quake[]; current: str
           e.preventDefault();
         }}
       >
+        {list.length === 0 && <span className="evs__none">ไม่มีเหตุการณ์ตามตัวกรอง</span>}
         {list.map((e) => (
           <button
             key={e.id}
             type="button"
             className="evs__chip"
-            aria-current={e.id === current ? "true" : undefined}
+            aria-current={!all && e.id === current ? "true" : undefined}
             onClick={() => onPick(e.id)}
             title={`${e.place} · M${e.mag.toFixed(1)} · ${thaiDateTime(e.time)}`}
           >
@@ -120,12 +191,358 @@ function EventStrip({ events, current, onPick }: { events: Quake[]; current: str
         ))}
       </div>
       <span className="evs__count num" aria-hidden="true">
-        {i + 1}/{list.length}
+        {i < 0 ? "–" : i + 1}/{list.length}
       </span>
-      <button type="button" className="evs__step" onClick={() => go(1)} aria-label="เหตุการณ์เก่ากว่า">
+      <button type="button" className="evs__step" onClick={() => go(1)} aria-label="เหตุการณ์เก่ากว่า" disabled={list.length < 2}>
         <Icon name="chevR" />
       </button>
+      <span className="evs__div" aria-hidden="true" />
+      <button
+        type="button"
+        className="evs__tool"
+        data-pop="all"
+        aria-expanded={pop === "all"}
+        aria-haspopup="dialog"
+        aria-label={`รายการเหตุการณ์ ${list.length} ครั้ง`}
+        title="เลือกเหตุการณ์จากรายการ"
+        onClick={() => setPop((p) => (p === "all" ? null : "all"))}
+      >
+        <Icon name="table" />
+        <span>รายการ</span>
+        <b className="num">{list.length}</b>
+      </button>
+      {filter && (
+        <button
+          type="button"
+          className={`evs__tool evs__tool--filter${filter.on ? " is-on" : ""}`}
+          data-pop="filter"
+          aria-expanded={pop === "filter"}
+          aria-haspopup="dialog"
+          aria-label={`ตัวกรองเหตุการณ์: ${filter.scope}`}
+          title={`ตัวกรองเหตุการณ์: ${filter.scope}`}
+          onClick={() => setPop((p) => (p === "filter" ? null : "filter"))}
+        >
+          <Icon name="filter" />
+          <span className="num">{filter.scope}</span>
+        </button>
+      )}
+      {pop === "all" && (
+        <div className="evs__pop evs__pop--all" role="dialog" aria-label="รายการเหตุการณ์">
+          <header className="evs__pophead">
+            <b>รายการเหตุการณ์</b>
+            <span className="num">{list.length} ครั้ง{filter ? ` · ${filter.scope}` : ""}</span>
+          </header>
+          <ul className="evs__menu">
+            {list.map((e) => (
+              <li key={e.id}>
+                <button
+                  type="button"
+                  aria-current={!all && e.id === current ? "true" : undefined}
+                  onClick={() => {
+                    onPick(e.id);
+                    close();
+                  }}
+                >
+                  <b className={`evs__mag num mag--${magClass(e.mag)}`}>{e.mag.toFixed(1)}</b>
+                  <span className="evs__mplace">
+                    {e.place}
+                    <small className="num">{thaiDateTime(e.time)}</small>
+                  </span>
+                  <span className="evs__ago">{ago(e.time)}</span>
+                </button>
+              </li>
+            ))}
+            {list.length === 0 && <li className="evs__none">ไม่มีเหตุการณ์ตามตัวกรอง</li>}
+          </ul>
+        </div>
+      )}
+      {pop === "filter" && filter && <div className="evs__pop evs__pop--filter qfilter" data-open="true" role="dialog" aria-label="ตัวกรองเหตุการณ์">{filter.panel(close)}</div>}
     </nav>
+  );
+}
+
+// ---------------------------------------------------------------- every event at once
+
+/** one instrument's reading in one event, without the traces: small enough to keep for every event */
+interface InsSum {
+  ins: Instrument;
+  site: Site;
+  dist: number;
+  pgaMax: number;
+  pgaRot: number;
+  live: boolean;
+  /** recorded, but within the noise (S/N under 3) */
+  weak: boolean;
+}
+const SUMS = new Map<string, InsSum[]>();
+function summarize(q: Quake): InsSum[] {
+  let v = SUMS.get(q.id);
+  if (!v) {
+    v = eventRecords(q).map((r) => ({ ins: r.ins, site: r.site, dist: r.distKm, pgaMax: r.pgaMax, pgaRot: r.pgaRot, live: !!r.axes, weak: r.weak }));
+    SUMS.set(q.id, v);
+  }
+  return v;
+}
+
+interface AllInsRow {
+  ins: Instrument;
+  site: Site;
+  /** the highest reading over every event, and the event and distance it came from */
+  pga: number | null;
+  level: Level;
+  ev: Quake | null;
+  dist: number | null;
+  /** events it recorded / events in the list; events it read 0.02 g or more */
+  live: number;
+  total: number;
+  over: number;
+}
+interface AllDamRow {
+  id: string;
+  name: string;
+  province: string;
+  pga: number | null;
+  level: Level;
+  ev: Quake | null;
+  /** events whose ICOLD radius reached it; events that put it at watch or alarm */
+  inR: number;
+  over: number;
+  /** events it has an assessed value for */
+  n: number;
+}
+
+/**
+ * Every event's readings, worked through a few at a time so the pane stays responsive (each event is
+ * about 60 ms), then folded into the highest value per instrument and per dam with the event behind it.
+ */
+function useAllEvents(events: Quake[], on: boolean, def: PgaDef, rest: boolean) {
+  const [done, setDone] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    let i = 0;
+    let t = 0;
+    const step = () => {
+      const start = performance.now();
+      while (i < events.length && performance.now() - start < 24) summarize(events[i++]);
+      setDone(i);
+      if (i < events.length) t = window.setTimeout(step, 0);
+    };
+    t = window.setTimeout(step, 30);
+    return () => window.clearTimeout(t);
+  }, [events, on]);
+  const ready = on && done >= events.length && events.every((e) => SUMS.has(e.id));
+  const data = useMemo(() => {
+    if (!ready) return null;
+    const pg = (x: InsSum) => (def === "max" ? x.pgaMax : x.pgaRot);
+    const ins = new Map<string, AllInsRow>();
+    const dams = new Map<string, AllDamRow>();
+    const damSites = SITES.filter((x) => x.kind === "dam");
+    for (const d of damSites) dams.set(d.id, { id: d.id, name: d.name, province: d.province, pga: null, level: "offline", ev: null, inR: 0, over: 0, n: 0 });
+    for (const e of events) {
+      const sums = SUMS.get(e.id)!;
+      const bySite = new Map<string, InsSum[]>();
+      for (const x of sums) {
+        let row = ins.get(x.ins.id);
+        if (!row) ins.set(x.ins.id, (row = { ins: x.ins, site: x.site, pga: null, level: "offline", ev: null, dist: null, live: 0, total: 0, over: 0 }));
+        row.total++;
+        // only what each event really reached counts, unless the rest is asked for
+        if (!x.live || (x.weak && !rest)) continue;
+        row.live++;
+        const p = pg(x);
+        if (p >= 0.02) row.over++;
+        if (row.pga === null || p > row.pga) {
+          row.pga = p;
+          row.ev = e;
+          row.dist = x.dist;
+        }
+        let l = bySite.get(x.site.id);
+        if (!l) bySite.set(x.site.id, (l = []));
+        l.push(x);
+      }
+      const R = icoldRadiusKm(e.mag);
+      for (const d of damSites) {
+        const row = dams.get(d.id)!;
+        if (R > 0 && distanceKm(e.lat, e.lng, d.lat, d.lng) <= R) row.inR++;
+        const live = bySite.get(d.id);
+        if (!live?.length) continue;
+        const a = assessedPga(live, (x) => x.ins, pg);
+        if (!a) continue;
+        row.n++;
+        if (a.pga >= 0.02) row.over++;
+        if (row.pga === null || a.pga > row.pga) {
+          row.pga = a.pga;
+          row.ev = e;
+        }
+      }
+    }
+    const fin = <T extends { pga: number | null; level: Level }>(rows: T[]) =>
+      rows
+        .map((r) => ({ ...r, level: r.pga === null ? ("offline" as Level) : levelFor(r.pga) }))
+        .sort((a, b) => (b.pga ?? -1) - (a.pga ?? -1));
+    return {
+      ins: fin([...ins.values()].filter((r) => rest || r.live > 0)),
+      dams: fin([...dams.values()].filter((d) => rest || d.n > 0 || d.inR > 0)),
+      insTotal: ins.size,
+      damsTotal: dams.size,
+    };
+  }, [ready, events, def, rest]);
+  return { done: Math.min(done, events.length), total: events.length, data };
+}
+
+function EvRef({ ev, onPick, dist }: { ev: Quake | null; onPick(id: string): void; dist?: number | null }) {
+  if (!ev) return <span className="evd__muted">–</span>;
+  return (
+    <button className="evt__ev" onClick={(e) => (e.stopPropagation(), onPick(ev.id))} title={`ดูเฉพาะเหตุการณ์นี้ · ${thaiDateTime(ev.time)}`}>
+      <b className={`evs__mag num mag--${magClass(ev.mag)}`}>{ev.mag.toFixed(1)}</b>
+      <span>
+        {ev.place}
+        <small>
+          {ago(ev.time)}
+          {dist != null && ` · ห่าง ${Math.round(dist)} กม.`}
+        </small>
+      </span>
+    </button>
+  );
+}
+function PgaCell({ pga, level }: { pga: number | null; level: Level }) {
+  if (pga === null) return <>–</>;
+  return (
+    <span className="evt__pga">
+      <i className="evt__track" aria-hidden="true"><i className={`evt__bar evt__bar--${level}`} style={{ width: `${Math.max(4, ((Math.log10(Math.max(pga, 1e-4)) + 4) / 4) * 100)}%` }} /></i>
+      {g5(pga)} g
+    </span>
+  );
+}
+
+function AllInsTable({ rows, n, onPick, onSelectSite }: { rows: AllInsRow[]; n: number; onPick(id: string): void; onSelectSite(id: string): void }) {
+  const [only, setOnly] = useState(false);
+  const shown = only ? rows.filter((r) => r.over > 0) : rows;
+  return (
+    <>
+      <div className="evd__sub">
+        <p className="num">
+          {shown.length} เครื่องวัด · ค่าสูงสุดจาก {n} เหตุการณ์ · กดเหตุการณ์เพื่อดูเฉพาะเหตุการณ์นั้น
+        </p>
+        <label className="evd__check">
+          <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />
+          เฉพาะที่เคยถึง 0.02 g
+        </label>
+      </div>
+      <table className="evt evt--all">
+        <thead>
+          <tr>
+            <th>เครื่องวัด</th>
+            <th className="r">PGA สูงสุด</th>
+            <th>ระดับ</th>
+            <th>จากเหตุการณ์</th>
+            <th className="r">ได้รับผลกระทบ</th>
+            <th className="r">ถึง 0.02 g</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((r) => (
+            <tr key={r.ins.id} onClick={() => onSelectSite(r.site.id)}>
+              <td>
+                <button className="evt__name" onClick={(e) => (e.stopPropagation(), onSelectSite(r.site.id))}>
+                  {r.ins.code}
+                </button>
+                <small>
+                  {r.site.name} · {r.ins.position}
+                </small>
+              </td>
+              <td className="r num">
+                <PgaCell pga={r.pga} level={r.level} />
+              </td>
+              <td>{chip(r.level)}</td>
+              <td>
+                <EvRef ev={r.ev} onPick={onPick} dist={r.dist} />
+              </td>
+              <td className="r num">
+                {r.live}/{r.total} ครั้ง
+              </td>
+              <td className="r num">{r.over ? `${r.over} ครั้ง` : <span className="evd__muted">–</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function AllDamTable({ rows, n, onPick, onSelectSite }: { rows: AllDamRow[]; n: number; onPick(id: string): void; onSelectSite(id: string): void }) {
+  const [only, setOnly] = useState(false);
+  const shown = only ? rows.filter((r) => r.inR > 0 || r.over > 0) : rows;
+  return (
+    <>
+      <div className="evd__sub">
+        <p className="num">
+          {shown.length} เขื่อน · ผลสูงสุดจาก {n} เหตุการณ์ · กดแถวเพื่อเปิดเขื่อน
+        </p>
+        <label className="evd__check">
+          <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />
+          เฉพาะที่อยู่ในรัศมีหรือเกินเกณฑ์
+        </label>
+      </div>
+      {shown.length === 0 ? (
+        <p className="evd__empty">ไม่มีเขื่อนที่อยู่ในรัศมี ICOLD หรือเกิน 0.02 g ในเหตุการณ์เหล่านี้</p>
+      ) : (
+        <table className="evt evt--all">
+          <thead>
+            <tr>
+              <th>เขื่อน</th>
+              <th className="r">PGA สูงสุด</th>
+              <th>ระดับ</th>
+              <th>จากเหตุการณ์</th>
+              <th className="r">อยู่ในรัศมี</th>
+              <th className="r">เฝ้าระวังขึ้นไป</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((d) => (
+              <tr key={d.id} onClick={() => onSelectSite(d.id)} className={d.inR ? "is-in" : ""}>
+                <td>
+                  <button className="evt__name" onClick={(e) => (e.stopPropagation(), onSelectSite(d.id))}>
+                    {d.name}
+                  </button>
+                  <small>จ.{d.province}</small>
+                </td>
+                <td className="r num">
+                  <PgaCell pga={d.pga} level={d.level} />
+                </td>
+                <td>{chip(d.level)}</td>
+                <td>
+                  <EvRef ev={d.ev} onPick={onPick} />
+                </td>
+                <td className="r num">{d.inR ? `${d.inR} ครั้ง` : <span className="evd__muted">–</span>}</td>
+                <td className="r num">{d.over ? `${d.over} ครั้ง` : <span className="evd__muted">–</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+const ALL_TABS: { id: Tab; label: string }[] = [
+  { id: "pga", label: "เครื่องวัดทั้งหมด" },
+  { id: "dams", label: "ผลรายเขื่อน" },
+];
+
+/** the line above the traces and spectra: how many instruments the event reached, and the way to the rest */
+function AffectedScope({ unit, total, felt, rest, onRest }: { unit: "เครื่อง" | "เขื่อน"; total: number; felt: number; rest: boolean; onRest(v: boolean): void }) {
+  const what = unit === "เขื่อน" ? "เขื่อน" : "เครื่องวัด";
+  return (
+    <div className="evd__sub evd__sub--scope">
+      <p className="num">
+        <b>ได้รับผลกระทบ {felt}</b> จาก {total} {unit}
+        {rest ? ` · แสดงทุก${what}` : unit === "เขื่อน" ? " · มีค่าวัดชัดหรืออยู่ในรัศมี ICOLD" : " · บันทึกได้ชัด S/N ตั้งแต่ 3"}
+      </p>
+      <label className="evd__check">
+        <input type="checkbox" checked={rest} onChange={(e) => onRest(e.target.checked)} />
+        แสดง{what}ที่ไม่ได้รับผลกระทบด้วย ({total - felt})
+      </label>
+    </div>
   );
 }
 
@@ -135,16 +552,30 @@ export function EventDetail({
   onPick,
   onClose,
   onSelectSite,
+  filter,
 }: {
   q: Quake;
   /** every event in the list, for the switcher strip */
   events: Quake[];
+  /** the list's filter, for the strip's filter button */
+  filter?: StripFilter;
   onPick(id: string): void;
   onClose(): void;
   onSelectSite(id: string): void;
 }) {
   const [tab, setTab] = useState<Tab>("wave");
   const [def, setDef] = useState<PgaDef>("max");
+  // every event at once, or the one in focus; picking an event (strip, menu or a table's event) leaves it
+  const [all, setAll] = useState(false);
+  const pick = (id: string) => {
+    setAll(false);
+    onPick(id);
+  };
+  const tabs = all ? ALL_TABS : TABS;
+  const view: Tab = all && (tab === "wave" || tab === "spec") ? "pga" : tab;
+  const [showRest, setShowRest] = useState(false);
+  const agg = useAllEvents(events, all, def, showRest);
+  const allTop = agg.data?.dams.find((d) => d.pga !== null) ?? null;
   // the pane and its head paint first; the records (about 60 ms of work) follow a frame later,
   // so opening never stalls on one long task
   const [ready, setReady] = useState<string | null>(null);
@@ -153,6 +584,13 @@ export function EventDetail({
     return () => clearTimeout(t);
   }, [q.id]);
   const recs = useMemo(() => (ready === q.id ? eventRecords(q) : null), [ready, q]);
+  // Everything keys to what the event reached (user, 17 Dec 2026: "เเสดงเฉพาะที่ได้รับผลกระทบได้ไหม สเปกตรัมด้วย",
+  // then "ข้อมูลทุกอย่าง ให้อิงจากผลกระทบของเเต่ละเหตุการณ์"): an instrument counts when it recorded the event
+  // clear of the noise (S/N 3 or more); a dam when one of its instruments did, or the ICOLD radius reaches it.
+  // Traces, spectra, both tables, the head's figures and the CSV keep to those; the rest, weak or offline, wait
+  // behind one check box
+  const felt = useMemo(() => (recs ?? []).filter((r) => r.axes && !r.weak), [recs]);
+  const scope = showRest ? (recs ?? []) : felt;
   const prov = provenance(q);
   const src = eventSource(q);
   const R = icoldRadiusKm(q.mag);
@@ -162,7 +600,7 @@ export function EventDetail({
     return SITES.filter((s) => s.kind === "dam")
       .map((s) => {
         const mine = recs.filter((r) => r.site.id === s.id);
-        const live = mine.filter((r) => r.axes);
+        const live = mine.filter((r) => r.axes && (showRest || !r.weak));
         // judged at the foundation, not the crest (see assessedPga)
         const a = assessedPga(live, (r) => r.ins, (r) => pgaOf(r, def));
         const best = a?.item ?? null;
@@ -182,8 +620,10 @@ export function EventDetail({
           computed: q.time + (4 * 60 + Math.round(dist / 3)) * 1000,
         };
       })
+      .filter((d) => showRest || d.pga !== null || d.inRadius)
       .sort((a, b) => (b.pga ?? -1) - (a.pga ?? -1));
-  }, [recs, def, q, R]);
+  }, [recs, def, q, R, showRest]);
+  const damsTotal = SITES.filter((s) => s.kind === "dam").length;
 
   const inRadius = dams.filter((d) => d.inRadius).length;
   const watch = dams.filter((d) => d.level === "watch").length;
@@ -192,7 +632,15 @@ export function EventDetail({
 
   const exportCsv = () => {
     const rows: (string | number)[][] = [];
-    if (tab === "dams") {
+    const evText = (e: Quake | null) => (e ? `M${e.mag.toFixed(1)} ${e.place} ${thaiDateTime(e.time)}` : "");
+    if (all && agg.data && view === "dams") {
+      rows.push(["เขื่อน", "จังหวัด", `PGA สูงสุด (g) ${DEF_TEXT[def]}`, "ระดับ", "จากเหตุการณ์", "อยู่ในรัศมี (ครั้ง)", "เฝ้าระวังขึ้นไป (ครั้ง)"]);
+      for (const d of agg.data.dams) rows.push([d.name, d.province, d.pga === null ? "" : g5(d.pga), LEVEL_TEXT[d.level], evText(d.ev), d.inR, d.over]);
+    } else if (all && agg.data) {
+      rows.push(["เครื่องวัด", "ที่ตั้ง", "ตำแหน่ง", `PGA สูงสุด (g) ${DEF_TEXT[def]}`, "ระดับ", "จากเหตุการณ์", "ระยะ (กม.)", "ได้รับผลกระทบ (ครั้ง)", "ถึง 0.02 g (ครั้ง)"]);
+      for (const r of agg.data.ins)
+        rows.push([r.ins.code, r.site.name, r.ins.position, r.pga === null ? "" : g5(r.pga), LEVEL_TEXT[r.level], evText(r.ev), r.dist === null ? "" : Math.round(r.dist), `${r.live}/${r.total}`, r.over]);
+    } else if (tab === "dams") {
       rows.push([
         "เขื่อน",
         "จังหวัด",
@@ -234,7 +682,7 @@ export function EventDetail({
       ];
       if (tab === "spec") head.push(...PERIODS.map((T) => `Sa ${T.toFixed(3)} s (g)`));
       rows.push(head);
-      for (const r of recs ?? []) {
+      for (const r of scope) {
         const row: (string | number)[] = [
           r.ins.code,
           r.site.name,
@@ -267,7 +715,9 @@ export function EventDetail({
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `ewim-${prov.eventId}-${tab === "dams" ? "dams" : tab === "spec" ? "spectrum" : "pga"}.csv`;
+    a.download = all
+      ? `ewim-all-events-${view === "dams" ? "dams" : "instruments"}.csv`
+      : `ewim-${prov.eventId}-${tab === "dams" ? "dams" : tab === "spec" ? "spectrum" : "pga"}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -300,11 +750,105 @@ export function EventDetail({
         }
       }}
     >
-      <EventStrip events={events} current={q.id} onPick={onPick} />
+      <EventStrip
+        events={events}
+        current={q.id}
+        onPick={pick}
+        filter={filter}
+        all={all}
+        onAll={() => {
+          setAll(true);
+          if (tab === "wave" || tab === "spec") setTab("pga");
+        }}
+      />
       {/* head card: what the event was (DESIGN.md "Event detail v2"; v4, user 16 Dec 2026). v5 (17 Dec 2026:
           "จัด Layout filter เเละ header ใหม่ ให้กินพื้นที่บรรทัดน้อยกว่านี้"): the five facts sit in the head's own
           row as compact figures instead of a second row of cards */}
       <div className="evd__card">
+      {all ? (
+      <header className="evd__head evd__head--v5">
+        <div className="evd__id">
+          <span className="evd__mag evd__mag--all">
+            <small>เหตุการณ์</small>
+            <b className="num">{events.length}</b>
+          </span>
+          <div className="evd__ttl">
+            <h2 id="evd-title">ทุกเหตุการณ์</h2>
+            <p className="evd__when num">
+              {filter ? filter.scope : "ตามรายการ"}
+              {events.length > 0 && (
+                <>
+                  <i className="evd__sep" aria-hidden="true">·</i>
+                  ใหญ่สุด M{Math.max(...events.map((e) => e.mag)).toFixed(1)}
+                  <i className="evd__sep" aria-hidden="true">·</i>
+                  ค่าสูงสุดของแต่ละเครื่องวัดและเขื่อนจากทุกเหตุการณ์
+                </>
+              )}
+            </p>
+          </div>
+        </div>
+        <dl className="evd__facts evd__facts--inline" aria-busy={!agg.data} data-loading={!agg.data}>
+          <div data-k="radius">
+            <dt>
+              <Icon name="clock" />
+              เหตุการณ์
+            </dt>
+            <dd>
+              <b className="num">{events.length}</b> ครั้ง
+            </dd>
+          </div>
+          <div data-k="dams">
+            <dt>
+              <Icon name="dam" />
+              เขื่อนที่วัดได้
+            </dt>
+            <dd className="num">
+              <b>{agg.data?.dams.filter((d) => d.pga !== null).length ?? 0}</b> / {agg.data?.dams.length ?? 0} เขื่อน
+            </dd>
+          </div>
+          <div data-level="watch" data-zero={!agg.data?.dams.some((d) => d.level === "watch")} title="ระดับสูงสุดที่เคยถึง PGA 0.02–0.2 g">
+            <dt>
+              <LevelGlyph level="watch" size={12} />
+              เคยเฝ้าระวัง
+            </dt>
+            <dd>
+              <b className="num">{agg.data?.dams.filter((d) => d.level === "watch").length ?? 0}</b> เขื่อน
+            </dd>
+          </div>
+          <div data-level="alarm" data-zero={!agg.data?.dams.some((d) => d.level === "alarm")} title="ระดับสูงสุดที่เคยเกิน 0.2 g">
+            <dt>
+              <LevelGlyph level="alarm" size={12} />
+              เคยเตือนภัย
+            </dt>
+            <dd>
+              <b className="num">{agg.data?.dams.filter((d) => d.level === "alarm").length ?? 0}</b> เขื่อน
+            </dd>
+          </div>
+          <div className="evd__fact-pga" data-k="pga" style={allTop?.pga != null ? ({ "--sw": shakeColor(allTop.pga) } as React.CSSProperties) : undefined}>
+            <dt>
+              <Icon name="wave" />
+              PGA สูงสุดที่เขื่อน
+            </dt>
+            <dd>
+              {allTop?.pga != null ? (
+                <>
+                  <span className="evt__sw" style={{ "--sw": shakeColor(allTop.pga) } as React.CSSProperties} title="สีตามมาตรวัดแรงสั่นของแผนที่" />
+                  <b className="num">{fmtG(allTop.pga)}</b>
+                  <button className="evd__link" title={allTop.name} onClick={() => onSelectSite(allTop.id)}>
+                    {allTop.name}
+                  </button>
+                </>
+              ) : (
+                "ไม่มีข้อมูล"
+              )}
+            </dd>
+          </div>
+        </dl>
+        <button className="evd__close" onClick={onClose} aria-label="ปิดรายละเอียดเหตุการณ์">
+          <Icon name="close" />
+        </button>
+      </header>
+      ) : (
       <header className="evd__head evd__head--v5">
         <div className="evd__id">
           <span className={`evd__mag mag--${magClass(q.mag)}`}>
@@ -354,7 +898,7 @@ export function EventDetail({
             <Icon name="dam" />
             เขื่อนในรัศมี
           </dt>
-          <dd className="num">
+          <dd className="num" title={`จาก ${dams.length} เขื่อนที่ได้รับผลกระทบ`}>
             <b>{inRadius}</b> / {dams.length} เขื่อน
           </dd>
         </div>
@@ -409,34 +953,35 @@ export function EventDetail({
           <Icon name="close" />
         </button>
       </header>
+      )}
       </div>
       <div className="evd__bar">
         <div
           className="evd__tabs"
           role="tablist"
-          aria-label="ข้อมูลของเหตุการณ์"
+          aria-label={all ? "ข้อมูลรวมทุกเหตุการณ์" : "ข้อมูลของเหตุการณ์"}
           onKeyDown={(e) => {
             // arrow keys move between tabs (WAI-ARIA tabs pattern)
-            const i = TABS.findIndex((t) => t.id === tab);
+            const i = tabs.findIndex((t) => t.id === view);
             const n =
-              e.key === "ArrowRight" ? (i + 1) % TABS.length
-              : e.key === "ArrowLeft" ? (i + TABS.length - 1) % TABS.length
+              e.key === "ArrowRight" ? (i + 1) % tabs.length
+              : e.key === "ArrowLeft" ? (i + tabs.length - 1) % tabs.length
               : e.key === "Home" ? 0
-              : e.key === "End" ? TABS.length - 1
+              : e.key === "End" ? tabs.length - 1
               : -1;
             if (n < 0) return;
             e.preventDefault();
-            setTab(TABS[n].id);
-            document.getElementById(`evd-tab-${TABS[n].id}`)?.focus();
+            setTab(tabs[n].id);
+            document.getElementById(`evd-tab-${tabs[n].id}`)?.focus();
           }}
         >
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               role="tab"
               id={`evd-tab-${t.id}`}
-              aria-selected={tab === t.id}
-              tabIndex={tab === t.id ? 0 : -1}
+              aria-selected={view === t.id}
+              tabIndex={view === t.id ? 0 : -1}
               aria-controls="evd-panel"
               onClick={() => setTab(t.id)}
             >
@@ -455,7 +1000,7 @@ export function EventDetail({
             ]}
             onChange={setDef}
           />
-          <button className="evd__btn" onClick={exportCsv} disabled={!recs} aria-label="ส่งออก CSV">
+          <button className="evd__btn" onClick={exportCsv} disabled={all ? !agg.data : !recs} aria-label="ส่งออก CSV">
             <Icon name="download" />
             <span className="evd__btn-long">ส่งออก </span>CSV
           </button>
@@ -466,19 +1011,41 @@ export function EventDetail({
         className="evd__body"
         id="evd-panel"
         role="tabpanel"
-        aria-labelledby={`evd-tab-${tab}`}
+        aria-labelledby={`evd-tab-${view}`}
       >
-        {!recs ? (
+        {all ? (
+          !agg.data ? (
+            <div className="evd__loading" role="status">
+              <Icon name="wave" />
+              กำลังรวมข้อมูล {agg.done}/{agg.total} เหตุการณ์…
+            </div>
+          ) : view === "dams" ? (
+            <>
+              <AffectedScope unit="เขื่อน" total={agg.data.damsTotal} felt={showRest ? agg.data.dams.filter((d) => d.n > 0 || d.inR > 0).length : agg.data.dams.length} rest={showRest} onRest={setShowRest} />
+              <AllDamTable rows={agg.data.dams} n={events.length} onPick={pick} onSelectSite={onSelectSite} />
+            </>
+          ) : (
+            <>
+              <AffectedScope unit="เครื่อง" total={agg.data.insTotal} felt={showRest ? agg.data.ins.filter((r) => r.live > 0).length : agg.data.ins.length} rest={showRest} onRest={setShowRest} />
+              <AllInsTable rows={agg.data.ins} n={events.length} onPick={pick} onSelectSite={onSelectSite} />
+            </>
+          )
+        ) : !recs ? (
           <div className="evd__loading" role="status">
             <Icon name="wave" />
             กำลังคำนวณค่าแรงสั่นจาก {SITES.length} จุดตรวจวัด…
           </div>
         ) : (
           <>
+            {tab === "dams" ? (
+              <AffectedScope unit="เขื่อน" total={damsTotal} felt={showRest ? dams.filter((d) => d.pga !== null || d.inRadius).length : dams.length} rest={showRest} onRest={setShowRest} />
+            ) : (
+              <AffectedScope unit="เครื่อง" total={recs.length} felt={felt.length} rest={showRest} onRest={setShowRest} />
+            )}
             {tab === "dams" && <DamTable rows={dams} R={R} onSelectSite={onSelectSite} />}
-            {tab === "wave" && <RecordSection key={q.id} recs={recs} def={def} />}
-            {tab === "pga" && <StationTable recs={recs} def={def} onSelectSite={onSelectSite} />}
-            {tab === "spec" && <Spectrum key={q.id} recs={recs} def={def} />}
+            {tab === "wave" && <RecordSection key={`${q.id}|${showRest}`} recs={scope} def={def} />}
+            {tab === "pga" && <StationTable recs={scope} def={def} onSelectSite={onSelectSite} />}
+            {tab === "spec" && <Spectrum key={`${q.id}|${showRest}`} recs={scope} def={def} />}
           </>
         )}
       </div>
@@ -594,7 +1161,7 @@ function StationTable({
     <>
       <div className="evd__sub">
         <p className="num">
-          {recs.length} เครื่องวัด · สัญญาณอ่อน {weak} · X = ตะวันออก (E), Y = เหนือ (N), Z = แนวดิ่ง · หน่วย g ทศนิยม 5 ตำแหน่ง
+          {weak > 0 && `สัญญาณอ่อน ${weak} · `}X = ตะวันออก (E), Y = เหนือ (N), Z = แนวดิ่ง · หน่วย g ทศนิยม 5 ตำแหน่ง
         </p>
         <div className="evd__seg" role="radiogroup" aria-label="เรียงตาม">
           <button role="radio" aria-checked={sort === "dist"} onClick={() => setSort("dist")}>
@@ -616,7 +1183,6 @@ function StationTable({
             <th className="r">สูงสุดแนวราบ</th>
             <th>ระดับ</th>
             <th>หมายเหตุ</th>
-            <th>การตรวจทาน</th>
           </tr>
         </thead>
         <tbody>
@@ -660,20 +1226,6 @@ function StationTable({
                     <span className="evd__muted num">S/N {r.snr >= 100 ? "100+" : r.snr.toFixed(0)}</span>
                   )}
                 </td>
-                <td>
-                  {!r.axes ? (
-                    "–"
-                  ) : lv === "watch" || lv === "alarm" ? (
-                    <span className="evt__ok">
-                      <Icon name="check" />
-                      ตรวจทานแล้ว
-                    </span>
-                  ) : r.weak ? (
-                    "รอตรวจทาน"
-                  ) : (
-                    <span className="evd__muted">อัตโนมัติ</span>
-                  )}
-                </td>
               </tr>
             );
           })}
@@ -697,7 +1249,10 @@ export type FilterId = (typeof FILTERS)[number]["id"];
 // how many seconds after the origin time the traces show. Not from any source: chosen for display.
 // 120 s is the default and matches the KB PGA window (from P−1 s to S+120 s); 300 s fits stations
 // farther than about 470 km, whose S wave arrives after 120 s
+// -1: fit to the shaking (user, 17 Dec 2026: "Default เวลาแสดงกราฟ อยากให้รูปคลื่นดูชัดเเละสวยกว่านี้ ตอนนี้เล็กเเล้ว
+// มองทับกันไปหมด"): from just before the first P to just after the last D95 of the stations shown
 const WINDOWS = [
+  { id: -1, label: "พอดีช่วงสั่น" },
   { id: 120, label: "120 วินาที" },
   { id: 300, label: "300 วินาที" },
   { id: 0, label: "ทั้งหมด" },
@@ -714,7 +1269,8 @@ function groupOf(r: StationRecord) {
 function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   const [axis, setAxis] = useState<Axis>("Z");
   const [filter, setFilter] = useState<FilterId>("bp2-8");
-  const [win, setWin] = useState(120);
+  const [win, setWin] = useState(-1);
+
   const [off, setOff] = useState<Set<string>>(new Set());
   const groups = useMemo(() => {
     const m = new Map<string, number>();
@@ -726,21 +1282,41 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   const tEnd = live.length
     ? Math.max(...live.map((r) => r.t0 + r.axes![axis].length / r.hz))
     : 120;
+  // fitted to the nearest live stations (rows run near to far; those within 1.6× the nearest distance,
+  // at least 60 km): a station hundreds of kilometres out would otherwise stretch the window and flatten
+  // every near trace; its own ⤢ button fits the axis to it
+  const reach = live.length ? Math.max(60, live[0].distKm * 1.6) : 0;
+  const near = live.filter((r, i) => i === 0 || r.distKm <= reach).slice(0, 6);
+  const fitX0 = near.length ? Math.floor(Math.min(...near.map((r) => r.tp)) - 4) : -20;
+  // the end of strong shaking on the shown axis: the last sample above 15% of the trace peak
+  const shakeEnd = (r: StationRecord) => {
+    const v = r.axes![axis];
+    let mean = 0;
+    for (let i = 0; i < v.length; i++) mean += v[i];
+    mean /= v.length || 1;
+    let pk = 0;
+    for (let i = 0; i < v.length; i++) pk = Math.max(pk, Math.abs(v[i] - mean));
+    for (let i = v.length - 1; i >= 0; i--) if (Math.abs(v[i] - mean) > pk * 0.2) return r.t0 + i / r.hz;
+    return r.ts + 10;
+  };
+  const fitX1 = near.length ? Math.ceil(Math.max(...near.map((r) => Math.max(shakeEnd(r), r.tPga + 5))) + 6) : 120;
+  // the record the axis can travel over: the whole of it, or the first 120 / 300 s. "พอดีช่วงสั่น" is only
+  // where the view starts (user, 17 Dec 2026: "กราฟ เลื่อนดูกราฟที่หายไปไม่ได้"): it used to be the bound
+  // too, so a far station's shaking past the fitted end could not be reached at all.
   const fullX0 = -20;
-  const fullX1 = win ? win : Math.ceil(tEnd / 50) * 50;
-  // zoom (user, 16 Dec 2026: "ให้ซูมขยายดูกราฟได้"): a time window inside the full span. Drag across
-  // the traces to zoom to that stretch, the wheel zooms at the pointer, Shift + wheel (or a
-  // sideways swipe) pans, a double click shows everything; the toolbar buttons do the same by keyboard.
-  // Traces are rebuilt from the samples for the window, so zooming in shows real detail.
+  const fullX1 = win > 0 ? win : Math.max(fullX0 + 10, Math.ceil(tEnd / 50) * 50);
+  const homeX0 = win === -1 ? Math.max(fullX0, fitX0) : fullX0;
+  const homeX1 = win === -1 ? Math.min(fullX1, Math.max(homeX0 + 10, fitX1)) : fullX1;
+  // zoom by buttons only (user, 17 Dec 2026: "กราฟไม่เอา scroll mouse เพื่อซูมเเละคลิกซ้าย + ลาก ให้มีปุ่มกดซูม
+  // แต่ละอัน"); panning is the scrollbar under the traces, a sideways trackpad swipe or Shift + wheel, and
+  // the ‹ › buttons. Traces are rebuilt from the samples for the window, so zooming in shows real detail.
   const [view, setView] = useState<[number, number] | null>(null);
-  const [sel, setSel] = useState<[number, number] | null>(null);
-  const x0 = view ? view[0] : fullX0;
-  const x1 = view ? view[1] : fullX1;
+  const x0 = view ? view[0] : homeX0;
+  const x1 = view ? view[1] : homeX1;
   const span = x1 - x0;
-  const fit = (a: number, b: number): [number, number] | null => {
-    const full = fullX1 - fullX0;
+  const full = fullX1 - fullX0;
+  const fit = (a: number, b: number): [number, number] => {
     const w = Math.max(MIN_SPAN, Math.min(b - a, full));
-    if (w >= full - 0.01) return null;
     const st = Math.min(Math.max(a, fullX0), fullX1 - w);
     return [st, st + w];
   };
@@ -752,8 +1328,44 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   for (let t = Math.ceil(x0 / step) * step; t <= x1 + 1e-6; t += step) ticks.push(Math.round(t * 100) / 100);
   const fmtT = (t: number) => (step < 1 ? t.toFixed(1) : String(Math.round(t)));
 
-  // wheel zoom needs a non-passive listener to keep the page from scrolling under it
   const rowsRef = useRef<HTMLDivElement>(null);
+  // the scrollbar: a native one over a spacer as wide as the whole record at this zoom, so it drags,
+  // pages and swipes like any other; its position and the view follow each other
+  const barRef = useRef<HTMLDivElement>(null);
+  const fromBar = useRef(false);
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el || fromBar.current) {
+      fromBar.current = false;
+      return;
+    }
+    const room = el.scrollWidth - el.clientWidth;
+    el.scrollLeft = full - span > 0 ? ((x0 - fullX0) / (full - span)) * room : 0;
+  }, [x0, span, full, fullX0]);
+  const onBar = () => {
+    const el = barRef.current;
+    if (!el) return;
+    const room = el.scrollWidth - el.clientWidth;
+    if (room <= 0) return;
+    const a = fullX0 + (el.scrollLeft / room) * (full - span);
+    if (Math.abs(a - x0) < 1e-3) return;
+    fromBar.current = true;
+    setView([a, a + span]);
+  };
+  // a sideways swipe or Shift + wheel over the traces pans; an upright wheel still scrolls the page
+  useEffect(() => {
+    const el = rowsRef.current;
+    const bar = barRef.current;
+    if (!el || !bar) return;
+    const onWheel = (e: WheelEvent) => {
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+      if (!dx || Math.abs(dx) < Math.abs(e.shiftKey ? 0 : e.deltaY)) return;
+      e.preventDefault();
+      bar.scrollLeft += dx;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [axis, filter, win, off.size]);
   // the traces' width in pixels, so a tag can tell whether a nearby mark would run through it
   const [plotW, setPlotW] = useState(700);
   useEffect(() => {
@@ -773,65 +1385,6 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
     if (near && d >= -1 && d < S_TAG) return true;
     if (near && d < -1 && d > -S_TAG) return false;
     return X(r.ts) > 86;
-  };
-  const live$ = useRef({ x0, x1, span, zoomed: !!view });
-  live$.current = { x0, x1, span, zoomed: !!view };
-  useEffect(() => {
-    const el = rowsRef.current;
-    if (!el) return;
-    // the plain wheel zooms over the traces (user, 17 Dec 2026: "การซูมคลื่น เปลี่ยนเป็น ใช้ scroll mouse");
-    // over the station names and the time axis it still scrolls the list, and once the view is fully
-    // out, wheeling further down scrolls the list too. Shift + wheel or a sideways swipe pans.
-    const onWheel = (e: WheelEvent) => {
-      const plot = (e.target as HTMLElement).closest<HTMLElement>(".rs__plot");
-      if (!plot) return;
-      const { x0: a, x1: b, span: w, zoomed } = live$.current;
-      const px = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? plot.clientHeight : 1;
-      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-        e.preventDefault();
-        const d = (((e.shiftKey ? e.deltaY : e.deltaX) * px) / plot.clientWidth) * w;
-        setView(fit(a + d, b + d));
-        return;
-      }
-      if (e.deltaY > 0 && !zoomed) return;
-      e.preventDefault();
-      const r = plot.getBoundingClientRect();
-      const at = a + ((e.clientX - r.left) / r.width) * w;
-      const f = Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * px * 0.0025)));
-      setView(fit(at - (at - a) * f, at + (b - at) * f));
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  });
-  const drag = useRef<number | null>(null);
-  const tAt = (el: HTMLElement, cx: number) => {
-    const r = el.getBoundingClientRect();
-    return x0 + Math.min(1, Math.max(0, (cx - r.left) / r.width)) * span;
-  };
-  const plotHandlers = {
-    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || e.pointerType === "touch") return;
-      e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = tAt(e.currentTarget, e.clientX);
-      setSel([drag.current, drag.current]);
-    },
-    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
-      if (drag.current == null) return;
-      setSel([drag.current, tAt(e.currentTarget, e.clientX)]);
-    },
-    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
-      const a = drag.current;
-      drag.current = null;
-      setSel(null);
-      if (a == null) return;
-      const b = tAt(e.currentTarget, e.clientX);
-      if (Math.abs(b - a) >= Math.max(1, span * 0.01)) setView(fit(Math.min(a, b), Math.max(a, b)));
-    },
-    onPointerCancel: () => {
-      drag.current = null;
-      setSel(null);
-    },
-    onDoubleClick: () => setView(null),
   };
 
   const traces = useMemo(() => {
@@ -867,7 +1420,8 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
           if (v[i] > hi) hi = v[i];
         }
         const x = ((b + 0.5) / BUCKETS) * 1000;
-        pts.push(`${x.toFixed(1)},${(30 - (hi / m) * 26).toFixed(1)}`, `${x.toFixed(1)},${(30 - (lo / m) * 26).toFixed(1)}`);
+        const y = (v: number) => (30 - (v / m) * 27).toFixed(1);
+        pts.push(`${x.toFixed(1)},${y(hi)}`, `${x.toFixed(1)},${y(lo)}`);
       }
       out.set(r.ins.id, pts.join(" "));
     }
@@ -900,10 +1454,10 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
           }}
         />
         <div className="rs__zoom" role="group" aria-label="ซูมกราฟตามเวลา">
-          <button type="button" onClick={() => panBy(-0.4)} disabled={!view || x0 <= fullX0 + 1e-6} aria-label="เลื่อนไปทางซ้าย">
+          <button type="button" onClick={() => panBy(-0.4)} disabled={x0 <= fullX0 + 1e-6} aria-label="เลื่อนไปทางซ้าย">
             <Icon name="chevL" />
           </button>
-          <button type="button" onClick={() => zoomBy(1.6)} disabled={!view} aria-label="ซูมออก">
+          <button type="button" onClick={() => zoomBy(1.6)} disabled={span >= full - 0.01} aria-label="ซูมออก">
             <Icon name="minus" />
           </button>
           <span className="rs__zoom-range num" aria-live="polite">
@@ -912,12 +1466,12 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
           <button type="button" onClick={() => zoomBy(0.5)} disabled={span <= MIN_SPAN + 0.01} aria-label="ซูมเข้า">
             <Icon name="plus" />
           </button>
-          <button type="button" onClick={() => panBy(0.4)} disabled={!view || x1 >= fullX1 - 1e-6} aria-label="เลื่อนไปทางขวา">
+          <button type="button" onClick={() => panBy(0.4)} disabled={x1 >= fullX1 - 1e-6} aria-label="เลื่อนไปทางขวา">
             <Icon name="chevR" />
           </button>
-          <button type="button" className="rs__zoom-all" onClick={() => setView(null)} disabled={!view}>
+          <button type="button" className="rs__zoom-all" onClick={() => setView(null)} disabled={!view} title="กลับไปช่วงเวลาเริ่มต้น">
             <Icon name="reset" />
-            ทั้งหมด
+            รีเซ็ต
           </button>
         </div>
       </div>
@@ -928,7 +1482,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
         <i className="rs__k rs__k--pga" /> PGA
         <i className="rs__k rs__k--d" /> D5-95
         <i className="rs__k rs__k--gap" /> ขาดช่วง
-        <span className="rs__hint" aria-label="วิธีใช้กราฟ" role="img" title="หมุนลูกกลิ้งบนกราฟเพื่อซูม · ลากเลือกช่วงได้ · ดับเบิลคลิกดูทั้งหมด · เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง">
+        <span className="rs__hint" aria-label="วิธีใช้กราฟ" role="img" title="ซูมเวลาด้วยปุ่มด้านบน · เลื่อนด้วยแถบใต้กราฟ ปัดซ้ายขวาบนทัชแพด หรือ Shift + ล้อเมาส์ · เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง">
           <Icon name="info" />
         </span>
         <div className="rs__groups" role="group" aria-label="กลุ่มเครื่องวัด (เขื่อน หรือโครงข่าย)">
@@ -988,7 +1542,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
                   </span>
                 )}
               </div>
-              <div className="rs__plot" {...(r.axes ? plotHandlers : {})}>
+              <div className="rs__plot">
                 {!r.axes ? (
                   <span className="rs__none">ไม่มีข้อมูล (เครื่องออฟไลน์)</span>
                 ) : (
@@ -1011,12 +1565,6 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
                       <span className="rs__line rs__line--o" style={{ left: `${X(0)}%` }}>
                         {ri === 0 && <em>เกิดเหตุ</em>}
                       </span>
-                    )}
-                    {sel && (
-                      <span
-                        className="rs__sel"
-                        style={{ left: `${X(Math.min(...sel))}%`, width: `${Math.abs(X(sel[1]) - X(sel[0]))}%` }}
-                      />
                     )}
                     {inWin(r.tp) && (
                       <span className={`rs__line rs__line--p${X(r.tp) > 86 ? " is-end" : ""}`} style={{ left: `${X(r.tp)}%` }}>
@@ -1049,8 +1597,18 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
           );
         })}
       </div>
-      <div className="rs__axis" aria-hidden="true">
-        <div className="rs__ticks">
+      <div className="rs__axis">
+        <div
+          ref={barRef}
+          className="rs__bar"
+          onScroll={onBar}
+          aria-label="เลื่อนช่วงเวลาของกราฟ"
+          tabIndex={span < full - 0.01 ? 0 : -1}
+          data-off={span >= full - 0.01 || undefined}
+        >
+          <div style={{ width: `${(full / span) * 100}%` }} />
+        </div>
+        <div className="rs__ticks" aria-hidden="true">
           {ticks.map((t) => (
             <span
               key={t}
@@ -1061,7 +1619,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
             </span>
           ))}
         </div>
-        <p>วินาทีนับจากเวลาเกิดแผ่นดินไหว</p>
+        <p aria-hidden="true">วินาทีนับจากเวลาเกิดแผ่นดินไหว</p>
       </div>
     </div>
   );

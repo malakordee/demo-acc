@@ -50,7 +50,7 @@ import {
   type Site,
   waveform,
 } from "@/lib/ewim-data";
-import { GLYPH, SHAPE, SYMBOL_TEXT, type SymbolKind } from "./site-icons";
+import { GLYPH, QUAKE_AGES, SHAPE, SYMBOL_TEXT, symbolImageUrl, type SymbolKind } from "./site-icons";
 import { Icon, LevelGlyph, type IconName } from "./icons";
 import {
   MapView,
@@ -310,6 +310,10 @@ export function Console() {
     setSiteId(null);
     setSheet(null);
     setLeft("events");
+    // a status shown alone (top bar or layers panel) goes back to every status, so the event's whole
+    // picture shows (user, 17 Dec 2026: "เวลา Filter เเล้วกดที่ลิสเหตุการณ์เเล้ว ให้ Filter กลับมาเป็น ทั้งหมด
+    // อัตโนมัติ"); with a status alone the map also hid the event's own marks
+    setHidden((h) => (h.size ? new Set() : h));
   }, [pickedId]);
   // the brief's round ✕ (the card's own ✕ was removed, user 15 Dec 2026): no event, the map goes back to the whole of Thailand and focus
   // lands on the card that was selected
@@ -323,9 +327,13 @@ export function Console() {
       document.querySelector<HTMLElement>(`.qcard[data-id="${was}"]`)?.focus(),
     );
   }, [pickedId]);
-  const selectSite = useCallback((id: string) => {
+  // the instrument the dam pane shows: set by a press on one in the map's fan or dots, and by the pane's
+  // own list, so the map and the pane always point at the same one
+  const [insId, setInsId] = useState<string | null>(null);
+  const selectSite = useCallback((id: string, ins?: string) => {
     setEvOpen(false);
     setSiteId(id);
+    setInsId(ins ?? null);
     setSheet(null);
   }, []);
 
@@ -421,6 +429,7 @@ export function Console() {
           selectedQuake={siteId || solo ? null : quake}
           showAllQuakes={!quake}
           selectedSiteId={siteId}
+          selectedInsId={siteId ? insId : null}
           padding={padding}
           reducedMotion={reducedMotion}
           onSelectQuake={selectQuake}
@@ -467,7 +476,7 @@ export function Console() {
         </div>
       </header>
 
-      <MapHint away={briefOpen || evOpen || !!siteId} reopen={hintReq} />
+      <MapHint away={briefOpen || evOpen || !!siteId} hidden={evOpen} reopen={hintReq} />
 
       <div className="lcol" inert={evOpen}>
         {/* the เหตุการณ์ / เครื่องวัด tab bar is off for now (user, 16 Dec 2026: "เอาเครื่องวัดออกก่อน"):
@@ -482,6 +491,8 @@ export function Console() {
               )}
               contextQuake={contextQuake}
               scopeText={scopeText}
+              insId={insId}
+              onPickIns={setInsId}
               onBack={() => setSiteId(null)}
             />
           </aside>
@@ -516,6 +527,22 @@ export function Console() {
         <EventDetail
           q={quake}
           events={quakes}
+          filter={{
+            scope: filterScope(range, days, minMag),
+            on: days !== null || range !== DEFAULT_RANGE || minMag > 0,
+            panel: (close) => (
+              <EventFilterBody
+                range={range}
+                setRange={setRange}
+                days={days}
+                setDays={setDays}
+                minMag={minMag}
+                setMinMag={setMinMag}
+                count={quakes.length}
+                onClose={close}
+              />
+            ),
+          }}
           onPick={selectQuake}
           onClose={() => setEvOpen(false)}
           onSelectSite={selectSite}
@@ -1083,18 +1110,13 @@ function ToolPanel(props: {
                 className="age-key age-key--panel"
                 aria-label="ความเข้มของจุดตามเวลา"
               >
-                {/* age fades the disc, as on the map (AGE_OPACITY 0.95 / 0.82 / 0.55) */}
-                <li>
-                  <QuakeDot size={14} colour={MAG_CLASSES[2].colour} opacity={0.95} />
-                  24 ชม.
-                </li>
-                <li>
-                  <QuakeDot size={14} colour={MAG_CLASSES[2].colour} opacity={0.82} />7 วัน
-                </li>
-                <li>
-                  <QuakeDot size={14} colour={MAG_CLASSES[2].colour} opacity={0.55} />
-                  30 วัน
-                </li>
+                {/* age fades the disc's fill, as on the map (QUAKE_AGES in site-icons.ts) */}
+                {QUAKE_AGES.map((a, i) => (
+                  <li key={a.suffix}>
+                    <QuakeDot size={14} colour={MAG_CLASSES[2].colour} fill={a.fill} />
+                    {["24 ชม.", "7 วัน", "30 วัน"][i]}
+                  </li>
+                ))}
               </ul>
             </TCard>
             <TCard title="Heatmap ความรุนแรงการสั่น">
@@ -1113,15 +1135,23 @@ function ToolPanel(props: {
 }
 
 /** The map's earthquake disc (quakeDot in site-icons.ts): its magnitude colour, a thin dark edge. */
-function QuakeDot({ size, colour, opacity = 1, className }: { size?: number; colour: string; opacity?: number; className?: string }) {
+function QuakeDot({ size, colour, fill = 1, className }: { size?: number; colour: string; fill?: number; className?: string }) {
+  // the faintest age step draws a ring of its own colour on a thin dark line, as quakeDot does
+  const ring = fill < 0.5;
   return (
-    <svg className={className} viewBox="4 4 32 32" width={size} height={size} style={{ opacity, flex: "none" }} aria-hidden="true">
-      <circle cx="20" cy="20" r="15" fill={colour} stroke="rgba(42,29,8,0.75)" strokeWidth="1.3" />
+    <svg className={className} viewBox="4 4 32 32" width={size} height={size} style={{ flex: "none" }} aria-hidden="true">
+      <circle cx="20" cy="20" r="15" fill={colour} fillOpacity={fill} stroke={ring ? "rgba(42,29,8,0.55)" : "rgba(42,29,8,0.75)"} strokeWidth={ring ? 3.2 : 1.3} />
+      {ring && <circle cx="20" cy="20" r="15" fill="none" stroke={colour} strokeWidth="2" />}
     </svg>
   );
 }
 
 function MapSymbol({ kind }: { kind: SymbolKind }) {
+  // the very badge the map draws, raised and shaded (user, 17 Dec 2026: "สัญลักษณ์ให้เหมือนในแผนที่ด้วย เป็น 3D");
+  // the canvas exists only in the browser, so the first (server) paint keeps the flat drawing
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => setUrl(symbolImageUrl(kind)), [kind]);
+  if (url) return <img className={`sym sym--img sym--${kind}`} src={url} alt="" aria-hidden="true" draggable={false} />;
   // an earthquake is one disc in its magnitude colour (user, 17 Dec 2026)
   if (kind === "quake") return <QuakeDot className="sym sym--target" colour={MAG_CLASSES[2].colour} />;
   return (
@@ -1470,6 +1500,131 @@ const ORDER: Record<Order, { label: string; short: string; cmp(a: Quake, b: Quak
   depth: { label: "ตื้นสุด", short: "ความลึกตื้นสุด", cmp: (a, b) => a.depthKm - b.depthKm || b.mag - a.mag },
 };
 
+/** what the event filter shows, for a button that names it: the window, then any magnitude floor */
+function filterScope(range: Range, days: Days | null, minMag: number) {
+  return `${days ? daysText(days) : RANGE_TEXT[range]}${minMag > 0 ? ` M${minMag}+` : ""}`;
+}
+
+/**
+ * The event filter's panel: order (the list only), time window or a span of days, and a magnitude floor.
+ * One body for the list's filter and the event detail's (user, 17 Dec 2026: "เพิ่มปุ่มเล็กๆให้ FIlter
+ * เหมือนหน้าเเรก"), both setting the console's one filter.
+ */
+function EventFilterBody(props: {
+  range: Range;
+  setRange(r: Range): void;
+  days: Days | null;
+  setDays(d: Days | null): void;
+  minMag: number;
+  setMinMag(m: number): void;
+  count: number;
+  order?: Order;
+  setOrder?(o: Order): void;
+  onClose(): void;
+}) {
+  const { range, setRange, days, setDays, minMag, setMinMag, count, order, setOrder, onClose } = props;
+  const [calOpen, setCalOpen] = useState(false);
+  const filtered = days !== null || range !== DEFAULT_RANGE || minMag > 0;
+  return (
+    <div className="tpanel qpanel">
+      <header className="tpanel__head">
+        <span className="tpanel__icon" aria-hidden="true">
+          <Icon name="filter" />
+        </span>
+        <div className="tpanel__ttl">
+          <h2>ตัวกรองเหตุการณ์</h2>
+          <p>Event filter · {order ? "การเรียง ช่วงเวลา และขนาด" : "ช่วงเวลาและขนาด"}</p>
+        </div>
+        <button type="button" className="tpanel__close" aria-label="ปิดตัวกรอง" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </header>
+      <div className="tpanel__body">
+        {order && setOrder && (
+          <TCard title="เรียงลำดับ" id="qf-order">
+            <div className="seg" role="radiogroup" aria-labelledby="qf-order">
+              {(Object.keys(ORDER) as Order[]).map((o) => (
+                <button key={o} role="radio" aria-checked={order === o} onClick={() => setOrder(o)}>
+                  <span>{ORDER[o].label}</span>
+                </button>
+              ))}
+            </div>
+          </TCard>
+        )}
+        <TCard title="ช่วงเวลา" id={order ? "qf-range" : "ef-range"}>
+          <div className="seg" role="radiogroup" aria-labelledby={order ? "qf-range" : "ef-range"}>
+            {(Object.keys(RANGE_TEXT) as Range[]).map((r) => (
+              <button
+                key={r}
+                role="radio"
+                aria-checked={!days && range === r}
+                onClick={() => {
+                  setRange(r);
+                  setDays(null);
+                  setCalOpen(false);
+                }}
+              >
+                <span>{RANGE_TEXT[r]}</span>
+              </button>
+            ))}
+          </div>
+          <p className="qpanel__or">หรือเลือกช่วงวันที่</p>
+          <button
+            type="button"
+            className={`qdates${days ? " is-on" : ""}`}
+            aria-expanded={calOpen}
+            aria-controls={order ? "ev-cal" : "ef-cal"}
+            onClick={() => setCalOpen((o) => !o)}
+          >
+            <Icon name="calendar" />
+            <span>{days ? daysText(days) : "เลือกวันเริ่มต้นและวันสิ้นสุด"}</span>
+          </button>
+          {calOpen && (
+            <RangeCalendar
+              id={order ? "ev-cal" : "ef-cal"}
+              value={days}
+              max={dayKey(DEMO_NOW)}
+              marks={QUAKE_DAYS}
+              onPick={(d) => {
+                setDays(d);
+                setCalOpen(false);
+              }}
+            />
+          )}
+        </TCard>
+        <TCard title="ขนาดขั้นต่ำ (Magnitude)" id={order ? "qf-mag" : "ef-mag"}>
+          <div className="seg seg--mag" role="radiogroup" aria-labelledby={order ? "qf-mag" : "ef-mag"}>
+            {MAG_STEPS.map((m) => (
+              <button key={m.v} role="radio" aria-checked={minMag === m.v} onClick={() => setMinMag(m.v)}>
+                {m.v > 0 && <i className={`mag--${m.cls}`} aria-hidden="true" />}
+                <span>{m.label}</span>
+              </button>
+            ))}
+          </div>
+        </TCard>
+      </div>
+      <footer className="tpanel__foot qpanel__foot">
+        <span className="num">
+          แสดง <b>{count}</b> เหตุการณ์
+        </span>
+        {filtered && (
+          <button
+            className="qfilter__reset"
+            onClick={() => {
+              setRange(DEFAULT_RANGE);
+              setDays(null);
+              setCalOpen(false);
+              setMinMag(0);
+            }}
+          >
+            ล้างตัวกรอง
+          </button>
+        )}
+      </footer>
+    </div>
+  );
+}
+
 function EventStack(props: {
   quakes: Quake[];
   range: Range;
@@ -1501,7 +1656,6 @@ function EventStack(props: {
   } = props;
   const [filterOpen, setFilterOpen] = useState(false);
   const filtered = days !== null || range !== DEFAULT_RANGE || minMag > 0;
-  const [calOpen, setCalOpen] = useState(false);
   const popRef = useRef<HTMLDivElement>(null);
   const fbtnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -1582,124 +1736,21 @@ function EventStack(props: {
         inert={!filterOpen}
         ref={popRef}
       >
-        <div className="tpanel qpanel">
-          <header className="tpanel__head">
-            <span className="tpanel__icon" aria-hidden="true">
-              <Icon name="filter" />
-            </span>
-            <div className="tpanel__ttl">
-              <h2>ตัวกรองเหตุการณ์</h2>
-              <p>Event filter · การเรียง ช่วงเวลา และขนาด</p>
-            </div>
-            <button
-              type="button"
-              className="tpanel__close"
-              aria-label="ปิดตัวกรอง"
-              onClick={() => {
-                setFilterOpen(false);
-                fbtnRef.current?.focus();
-              }}
-            >
-              <Icon name="close" />
-            </button>
-          </header>
-          <div className="tpanel__body">
-            <TCard title="เรียงลำดับ" id="qf-order">
-              <div className="seg" role="radiogroup" aria-labelledby="qf-order">
-                {(Object.keys(ORDER) as Order[]).map((o) => (
-                  <button
-                    key={o}
-                    role="radio"
-                    aria-checked={order === o}
-                    onClick={() => setOrder(o)}
-                  >
-                    <span>{ORDER[o].label}</span>
-                  </button>
-                ))}
-              </div>
-            </TCard>
-            <TCard title="ช่วงเวลา" id="qf-range">
-              <div className="seg" role="radiogroup" aria-labelledby="qf-range">
-                {(Object.keys(RANGE_TEXT) as Range[]).map((r) => (
-                  <button
-                    key={r}
-                    role="radio"
-                    aria-checked={!days && range === r}
-                    onClick={() => {
-                      setRange(r);
-                      setDays(null);
-                      setCalOpen(false);
-                    }}
-                  >
-                    <span>{RANGE_TEXT[r]}</span>
-                  </button>
-                ))}
-              </div>
-              <p className="qpanel__or">หรือเลือกช่วงวันที่</p>
-              <button
-                type="button"
-                className={`qdates${days ? " is-on" : ""}`}
-                aria-expanded={calOpen}
-                aria-controls="ev-cal"
-                onClick={() => setCalOpen((o) => !o)}
-              >
-                <Icon name="calendar" />
-                <span>{days ? daysText(days) : "เลือกวันเริ่มต้นและวันสิ้นสุด"}</span>
-              </button>
-              {calOpen && (
-                <RangeCalendar
-                  id="ev-cal"
-                  value={days}
-                  max={dayKey(DEMO_NOW)}
-                  marks={QUAKE_DAYS}
-                  onPick={(d) => {
-                    setDays(d);
-                    setCalOpen(false);
-                  }}
-                />
-              )}
-            </TCard>
-            <TCard title="ขนาดขั้นต่ำ (Magnitude)" id="qf-mag">
-              <div
-                className="seg seg--mag"
-                role="radiogroup"
-                aria-labelledby="qf-mag"
-              >
-                {MAG_STEPS.map((m) => (
-                  <button
-                    key={m.v}
-                    role="radio"
-                    aria-checked={minMag === m.v}
-                    onClick={() => setMinMag(m.v)}
-                  >
-                    {m.v > 0 && (
-                      <i className={`mag--${m.cls}`} aria-hidden="true" />
-                    )}
-                    <span>{m.label}</span>
-                  </button>
-                ))}
-              </div>
-            </TCard>
-          </div>
-          <footer className="tpanel__foot qpanel__foot">
-            <span className="num">
-              แสดง <b>{quakes.length}</b> เหตุการณ์
-            </span>
-            {filtered && (
-              <button
-                className="qfilter__reset"
-                onClick={() => {
-                  setRange(DEFAULT_RANGE);
-                  setDays(null);
-                  setCalOpen(false);
-                  setMinMag(0);
-                }}
-              >
-                ล้างตัวกรอง
-              </button>
-            )}
-          </footer>
-        </div>
+        <EventFilterBody
+          range={range}
+          setRange={setRange}
+          days={days}
+          setDays={setDays}
+          minMag={minMag}
+          setMinMag={setMinMag}
+          count={quakes.length}
+          order={order}
+          setOrder={setOrder}
+          onClose={() => {
+            setFilterOpen(false);
+            fbtnRef.current?.focus();
+          }}
+        />
       </div>
       <div
         className={`lstack__scroll${detail ? " is-detail" : ""}`}
@@ -3145,12 +3196,17 @@ function SitePanel({
   readings,
   contextQuake,
   scopeText,
+  insId,
+  onPickIns,
   onBack,
 }: {
   siteId: string;
   readings: Reading[];
   contextQuake: Quake;
   scopeText: string;
+  /** an instrument pressed on the map: the pane turns to it */
+  insId: string | null;
+  onPickIns(id: string): void;
   onBack(): void;
 }) {
   const site = SITE_BY_ID.get(siteId)!;
@@ -3158,8 +3214,19 @@ function SitePanel({
     const live = [...readings]
       .filter((r) => r.level !== "offline")
       .sort((a, b) => b.pga - a.pga);
+    if (insId && readings.some((x) => x.instrument.id === insId)) return insId;
     return (live[0] ?? readings[0]).instrument.id;
   });
+  // a press on the map's fan or dots turns the pane to that instrument; the pane's pick goes back up so
+  // the map rings the same one
+  useEffect(() => {
+    if (insId && insId !== pick && readings.some((x) => x.instrument.id === insId)) setPick(insId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [insId]);
+  useEffect(() => {
+    if (pick !== insId) onPickIns(pick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick]);
   const r = readings.find((x) => x.instrument.id === pick) ?? readings[0];
   const overall = worstLevel(readings.map((x) => x.level));
   const quakeForWave = r.quake ?? contextQuake;
@@ -3296,8 +3363,12 @@ function HintMouse({ press }: { press: "wheel" | "right" }) {
     </svg>
   );
 }
-function MapHint({ away, reopen }: { away: boolean; reopen: number }) {
+function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reopen: number }) {
   const ref = useRef<HTMLDivElement>(null);
+  // asked for from the button, the hint shows even with a panel open, lifted clear of the event brief at
+  // the foot of the map (user, 17 Dec 2026: "แนะนำใช้เมาส์ โดยรายละเอียดทับ"); the landing hint still steps
+  // aside for a panel, and nothing shows over the full event detail
+  const [lift, setLift] = useState(0);
   const [state, setState] = useState<"wait" | "show" | "gone">("wait");
   const [touch, setTouch] = useState(false);
   // shown on landing (auto) or brought back by the controls' mouse button
@@ -3400,6 +3471,26 @@ function MapHint({ away, reopen }: { away: boolean; reopen: number }) {
       stage?.removeEventListener("touchstart", done);
     };
   }, [state, fold]);
+  const on = state === "show" && !hidden && (!away || reopen > 0);
+  // clear of the event brief when it is up
+  useLayoutEffect(() => {
+    if (!on) return;
+    const host = ref.current?.closest<HTMLElement>(".console");
+    const measure = () => {
+      const r = host?.querySelector<HTMLElement>(".ebrief")?.getBoundingClientRect();
+      const box = host?.getBoundingClientRect();
+      setLift(r && box && r.height > 0 ? Math.round(box.bottom - r.top + 14) : 0);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    const brief = host?.querySelector<HTMLElement>(".ebrief");
+    if (brief) ro.observe(brief);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [on, away]);
   const items: [string, string, string][] = touch
     ? [
         ["zoom", "ใช้ 2 นิ้วถ่าง-หุบ", "ซูมเข้า-ออก"],
@@ -3413,10 +3504,11 @@ function MapHint({ away, reopen }: { away: boolean; reopen: number }) {
     <div
       ref={ref}
       className={`mh${touch ? " mh--touch" : ""}`}
-      data-on={state === "show" && !away ? "" : undefined}
+      data-on={on ? "" : undefined}
+      style={lift ? { bottom: lift } : undefined}
       role="status"
-      aria-hidden={state !== "show" || away}
-      inert={state !== "show" || away}
+      aria-hidden={!on}
+      inert={!on}
     >
       {items.map(([k, a, b], i) => (
         <Fragment key={k}>
@@ -3478,9 +3570,10 @@ function SymbolKey() {
           <span className="skey__sw">
             <MapSymbol kind="quake" />
           </span>
-          <span>
+          {/* two lines in the narrower card (user, 17 Dec 2026: "ความกว้างน้อยกว่านี้") */}
+          <span className="skey__two">
             <b>{SYMBOL_TEXT.quake}</b>
-            <span className="skey__dim"> · ขนาดจุดตามความแรง</span>
+            <span className="skey__dim">ขนาดจุดตามความแรง</span>
           </span>
         </div>
       </section>
@@ -3522,13 +3615,13 @@ function SymbolDock() {
     if (!btn || !h) return;
     const box = h.getBoundingClientRect();
     const b = btn.getBoundingClientRect();
-    const ctl = btn.closest(".mapctl")?.getBoundingClientRect() ?? b;
     const pane = h.querySelector("#tool-panel")?.getBoundingClientRect();
+    const rail = h.querySelector(".rail-right")?.getBoundingClientRect();
     const edge = Math.min(b.left, pane?.left ?? Infinity) - 16;
-    let bottom = box.bottom - (pane?.bottom ?? ctl.bottom);
-    const hint = h.querySelector<HTMLElement>(".mh[data-on]")?.getBoundingClientRect();
-    if (hint && hint.right + 12 > edge - 320) bottom = Math.max(bottom, box.bottom - hint.top + 12);
-    setAt({ right: box.right - edge, bottom: Math.max(16, bottom) });
+    // up top, level with the right-hand pane's head (user, 17 Dec 2026: "สัญลักษณ์เลื่อนขึ้นบน"), clear of
+    // the mouse hint at the foot of the map
+    const top = (pane?.top ?? rail?.top ?? b.top) - box.top;
+    setAt({ right: box.right - edge, top: Math.max(16, top) });
   }, []);
 
   useEffect(() => {
