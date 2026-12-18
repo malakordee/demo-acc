@@ -1513,6 +1513,13 @@ export function MapView(props: {
         // take no pointer (console.css), or the pointer resting on the badge would count as leaving the map
         // for the fan and then leaving the fan, and the fan would fold with the pointer still on the badge
         window.setTimeout(() => el.classList.add("is-live"), 380 + (n - 1) * 40);
+        // off the fan to anywhere but the map below it: the pointer has left the map, so the tip and the
+        // province highlight go (the canvas's own leave skips a move onto a fan)
+        el.addEventListener("mouseleave", (e) => {
+          if ((e.relatedTarget as Element | null) === map.getCanvas()) return;
+          out();
+          setProv("");
+        });
         return el;
       };
       const openFan = (siteId: string, at: [number, number] | { lng: number; lat: number }) => {
@@ -1635,11 +1642,16 @@ export function MapView(props: {
         }
         out();
       };
-      map.getCanvas().addEventListener("mouseleave", () => {
+      // the pointer going up onto a fan (its instruments float over the canvas) has not left the map: the
+      // tip, the province highlight and the fan stay as they are. Leaving for one and coming back across the
+      // band below made them all blink (user, 18 Dec 2026: "hover ที่สัญลักษณ์ sensor เเล้วเเผนที่กระพริบ")
+      const ontoFan = (e: MouseEvent | undefined) => !!(e?.relatedTarget as Element | null)?.closest?.(".fan");
+      map.getCanvas().addEventListener("mouseleave", (e) => {
+        if (ontoFan(e)) return;
         cancelAnimationFrame(hoverRaf);
         hoverRaf = 0;
         out();
-        // off the map altogether (or onto the fan, whose mouseenter cancels this)
+        // off the map altogether
         laterCloseFan();
       });
       let hoverProv = "";
@@ -1657,7 +1669,11 @@ export function MapView(props: {
           setProv(provName);
         });
       });
-      map.on("mouseleave", "province-hit", () => {
+      // the fans are markers inside the map's container, so a move off one back onto the canvas bubbles up as
+      // the map's own mouseout: a pointer still inside the container has not left the provinces
+      map.on("mouseleave", "province-hit", (e) => {
+        const to = (e.originalEvent as MouseEvent | undefined)?.relatedTarget as Node | null | undefined;
+        if (to && map.getCanvasContainer().contains(to)) return;
         cancelAnimationFrame(provRaf);
         provRaf = 0;
         setProv("");

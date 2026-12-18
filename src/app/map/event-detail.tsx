@@ -99,6 +99,8 @@ function EventStrip({
   filter,
   all,
   onAll,
+  onClose,
+  closeRef,
 }: {
   events: Quake[];
   current: string;
@@ -107,6 +109,9 @@ function EventStrip({
   /** the "every event" view is showing */
   all: boolean;
   onAll(): void;
+  /** the detail's close button ends the strip (user, 18 Dec 2026: marked at the strip's right end) */
+  onClose(): void;
+  closeRef: React.RefObject<HTMLButtonElement | null>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -226,6 +231,9 @@ function EventStrip({
           <span className="num">{filter.scope}</span>
         </button>
       )}
+      <button ref={closeRef} type="button" className="evd__close evs__close" onClick={onClose} aria-label="ปิดรายละเอียดเหตุการณ์" title="ปิด">
+        <Icon name="close" />
+      </button>
       {pop === "all" && (
         <div className="evs__pop evs__pop--all" role="dialog" aria-label="รายการเหตุการณ์">
           <header className="evs__pophead">
@@ -760,30 +768,35 @@ export function EventDetail({
           setAll(true);
           if (tab === "wave" || tab === "spec") setTab("pga");
         }}
+        onClose={onClose}
+        closeRef={closeRef}
       />
       {/* head card: what the event was (DESIGN.md "Event detail v2"; v4, user 16 Dec 2026). v5 (17 Dec 2026:
           "จัด Layout filter เเละ header ใหม่ ให้กินพื้นที่บรรทัดน้อยกว่านี้"): the five facts sit in the head's own
           row as compact figures instead of a second row of cards */}
       <div className="evd__card">
       {all ? (
-      <header className="evd__head evd__head--v5">
+      <header key="all" className="evd__head evd__head--v5">
         <div className="evd__id">
           <span className="evd__mag evd__mag--all">
             <small>เหตุการณ์</small>
             <b className="num">{events.length}</b>
           </span>
           <div className="evd__ttl">
-            <h2 id="evd-title">ทุกเหตุการณ์</h2>
-            <p className="evd__when num">
-              {filter ? filter.scope : "ตามรายการ"}
+            <div className="evd__tline">
+              <h2 id="evd-title">ทุกเหตุการณ์</h2>
+              <p className="evd__when num">
+                <span>{filter ? filter.scope : "ตามรายการ"}</span>
+              </p>
+            </div>
+            <p className="evd__meta num">
               {events.length > 0 && (
                 <>
+                  <b className="evd__time">ใหญ่สุด M{Math.max(...events.map((e) => e.mag)).toFixed(1)}</b>
                   <i className="evd__sep" aria-hidden="true">·</i>
-                  ใหญ่สุด M{Math.max(...events.map((e) => e.mag)).toFixed(1)}
-                  <i className="evd__sep" aria-hidden="true">·</i>
-                  ค่าสูงสุดของแต่ละเครื่องวัดและเขื่อนจากทุกเหตุการณ์
                 </>
               )}
+              ค่าสูงสุดของแต่ละเครื่องวัดและเขื่อนจากทุกเหตุการณ์
             </p>
           </div>
         </div>
@@ -844,33 +857,39 @@ export function EventDetail({
             </dd>
           </div>
         </dl>
-        <button className="evd__close" onClick={onClose} aria-label="ปิดรายละเอียดเหตุการณ์">
-          <Icon name="close" />
-        </button>
       </header>
       ) : (
-      <header className="evd__head evd__head--v5">
+      <header key={q.id} className="evd__head evd__head--v5">
         <div className="evd__id">
           <span className={`evd__mag mag--${magClass(q.mag)}`}>
             <small>ขนาด</small>
             <b className="num">{q.mag.toFixed(1)}</b>
           </span>
           <div className="evd__ttl">
-            <h2 id="evd-title">{q.place}</h2>
-            <p className="evd__when num">
-              {thaiDateTime(q.time)}
-              <span>{ago(q.time)}</span>
-              <i className="evd__sep" aria-hidden="true">·</i>
-              ลึก {q.depthKm} กม.
-              <i className="evd__sep" aria-hidden="true">·</i>
-              {q.lat.toFixed(2)}°N, {q.lng.toFixed(2)}°E
-              <i className="evd__sep" aria-hidden="true">·</i>
-              {MECH_TEXT[src.mech]} แนว {src.strike}°
+            {/* the head in as little height as it takes (user, 18 Dec 2026: "ให้จัด layout ใหม่ ให้ใช้พื้นที่ให้
+                น้อยที่สุด"): two lines of text beside the disc, the facts in the same row. Line one is the place
+                with when it happened; line two the source facts, trimmed with … when tight */}
+            <div className="evd__tline">
+              <h2 id="evd-title" title={q.place}>{q.place}</h2>
+              <p className="evd__when num">
+                <span>{ago(q.time)}</span>
+              </p>
+            </div>
+            <p
+              className="evd__meta num"
+              title={`${thaiDateTime(q.time)} · ลึก ${q.depthKm} กม. · ${q.lat.toFixed(2)}°N, ${q.lng.toFixed(2)}°E · ${MECH_TEXT[src.mech]} แนว ${src.strike}°${src.aftershock ? ` · อาฟเตอร์ช็อก M${src.aftershock.mag.toFixed(1)} +${Math.round(src.aftershock.t)} วิ` : ""}`}
+            >
+              {/* each fact is one unbreakable piece, so a tight head wraps between facts, never inside one
+                  (user, 18 Dec 2026: "หัวเห็นข้อมูลครบ" over the earlier one-line trim) */}
+              <span className="evd__mi"><i className="evd__sep" aria-hidden="true">·</i><b className="evd__time">{thaiDateTime(q.time)}</b></span>
+              <span className="evd__mi"><i className="evd__sep" aria-hidden="true">·</i>ลึก {q.depthKm} กม.</span>
+              <span className="evd__mi"><i className="evd__sep" aria-hidden="true">·</i>{q.lat.toFixed(2)}°N, {q.lng.toFixed(2)}°E</span>
+              <span className="evd__mi"><i className="evd__sep" aria-hidden="true">·</i>{MECH_TEXT[src.mech]} แนว {src.strike}°</span>
               {src.aftershock && (
-                <>
+                <span className="evd__mi">
                   <i className="evd__sep" aria-hidden="true">·</i>
-                  <span className="evd__as">อาฟเตอร์ช็อก M{src.aftershock.mag.toFixed(1)} +{Math.round(src.aftershock.t)} วิ</span>
-                </>
+                  <b className="evd__as">อาฟเตอร์ช็อก M{src.aftershock.mag.toFixed(1)} +{Math.round(src.aftershock.t)} วิ</b>
+                </span>
               )}
             </p>
           </div>
@@ -944,14 +963,6 @@ export function EventDetail({
           </dd>
         </div>
       </dl>
-        <button
-          ref={closeRef}
-          className="evd__close"
-          onClick={onClose}
-          aria-label="ปิดรายละเอียดเหตุการณ์"
-        >
-          <Icon name="close" />
-        </button>
       </header>
       )}
       </div>
@@ -1518,29 +1529,43 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
               className={`rs__row${r.axes && r.weak ? " is-weak" : ""}`}
               style={{ "--i": Math.min(ri, 14) } as React.CSSProperties}
             >
-              <div className="rs__lab">
-                {/* two lines (v5): code and dam, then distance and PGA; D5-95 is in the title */}
+              {/* v7 station card (user, 18 Dec 2026: "แสดงแบบนี้ โดยจัด layout ใส่ card ใส่สีให้ดูดี"): the old
+                  label's facts (code, angular distance, distance, PGA, weak signal ⓘ) in a card tinted by level */}
+              <div className="rs__lab" data-lv={r.axes ? levelFor(pgaOf(r, def)) : "offline"}>
                 <span className="rs__l1">
                   <b className="rs__code" data-lv={r.axes ? levelFor(pgaOf(r, def)) : "offline"}>
                     {r.ins.code}
                   </b>
-                  <small className="rs__site">{r.site.name}</small>
-                </span>
-                <small className="num" title={r.axes ? `D5-95 ${(r.d95 - r.d5).toFixed(1)} วินาที · ${r.deg.toFixed(1)}°` : undefined}>
-                  {Math.round(r.distKm)} กม.
                   {r.axes ? (
-                    <>
-                      {" · "}
-                      <em className="rs__pga" data-lv={levelFor(pgaOf(r, def))}>{fmtG(pgaOf(r, def))}</em>
-                    </>
-                  ) : null}
-                </small>
-                {r.gap && <span className="rs__weak rs__gaptag">ขาดช่วง {(r.gap[1] - r.gap[0]).toFixed(0)} วิ</span>}
-                {r.axes && r.weak && (
-                  <span className="rs__weak" title={`S/N ${r.snr.toFixed(1)} ต่ำกว่า 3`}>
-                    สัญญาณอ่อน
-                  </span>
-                )}
+                    <span className="rs__pgabox">
+                      <i>PGA</i>
+                      <em className="rs__pga num" data-lv={levelFor(pgaOf(r, def))}>
+                        {pgaOf(r, def) < 0.0001 ? "< 0.0001 g" : fmtG(pgaOf(r, def))}
+                      </em>
+                    </span>
+                  ) : (
+                    <span className="rs__pgabox rs__pgabox--off">ออฟไลน์</span>
+                  )}
+                </span>
+                <span className="rs__site" title={r.site.name}>
+                  {r.site.name}
+                </span>
+                <span className="rs__l3">
+                  <small className="rs__dist num" title={r.axes ? `D5-95 ${(r.d95 - r.d5).toFixed(1)} วินาที` : undefined}>
+                    {r.deg.toFixed(1)}° · {Math.round(r.distKm)} กม.
+                  </small>
+                  {r.gap && <span className="rs__weak rs__gaptag">ขาดช่วง {(r.gap[1] - r.gap[0]).toFixed(0)} วิ</span>}
+                  {r.axes && r.weak && (
+                    <span
+                      className="rs__weak rs__weaktag"
+                      tabIndex={0}
+                      title={`สัญญาณอ่อน: S/N ${r.snr.toFixed(1)} ต่ำกว่า 3 คลื่นที่เห็นอาจเป็นสัญญาณรบกวนมากกว่าแรงสั่นจริง`}
+                    >
+                      สัญญาณอ่อน
+                      <Icon name="info" />
+                    </span>
+                  )}
+                </span>
               </div>
               <div className="rs__plot">
                 {!r.axes ? (

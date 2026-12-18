@@ -13756,3 +13756,522 @@ button.qcard:hover:not(.is-sel) {
   outline: 2px solid var(--c-accent, #1f6feb);
   outline-offset: 1px;
 }
+
+/* the detail's close button moves like the brief's (user, 18 Dec 2026: "ปุ่มปิด ให้มี animation เหมือนรายละเอียด
+   หน้าแรก"): it pops in from 70% after the pane, fills navy and grows 8% under the pointer, and gives a
+   little under the press */
+.console .evd :is(.evd__head--v5, .evs) .evd__close {
+  border: 1.5px solid rgb(var(--rgb-navy) / 0.22);
+  background: var(--c-surface);
+  box-shadow:
+    0 6px 14px -6px rgb(var(--rgb-shade) / 0.4),
+    0 1px 3px rgb(var(--rgb-shade) / 0.16);
+  color: var(--c-navy);
+  animation: qclear-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.25s backwards;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.console .evd :is(.evd__head--v5, .evs) .evd__close svg {
+  stroke-width: 2.6;
+}
+.console .evd :is(.evd__head--v5, .evs) .evd__close:hover {
+  border-color: var(--c-navy);
+  background: var(--c-navy);
+  color: var(--c-on-blue);
+  transform: scale(1.08);
+}
+.console .evd :is(.evd__head--v5, .evs) .evd__close:active {
+  transform: scale(0.94);
+}
+.console .evd :is(.evd__head--v5, .evs) .evd__close:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .evd :is(.evd__head--v5, .evs) .evd__close {
+    animation: none;
+  }
+  .console .evd :is(.evd__head--v5, .evs) .evd__close:is(:hover, :active) {
+    transform: none;
+  }
+}
+
+/* ================================================================
+   Motion pass over the whole console (user, 18 Dec 2026: "ตรวจทั้งระบบ เเล้วดูว่าใส่ animation จุดไหนได้บ้าง
+   เท่าที่ใส่ได้ ตามความเหมาะสม"). The panes already arrive with motion; this fills what changed with a hard
+   cut. Focal: day and night cross-fade (a view transition, set in pickTheme). Continuity: a tab's content,
+   a new event's head, the dam pane's ICOLD needle and its traces, the map's tip. Feedback: every control
+   still without a hover or press response. Routine changes stay at 150–250 ms.
+   ================================================================ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* feedback: colour follows the pointer, and a press gives a little */
+.console :is(
+    .tpanel__close,
+    .evd__btn,
+    .evd__link,
+    .evt__name,
+    .qdates,
+    .spanel__back,
+    .evd .evs__step,
+    .spanel .ins-list button,
+    .evd__check
+  ) {
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.console :is(.tpanel__close, .evd__btn, .evd .evs__step, .evd .evs__tool):active:not(:disabled) {
+  transform: scale(0.94);
+}
+.console :is(.spanel__back, .qdates, .spanel .ins-list button):active {
+  transform: scale(0.98);
+}
+/* continuity: a tab's content and a new event's head settle in rather than cut */
+@keyframes evd-swap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.console .evd .evd__body > :not(.evd__sub--scope),
+.console .evd .evd__card > .evd__head {
+  animation: evd-swap 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+/* the dam pane: the ICOLD needle glides to the picked instrument's value, and its traces draw in */
+.console .spanel .scale__mark {
+  transition: left 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.console .spanel .spanel__wave {
+  animation: rs-draw 0.6s cubic-bezier(0.45, 0.05, 0.25, 1) backwards;
+}
+/* the map's tip shows at once, with no entrance (user, 18 Dec 2026: "ไม่เอา animation popup เลื่อนเข้ามา") */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+  .console .evd .evd__body > :not(.evd__sub--scope),
+  .console .evd .evd__card > .evd__head {
+    animation: rm-fade 0.18s ease-out backwards;
+  }
+  .console .spanel .spanel__wave {
+    animation: rm-fade 0.2s ease-out backwards;
+  }
+  .console .spanel .scale__mark {
+    transition: none;
+  }
+  .console :is(.tpanel__close, .evd__btn, .evd .evs__step, .evd .evs__tool, .spanel__back, .qdates, .spanel .ins-list button):active {
+    transform: none;
+  }
+}
+
+/* the head's source line (user, 18 Dec 2026: the when-line had run to three lines): depth, place, fault and
+   any aftershock on one line under the time, a step quieter, trimmed with … when tight (full text on hover) */
+.console .evd .evd__card .evd__meta {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--c-ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .evd .evd__card .evd__meta .evd__sep {
+  margin: 0 5px;
+}
+.console .evd .evd__card .evd__meta .evd__as {
+  font-weight: 700;
+}
+.console .evd .evd__head--v5 .evd__ttl {
+  min-width: 0;
+}
+.console .evd .evd__card p.evd__meta {
+  display: block;
+}
+.console .evd .evd__card p.evd__meta > * {
+  display: inline;
+}
+
+/* ================================================================
+   Event head, compact (user, 18 Dec 2026: "ให้จัด layout ใหม่ ให้ใช้พื้นที่ให้น้อยที่สุด"). One row: a smaller
+   disc, two lines of text (place with time, then the source facts), the five facts beside them, the close
+   on the corner. The card is a size container: only when the row cannot hold everything do the facts
+   drop to a second row.
+   ================================================================ */
+.console .evd .evd__card {
+  container-type: inline-size;
+}
+.console .evd .evd__card .evd__head.evd__head--v5 {
+  flex-wrap: nowrap;
+  gap: 8px 16px;
+  padding: 8px 14px 8px 12px; /* no close button here any more: it ends the event strip */
+}
+.console .evd .evd__head--v5 .evd__id {
+  flex: 1 1 auto;
+  gap: 12px;
+  min-width: 0;
+}
+.console .evd .evd__card .evd__head--v5 .evd__mag {
+  width: 46px;
+  height: 46px;
+  box-shadow:
+    0 0 0 1.5px rgb(19 38 61 / 0.5),
+    0 0 0 4px color-mix(in srgb, var(--mag) 28%, transparent);
+}
+.console .evd .evd__card .evd__head--v5 .evd__mag small {
+  font-size: 9px;
+}
+.console .evd .evd__card .evd__head--v5 .evd__mag b {
+  font-size: 18px;
+}
+.console .evd .evd__tline {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.console .evd .evd__card .evd__tline h2 {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .evd .evd__card .evd__tline .evd__when {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+}
+.console .evd .evd__card .evd__head--v5 .evd__meta {
+  margin-top: 1px;
+}
+.console .evd .evd__head--v5 .evd__facts.evd__facts--inline {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.console .evd .evd__head--v5 .evd__facts--inline > div,
+.console .evd .evd__head--v5 .evd__facts--inline > div + div {
+  padding: 0 11px;
+}
+.console .evd .evd__head--v5 .evd__facts--inline dt svg,
+.console .evd .evd__head--v5 .evd__facts--inline [data-level] dt svg {
+  width: 24px;
+  height: 24px;
+  padding: 5px;
+}
+.console .evd .evd__head--v5 .evd__facts--inline [data-level] dt svg {
+  padding: 7px;
+}
+.console .evd .evd__head--v5 .evd__facts--inline dd b {
+  font-size: 15px;
+}
+.console .evd .evd__head--v5 .evd__facts--inline .evd__link {
+  max-width: 120px;
+}
+/* the facts drop their icon discs here (the watch and alarm keep their small level dots), so the row
+   fits a 900px card; the text keeps at least 330px and trims with … below its natural width */
+.console .evd .evd__head--v5 .evd__id {
+  min-width: 330px;
+}
+.console .evd .evd__head--v5 .evd__facts--inline dt svg {
+  display: none;
+}
+.console .evd .evd__head--v5 .evd__facts--inline [data-level] dt svg {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  padding: 0;
+  background: none;
+  vertical-align: -1px;
+}
+.console .evd .evd__head--v5 .evd__facts--inline > div,
+.console .evd .evd__head--v5 .evd__facts--inline > div + div {
+  display: block;
+  padding: 0 12px;
+}
+.console .evd .evd__head--v5 .evd__facts--inline dt {
+  display: block;
+  margin: 0 0 1px;
+  white-space: nowrap;
+}
+.console .evd .evd__head--v5 .evd__facts--inline .evd__link {
+  max-width: 104px;
+}
+/* not enough room for one row: the facts take a second one, under the text */
+@container (max-width: 900px) {
+  .console .evd .evd__card .evd__head.evd__head--v5 {
+    flex-wrap: wrap;
+  }
+  .console .evd .evd__head--v5 .evd__facts.evd__facts--inline {
+    flex-basis: 100%;
+    padding-left: 58px;
+  }
+}
+/* line two leads with the time, in the head's blue */
+.console .evd .evd__card .evd__meta .evd__time {
+  color: var(--c-blue);
+  font-weight: 700;
+}
+.console .evd .evd__head--v5 .evd__facts--inline > div,
+.console .evd .evd__head--v5 .evd__facts--inline > div + div {
+  padding: 0 10px;
+}
+
+/* station label v6 (user, 18 Dec 2026: "จัด layout ใหม่ดีกว่า เห็นเหลือที่เยอะ เเต่ทุกอย่างเล็กเกิน"): a wider
+   column and three lines centred in the 84px row: code tag and PGA at reading size, the dam name whole
+   (two lines at most), the distance last */
+.console .evd .rs__row {
+  grid-template-columns: 196px minmax(0, 1fr);
+}
+.console .evd .rs__axis {
+  padding-left: 196px;
+}
+.console .evd .rs__lab {
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 12px 8px 16px;
+}
+.console .evd .rs__l1 {
+  gap: 8px;
+}
+.console .evd .rs__l1 .rs__code {
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+.console .evd .rs__lab .rs__pga {
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+}
+.console .evd .rs__lab .rs__site {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--c-ink-2);
+  white-space: normal;
+  text-overflow: clip;
+}
+.console .evd .rs__l3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.console .evd .rs__l3 .rs__dist {
+  flex: none;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--c-ink-3);
+}
+.console .evd .rs__l3 .rs__weak {
+  align-self: center;
+  overflow: hidden;
+  margin: 0;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .console .evd .rs__row {
+    grid-template-columns: 132px minmax(0, 1fr);
+  }
+  .console .evd .rs__axis {
+    padding-left: 132px;
+  }
+}
+
+/* station card v7 (user, 18 Dec 2026: "แสดงแบบนี้ โดยจัด layout ใส่ card ใส่สีให้ดูดี"): each label is a
+   small card inset in its row, tinted in its level colour (no coloured left edge: "ไม่เอาขอบสี"); code and PGA on top, the dam, then
+   angular distance · distance with any gap or weak-signal chip */
+.console .evd .rs__row {
+  grid-template-columns: 212px minmax(0, 1fr);
+}
+.console .evd .rs__axis {
+  padding-left: 212px;
+}
+.console .evd .rs__lab {
+  --lv: var(--c-blue);
+  --lv-soft: var(--c-blue-soft);
+  position: relative;
+  align-self: center;
+  gap: 2px;
+  margin: 6px 8px 6px 10px;
+  padding: 7px 10px 7px 11px;
+  border: 1px solid color-mix(in srgb, var(--lv) 22%, transparent);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--lv-soft) 55%, var(--c-surface));
+  overflow: hidden;
+}
+.console .evd .rs__lab[data-lv="normal"] {
+  --lv: var(--c-normal);
+  --lv-soft: var(--c-normal-soft);
+}
+.console .evd .rs__lab[data-lv="watch"] {
+  --lv: var(--c-watch);
+  --lv-soft: var(--c-watch-soft);
+}
+.console .evd .rs__lab[data-lv="alarm"] {
+  --lv: var(--c-alarm);
+  --lv-soft: var(--c-alarm-soft);
+}
+.console .evd .rs__lab[data-lv="offline"] {
+  --lv: var(--c-offline);
+  --lv-soft: var(--c-offline-soft);
+}
+.console .evd .rs__l1 {
+  justify-content: space-between;
+  gap: 6px;
+}
+.console .evd .rs__l1 .rs__code {
+  padding: 1px 7px;
+  font-size: 13px;
+  line-height: 19px;
+  background: var(--c-surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lv) 30%, transparent);
+}
+.console .evd .rs__pgabox {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.console .evd .rs__pgabox i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--c-ink-3);
+}
+.console .evd .rs__lab .rs__pga {
+  font-size: 15px;
+  line-height: 19px;
+}
+.console .evd .rs__pgabox--off {
+  font-size: 12px;
+  color: var(--c-offline);
+}
+.console .evd .rs__lab .rs__site {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--c-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .evd .rs__l3 .rs__dist {
+  font-size: 11.5px;
+  color: var(--c-ink-2);
+}
+.console .evd .rs__l3 .rs__weaktag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  background: color-mix(in srgb, var(--c-ink-3) 16%, var(--c-surface));
+  color: var(--c-ink-2);
+  cursor: help;
+}
+.console .evd .rs__l3 .rs__weaktag svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.console .evd .rs__l3 .rs__weaktag:focus-visible {
+  outline: 2px solid var(--c-accent, #1f6feb);
+  outline-offset: 1px;
+}
+.console .evd .rs__l3 .rs__gaptag {
+  flex: none;
+}
+@media (max-width: 760px) {
+  .console .evd .rs__row {
+    grid-template-columns: 140px minmax(0, 1fr);
+  }
+  .console .evd .rs__axis {
+    padding-left: 140px;
+  }
+  .console .evd .rs__l1 {
+    flex-wrap: wrap;
+  }
+}
+/* a far station's four-figure distance and its chips can outrun the card: the chips drop to their own line */
+.console .evd .rs__lab .rs__l3 {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+
+/* the close button ends the event strip (user, 18 Dec 2026: marked at the strip's right end): a 34px
+   disc one step taller than the strip's pills, set off from them by a little air */
+/* tucked up into the pane's top-right corner (voice, 18 Dec 2026: "ย้ายปุ่มปิดขึ้นไปไว้ข้างบนขอบหน่อย"): about 6px
+   from the top and right edges; the pane clips its overflow, so it cannot straddle the corner */
+.console .evd .evs .evs__close {
+  flex: none;
+  align-self: flex-start;
+  width: 34px;
+  height: 34px;
+  margin: -4px -5px 0 4px;
+}
+.console .evd .evs .evs__close svg {
+  width: 16px;
+  height: 16px;
+}
+/* the head no longer holds the close button, so its facts take back the room kept for it */
+.console .evd .evd__head--v5 .evd__facts.evd__facts--inline {
+  padding-right: 0;
+}
+
+/* the head shows every fact (user, 18 Dec 2026: "หัวเห็นข้อมูลครบ"): the source line may take a second line,
+   breaking only between its facts, and the five figures sit 4px closer each side so the place name fits */
+.console .evd .evd__card .evd__head--v5 p.evd__meta {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 1px;
+  overflow: visible;
+  line-height: 1.4;
+  white-space: normal;
+}
+.console .evd .evd__card .evd__head--v5 p.evd__meta > .evd__mi {
+  display: inline-block;
+  white-space: nowrap;
+}
+.console .evd .evd__head--v5 .evd__facts--inline > div,
+.console .evd .evd__head--v5 .evd__facts--inline > div + div {
+  padding: 0 7px;
+}
+/* every fact opens with its dot in a fixed 14px slot and the line is pulled 14px left under a clip, so a dot
+   that lands at the start of a line (the first fact's, or one after a wrap) is hidden */
+.console .evd .evd__card .evd__head--v5 p.evd__meta {
+  margin-left: -14px;
+  clip-path: inset(0 0 0 14px);
+}
+.console .evd .evd__card .evd__head--v5 p.evd__meta .evd__sep {
+  display: inline-block;
+  width: 14px;
+  margin: 0;
+  text-align: center;
+}

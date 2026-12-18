@@ -522,3 +522,18 @@
   border-color: transparent;
   box-shadow: none;
 }
+/* the detail's close button on the dark card: a raised navy disc, and on hover the console's light blue
+   with a deep navy cross and a soft halo, as the brief's close does */
+.console[data-theme="dark"] .evd :is(.evd__head--v5, .evs) .evd__close {
+  border-color: var(--c-line);
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+}
+.console[data-theme="dark"] .evd :is(.evd__head--v5, .evs) .evd__close:hover {
+  border-color: var(--c-blue);
+  background: var(--c-blue);
+  color: #0b1a2e;
+  box-shadow:
+    0 0 0 4px rgb(139 188 245 / 0.18),
+    0 6px 14px -4px rgb(0 0 0 / 0.6);
+}

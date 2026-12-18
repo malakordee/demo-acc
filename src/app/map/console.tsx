@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   Fragment,
   useCallback,
@@ -178,10 +178,23 @@ export function Console() {
     if (saved === "light" || saved === "dark") setTheme(saved);
   }, []);
   const pickTheme = useCallback((t: MapTheme) => {
-    setTheme(t);
-    try {
-      localStorage.setItem(THEME_KEY, t);
-    } catch {}
+    const apply = () => {
+      setTheme(t);
+      try {
+        localStorage.setItem(THEME_KEY, t);
+      } catch {}
+    };
+    // day to night as one cross-fade of the whole console (view transition), not a hard cut of every
+    // pane at once (user, 18 Dec 2026: "ตรวจทั้งระบบ เเล้วดูว่าใส่ animation จุดไหนได้บ้าง"); reduced motion,
+    // or a browser without view transitions, switches at once
+    type VT = { ready: Promise<void>; finished: Promise<void>; updateCallbackDone: Promise<void> };
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => VT };
+    if (doc.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const vt = doc.startViewTransition(() => flushSync(apply));
+      // a transition cut short (the window resized mid-fade, another one started) still lands the theme;
+      // its rejected promises are expected, not errors
+      for (const p of [vt.ready, vt.finished, vt.updateCallbackDone]) p.catch(() => {});
+    } else apply();
   }, []);
   // wide event detail over the map (sections 1–7 of the poc-fdsn + EWIM merge, user 13 Dec 2026)
   const [evOpen, setEvOpen] = useState(false);
@@ -3336,7 +3349,10 @@ function SitePanel({
                 {thaiDateTime(quakeForWave.time)}
               </small>
             </h3>
-            <Waveform instrument={r.instrument} quake={quakeForWave} />
+            {/* keyed to the instrument, so a new pick draws its traces in from the left */}
+            <div className="spanel__wave" key={`${r.instrument.id}|${quakeForWave.id}`}>
+              <Waveform instrument={r.instrument} quake={quakeForWave} />
+            </div>
           </section>
         </>
       )}
