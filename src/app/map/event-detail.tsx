@@ -877,20 +877,15 @@ export function EventDetail({
             </div>
             <p
               className="evd__meta num"
-              title={`${thaiDateTime(q.time)} · ลึก ${q.depthKm} กม. · ${q.lat.toFixed(2)}°N, ${q.lng.toFixed(2)}°E · ${MECH_TEXT[src.mech]} แนว ${src.strike}°${src.aftershock ? ` · อาฟเตอร์ช็อก M${src.aftershock.mag.toFixed(1)} +${Math.round(src.aftershock.t)} วิ` : ""}`}
+              title={`${thaiDateTime(q.time)} · ลึก ${q.depthKm} กม. · ${q.lat.toFixed(2)}°N, ${q.lng.toFixed(2)}°E · ${MECH_TEXT[src.mech]} แนว ${src.strike}°`}
             >
               {/* each fact is one unbreakable piece, so a tight head wraps between facts, never inside one
-                  (user, 18 Dec 2026: "หัวเห็นข้อมูลครบ" over the earlier one-line trim) */}
+                  (user, 18 Dec 2026: "หัวเห็นข้อมูลครบ" over the earlier one-line trim); the aftershock is left
+                  out of the head (user, 18 Dec 2026: "ตัดข้อมูลเฉพาะ อาฟเตอร์ช็อก ออก") */}
               <span className="evd__mi"><i className="evd__sep" aria-hidden="true">·</i><b className="evd__time">{thaiDateTime(q.time)}</b></span>
               <span className="evd__mi"><i className="evd__sep" aria-hidden="true">·</i>ลึก {q.depthKm} กม.</span>
               <span className="evd__mi"><i className="evd__sep" aria-hidden="true">·</i>{q.lat.toFixed(2)}°N, {q.lng.toFixed(2)}°E</span>
               <span className="evd__mi"><i className="evd__sep" aria-hidden="true">·</i>{MECH_TEXT[src.mech]} แนว {src.strike}°</span>
-              {src.aftershock && (
-                <span className="evd__mi">
-                  <i className="evd__sep" aria-hidden="true">·</i>
-                  <b className="evd__as">อาฟเตอร์ช็อก M{src.aftershock.mag.toFixed(1)} +{Math.round(src.aftershock.t)} วิ</b>
-                </span>
-              )}
             </p>
           </div>
         </div>
@@ -1491,7 +1486,9 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
         <i className="rs__k rs__k--p" /> P
         <i className="rs__k rs__k--s" /> S คาดการณ์
         <i className="rs__k rs__k--pga" /> PGA
-        <i className="rs__k rs__k--d" /> D5-95
+        <span className="rs__kd" title="ช่วงสั่นแรง (D5-95): ช่วงที่พลังงานการสั่นสะสมจาก 5% ถึง 95% ของทั้งหมด ใช้บอกว่าสั่นนานแค่ไหน">
+          <i className="rs__k rs__k--d" /> ช่วงสั่นแรง
+        </span>
         <i className="rs__k rs__k--gap" /> ขาดช่วง
         <span className="rs__hint" aria-label="วิธีใช้กราฟ" role="img" title="ซูมเวลาด้วยปุ่มด้านบน · เลื่อนด้วยแถบใต้กราฟ ปัดซ้ายขวาบนทัชแพด หรือ Shift + ล้อเมาส์ · เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง">
           <Icon name="info" />
@@ -1572,12 +1569,17 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
                   <span className="rs__none">ไม่มีข้อมูล (เครื่องออฟไลน์)</span>
                 ) : (
                   <>
-                    {r.d95 > x0 && r.d5 < x1 && (
+                    {r.dur[axis][1] > x0 && r.dur[axis][0] < x1 && (
                       <span
                         className="rs__d"
-                        style={{ left: `${Math.max(0, X(r.d5))}%`, width: `${Math.min(100, X(r.d95)) - Math.max(0, X(r.d5))}%` }}
-                        title={`ระยะเวลาการสั่น D5-95: ${(r.d95 - r.d5).toFixed(1)} วินาที (${r.d5.toFixed(1)}–${r.d95.toFixed(1)} วินาทีหลังเกิดเหตุ)`}
-                      />
+                        style={{ left: `${Math.max(0, X(r.dur[axis][0]))}%`, width: `${Math.min(100, X(r.dur[axis][1])) - Math.max(0, X(r.dur[axis][0]))}%` }}
+                        title={`ช่วงสั่นแรง (D5-95) แกน ${axis} ${(r.dur[axis][1] - r.dur[axis][0]).toFixed(1)} วินาที: ${r.dur[axis][0].toFixed(1)}–${r.dur[axis][1].toFixed(1)} วินาทีหลังเกิดเหตุ`}
+                      >
+                        {/* named once on the top row, like "เกิดเหตุ" (user, 18 Dec 2026: the shaded band read as unexplained) */}
+                        {ri === 0 && (
+                          <em className={r.tPga - r.dur[axis][0] > 0.3 * (r.dur[axis][1] - r.dur[axis][0]) ? "is-start" : undefined}>ช่วงสั่นแรง</em>
+                        )}
+                      </span>
                     )}
                     {r.gap && r.gap[1] > x0 && r.gap[0] < x1 && (
                       <span

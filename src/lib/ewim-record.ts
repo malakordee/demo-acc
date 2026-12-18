@@ -37,8 +37,11 @@ export interface StationRecord {
   noise: number;
   snr: number;
   weak: boolean;
+  /** D5-95 on the PGA axis, seconds after origin (the table and CSV) */
   d5: number;
   d95: number;
+  /** D5-95 per axis, so the band drawn under a trace belongs to that trace */
+  dur: Record<Axis, [number, number]>;
   pgvCms: number;
   /** corner period of the simulated spectrum (s) and a per-station wiggle phase */
   tc: number;
@@ -145,6 +148,7 @@ function record(ins: Instrument, q: Quake): StationRecord {
       weak: true,
       d5: 0,
       d95: 0,
+      dur: { Z: [0, 0], N: [0, 0], E: [0, 0] },
       pgvCms: 0,
     };
 
@@ -182,7 +186,7 @@ function record(ins: Instrument, q: Quake): StationRecord {
   const lobe = Math.abs(Math.sin((2 * (azS - src.strike) * Math.PI) / 180));
   const dipSlip = src.mech !== "strike-slip";
   const pZ = (0.5 + r() * 0.2) * (dipSlip ? 1.35 : 1); // P on the vertical, against S on the horizontals
-  const pR = 0.3 + r() * 0.15;
+  const pR = 0.4 + r() * 0.15;
   const svZ = (0.25 + r() * 0.1) * (dipSlip ? 1.5 : 1);
   const svR = 0.7 + r() * 0.2;
   const sh = 0.85 + r() * 0.3;
@@ -202,7 +206,7 @@ function record(ins: Instrument, q: Quake): StationRecord {
       const w = Math.sin(6.283 * fP * t + phP) + 0.5 * Math.sin(6.283 * fP2 * t + phSV) + 0.9 * (r() - 0.5);
       z += pZ * e * w;
       rr += pR * e * w;
-      tt += 0.06 * e * (r() - 0.5); // P scattered onto the transverse: barely there
+      tt += 0.22 * e * (r() - 0.5); // P coda scattered onto the transverse (weaker than on R, never absent)
     }
     if (t > ts) {
       const dt = t - ts;
@@ -306,28 +310,34 @@ function record(ins: Instrument, q: Quake): StationRecord {
   const pgaAxis: Axis = peak.N >= peak.E ? "N" : "E";
   const pgaMax = peak[pgaAxis];
   const pgaRot = Math.sqrt(peak.N * peak.E) * 0.97;
-  // time of the peak and D5-95 (Arias intensity) on the axis that carries the PGA
+  // time of the peak on the axis that carries the PGA
   const a = axes[pgaAxis];
   let iPk = 0;
-  let total = 0;
-  for (let i = 0; i < n; i++) {
-    if (Math.abs(a[i]) === pgaMax) iPk = i;
-    total += a[i] * a[i];
-  }
-  let acc = 0;
-  let i5 = 0;
-  let i95 = n - 1;
-  let got5 = false;
-  for (let i = 0; i < n; i++) {
-    acc += a[i] * a[i];
-    if (!got5 && acc >= total * 0.05) {
-      i5 = i;
-      got5 = true;
+  for (let i = 0; i < n; i++) if (Math.abs(a[i]) === pgaMax) iPk = i;
+  // D5-95 from the Arias intensity, as a processing chain does it (user, 18 Dec 2026, checked against
+  // poc-fdsn: the band should cover S and reach back almost to P). The pre-event noise power is taken
+  // off every sample, so a long quiet tail no longer drags D95 out, and the integral starts a second
+  // before P. Each axis gets its own window: on Z the P wave carries real energy, so its band starts
+  // near P; on the horizontals it starts between P and S.
+  const iPre = Math.max(1, Math.round((PRE - 1) * base.hz));
+  const iFrom = Math.max(0, Math.round((tp - 1 + PRE) * base.hz));
+  const dur = {} as Record<Axis, [number, number]>;
+  for (const ax of AXES) {
+    const v = axes[ax];
+    let np = 0;
+    for (let i = 0; i < iPre; i++) np += v[i] * v[i];
+    np /= iPre;
+    const e = new Float64Array(n);
+    let total = 0;
+    for (let i = iFrom; i < n; i++) {
+      total += Math.max(0, v[i] * v[i] - np);
+      e[i] = total;
     }
-    if (acc >= total * 0.95) {
-      i95 = i;
-      break;
-    }
+    let i5 = iFrom;
+    let i95 = n - 1;
+    for (let i = iFrom; i < n; i++) if (e[i] >= total * 0.05) { i5 = i; break; }
+    for (let i = i5; i < n; i++) if (e[i] >= total * 0.95) { i95 = i; break; }
+    dur[ax] = [-PRE + i5 / base.hz, -PRE + i95 / base.hz];
   }
   const snr = sig / noise;
   return {
@@ -340,8 +350,9 @@ function record(ins: Instrument, q: Quake): StationRecord {
     tPga: -PRE + iPk / base.hz,
     snr,
     weak: snr < 3,
-    d5: -PRE + i5 / base.hz,
-    d95: -PRE + i95 / base.hz,
+    d5: dur[pgaAxis][0],
+    d95: dur[pgaAxis][1],
+    dur,
     pgvCms: (pgaMax * 981) / (2 * Math.PI * fS),
     gap,
   };

@@ -254,7 +254,7 @@
 .search__list span {
   display: flex;
   flex-direction: column;
-  line-height: 1.3;
+  line-height: 1.15;
 }
 .search__list small {
   color: var(--c-ink-3);
@@ -768,7 +768,7 @@
 .site-title {
   font-size: 20px;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.15;
 }
 .quake-head p {
   color: var(--c-ink-3);
@@ -1186,7 +1186,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  line-height: 1.3;
+  line-height: 1.15;
 }
 .matrix tbody th small {
   font-size: 11.5px;
@@ -1472,7 +1472,7 @@
 .nav .brand__text {
   padding-left: 14px;
   border-left: 2px solid var(--nav-rule);
-  line-height: 1.3;
+  line-height: 1.15;
 }
 .nav .brand__text strong {
   font-size: 18px;
@@ -1637,7 +1637,7 @@
 .hero__head h3 {
   font-size: 18px;
   font-weight: 800;
-  line-height: 1.3;
+  line-height: 1.15;
   text-wrap: balance;
 }
 .hero__head p {
@@ -1781,7 +1781,7 @@
   min-width: 0;
   font-size: 13.5px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.15;
 }
 .impact__name small {
   font-size: 12px;
@@ -1976,7 +1976,7 @@
 .tgl span {
   display: flex;
   flex-direction: column;
-  line-height: 1.3;
+  line-height: 1.15;
 }
 .tgl small {
   font-size: 12px;
@@ -2442,7 +2442,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  line-height: 1.3;
+  line-height: 1.15;
 }
 .rail__body strong {
   overflow: hidden;
@@ -6878,7 +6878,7 @@ button.qcard:hover .qcard__mag {
   color: var(--c-ink-2);
   font-size: 12px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.15;
 }
 
 /* ================================================================
@@ -7176,7 +7176,7 @@ button.qcard:hover:not(.is-sel) {
   gap: 8px;
   min-height: 28px;
   font-size: 12.5px;
-  line-height: 1.3;
+  line-height: 1.15;
   color: var(--c-ink-3);
   white-space: nowrap;
 }
@@ -7972,7 +7972,7 @@ button.qcard:hover:not(.is-sel) {
 .evd .evt th {
   top: var(--evd-bar);
   white-space: normal;
-  line-height: 1.3;
+  line-height: 1.15;
   vertical-align: bottom;
 }
 .evd .evt__track {
@@ -8771,7 +8771,7 @@ button.qcard:hover:not(.is-sel) {
   color: var(--c-ink);
   font-size: 14px;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.15;
 }
 .map-tip .mt__body span {
   color: var(--c-ink-2);
@@ -9769,7 +9769,7 @@ button.qcard:hover:not(.is-sel) {
 }
 .console .evd .evd__card .evd__ttl h2 {
   font-size: 17px;
-  line-height: 1.3;
+  line-height: 1.15;
   color: var(--c-blue);
 }
 .console .evd .evd__card .evd__when {
@@ -10164,7 +10164,7 @@ button.qcard:hover:not(.is-sel) {
   color: var(--pane-title);
   font-size: 17px;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.15;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -12705,7 +12705,7 @@ button.qcard:hover:not(.is-sel) {
   gap: 10px;
   min-height: 32px;
   font-size: 13.5px;
-  line-height: 1.3;
+  line-height: 1.15;
   color: var(--c-ink);
 }
 .console .skey__row b {
@@ -14274,4 +14274,97 @@ button.qcard:hover:not(.is-sel) {
   width: 14px;
   margin: 0;
   text-align: center;
+}
+
+/* with the aftershock out of the head (user, 18 Dec 2026), the source line holds four facts; the head gives it
+   the last few pixels (gap, figure padding, dot slots) so it stays on one line at 1600px and up */
+.console .evd .evd__card .evd__head.evd__head--v5 {
+  column-gap: 12px;
+}
+.console .evd .evd__head--v5 .evd__facts--inline > div,
+.console .evd .evd__head--v5 .evd__facts--inline > div + div {
+  padding: 0 4px;
+}
+.console .evd .evd__card .evd__head--v5 p.evd__meta {
+  margin-left: -14px;
+  clip-path: inset(0 0 0 14px);
+}
+.console .evd .evd__card .evd__head--v5 p.evd__meta .evd__sep {
+  width: 14px;
+}
+.console .evd .evd__card .evd__head--v5 p.evd__meta {
+  font-size: 12px;
+}
+/* "ไม่ต้องตรวจ (ต่ำกว่า M4)" stacks on two lines like the other figures' value and unit, instead of one long line */
+.console .evd .evd__head--v5 .evd__facts--inline > div[data-k="radius"] .evd__muted {
+  display: inline-block;
+  max-width: 72px;
+  font-size: 11.5px;
+  white-space: normal;
+  line-height: 1.15;
+}
+/* the dot's 14px slot is the only space between facts (the flex gap had doubled it) */
+.console .evd .evd__card .evd__head--v5 p.evd__meta {
+  column-gap: 0;
+}
+
+/* Strong-shaking band (D5-95), 18 Dec 2026: the full-height shade read as an unexplained dark block.
+   Now a faint wash with a bracket along the foot of the row, named once on the top row and in the key. */
+.console .evd .rs__d {
+  background: color-mix(in srgb, var(--c-seis-soft) 32%, transparent);
+  box-shadow: none;
+}
+.console .evd .rs__d::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3px;
+  height: 5px;
+  border: 1.5px solid color-mix(in srgb, var(--c-seis) 55%, transparent);
+  border-top: 0;
+  border-radius: 0 0 2px 2px;
+}
+.console .evd .rs__d > em {
+  position: absolute;
+  left: 5px;
+  bottom: 10px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c-surface) 88%, transparent);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--c-seis);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.console .evd .rs__row.is-weak .rs__d::after {
+  border-color: color-mix(in srgb, var(--c-ink-3) 45%, transparent);
+}
+.console .evd .rs__kd {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 4px;
+  cursor: help;
+}
+.console .evd .rs__k--d {
+  height: 9px;
+  border-radius: 0 0 2px 2px;
+  background: color-mix(in srgb, var(--c-seis-soft) 55%, transparent);
+  box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--c-seis) 55%, transparent), inset 1.5px 0 0 color-mix(in srgb, var(--c-seis) 55%, transparent), inset -1.5px 0 0 color-mix(in srgb, var(--c-seis) 55%, transparent);
+}
+.console .evd .rs__kd .rs__k--d {
+  margin-right: 5px;
+}
+/* the name sits at the band's far end: the PGA tag lives near its start */
+.console .evd .rs__d > em {
+  left: auto;
+  right: 5px;
+}
+/* the band's name sits at its start unless the PGA tag is there (PGA in the first 30% of the band) */
+.console .evd .rs__d > em.is-start {
+  left: 5px;
+  right: auto;
 }
