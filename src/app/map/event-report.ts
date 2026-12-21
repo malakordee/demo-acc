@@ -155,8 +155,6 @@ const VERDICT_TEXT: Record<Level, string> = {
   offline: "ไม่มีข้อมูล",
 };
 
-const SIMULATED = "ข้อมูลจำลองเพื่อสาธิตระบบ ไม่ใช่ข้อมูลเหตุการณ์จริง";
-
 // ---------------------------------------------------------------- map
 
 type Lines = { type: string; coordinates: number[][][] | number[][][][] };
@@ -433,7 +431,6 @@ function reportHtml(m: ReportModel, f: Facts, svg: string, logo: string, font: {
 <style>
 ${font.css}
 @page{size:A4;margin:16mm 18mm 18mm;
-  @bottom-left{content:"${esc(SIMULATED)}";font:10pt ${font.family};color:#8a5a00}
   @bottom-right{content:"หน้า " counter(page) " / " counter(pages);font:10pt ${font.family};color:#4b5563}}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 html{font-family:${font.family};font-size:11pt;line-height:1.5;color:#111827}
@@ -445,7 +442,6 @@ body{margin:0}
 .lh .meta{text-align:right;font-size:9.5pt;color:#374151;line-height:1.45}
 .lh .meta b{color:#111827}
 .rule2{height:0;border-top:.6pt solid #0b2a4a;margin-top:.8mm}
-.sim{margin:3mm 0 0;padding:1.6mm 3mm;border:.8pt solid #d89a00;border-radius:1.5mm;background:#fff8e1;color:#6b4500;font-size:9.5pt;text-align:center}
 h1{margin:5mm 0 0;text-align:center;font-size:19pt;font-weight:800;color:#0b2a4a;letter-spacing:.01em}
 .sub{margin:.5mm 0 0;text-align:center;font-size:11.5pt;color:#374151}
 h2{margin:6mm 0 2mm;font-size:13pt;font-weight:700;color:#0b2a4a;break-after:avoid}
@@ -486,7 +482,6 @@ figcaption b{color:#111827}
 <div class="meta">รายงานเลขที่ <b>${esc(f.no)}</b><br>ออกรายงาน ${esc(longDate(DEMO_NOW))}<br>เวลา ${esc(clock(DEMO_NOW))}</div>
 </header>
 <div class="rule2"></div>
-<p class="sim">${esc(SIMULATED)}</p>
 <h1>รายงานเหตุการณ์แผ่นดินไหว</h1>
 <p class="sub">${esc(f.q.place)} · ขนาด ${f.q.mag.toFixed(1)} · ${esc(longDate(f.q.time))} เวลา ${esc(clock(f.q.time))}</p>
 
@@ -681,12 +676,6 @@ export async function exportWord(m: ReportModel) {
     ],
   });
 
-  const simulated = new d.Table({
-    width: { size: 100, type: d.WidthType.PERCENTAGE },
-    borders: { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none },
-    rows: [new d.TableRow({ children: [cell([para([run(SIMULATED, { size: 9, color: "6B4500" })], { align: d.AlignmentType.CENTER, after: 0 })], { fill: "FFF8E1" })] })],
-  });
-
   const doc = new d.Document({
     creator: "EWIM",
     title: `รายงานเหตุการณ์แผ่นดินไหว ${f.no}`,
@@ -700,7 +689,6 @@ export async function exportWord(m: ReportModel) {
               new d.Paragraph({
                 tabStops: [{ type: d.TabStopType.RIGHT, position: 9746 }],
                 children: [
-                  run(SIMULATED, { size: 8.5, color: "8A5A00" }),
                   new d.TextRun({ children: ["\tหน้า ", d.PageNumber.CURRENT, " / ", d.PageNumber.TOTAL_PAGES], font: { ascii: FONT, hAnsi: FONT, cs: FONT, eastAsia: FONT }, size: 17, sizeComplexScript: 17, color: "4B5563" }),
                 ],
               }),
@@ -710,8 +698,6 @@ export async function exportWord(m: ReportModel) {
         children: [
           banner,
           letterhead,
-          para("", { after: 60 }),
-          simulated,
           para([run("รายงานเหตุการณ์แผ่นดินไหว", { bold: true, size: 19, color: NAVY })], { align: d.AlignmentType.CENTER, before: 160, after: 0 }),
           para([run(`${f.q.place} · ขนาด ${f.q.mag.toFixed(1)} · ${longDate(f.q.time)} เวลา ${clock(f.q.time)}`, { color: "374151" })], { align: d.AlignmentType.CENTER, after: 120 }),
 
