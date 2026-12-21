@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 
   LEVEL_TEXT,
@@ -398,7 +398,9 @@ export function EventDetail({
             {tab === "dams" && <DamTable rows={dams} R={R} onSelectSite={onSelectSite} />}
             {tab === "wave" && <RecordSection key={q.id} recs={felt} def={def} />}
             {tab === "pga" && <StationTable recs={felt} def={def} onSelectSite={onSelectSite} />}
-            {tab === "spec" && <Spectrum key={q.id} recs={felt} def={def} />}
+            {tab === "spec" && (
+              <Spectrum key={q.id} recs={felt} weak={(recs ?? []).filter((r) => r.axes && r.weak)} def={def} />
+            )}
           </>
         )}
       </div>
@@ -1007,7 +1009,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
 
 const SHOW_AMP = false;
 
-function Spectrum({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
+function Spectrum({ recs, weak, def }: { recs: StationRecord[]; weak: StationRecord[]; def: PgaDef }) {
   const live = useMemo(
     () => recs.filter((r) => r.axes).sort((a, b) => pgaOf(b, def) - pgaOf(a, def)),
     [recs, def],
@@ -1049,7 +1051,7 @@ function Spectrum({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
       </div>}
       {view === "sa" ? (
         // every affected station as its own line on one chart, as in poc-fdsn (user, 21 Dec 2026)
-        <SpecChart recs={live} def={def} />
+        <SpecChart felt={live} weak={weak} def={def} />
       ) : (
         <div className="spec__grid spec__grid--amp">
           <div className="spec__pick">
@@ -1142,8 +1144,13 @@ const SC_FIRST = 6;
  * Dashed lines mark 0.2 and 1 s, the band past 8 s is shaded as less reliable, and the Sa axis switches
  * between linear and log.
  */
-function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
+function SpecChart({ felt, weak, def }: { felt: StationRecord[]; weak: StationRecord[]; def: PgaDef }) {
   const [scale, setScale] = useState<"lin" | "log">("lin");
+  // the stations under S/N 3 wait behind a check box, listed after the clear ones, their lines dashed and
+  // unfilled (user, 21 Dec 2026: "เพิ่มเรื่องสถานีที่คลื่นสัญญาณอ่อนเข้าไปด้วย")
+  const [withWeak, setWithWeak] = useState(false);
+  const weakSorted = useMemo(() => [...weak].sort((a, b) => pgaOf(b, def) - pgaOf(a, def)), [weak, def]);
+  const recs = useMemo(() => (withWeak ? [...felt, ...weakSorted] : felt), [withWeak, felt, weakSorted]);
   const [hot, setHot] = useState<number | null>(null);
   const [on, setOn] = useState<Set<string>>(() => new Set(recs.slice(0, SC_FIRST).map((r) => r.ins.id)));
   const svgRef = useRef<SVGSVGElement>(null);
@@ -1220,6 +1227,12 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   const firstSet = recs.slice(0, SC_FIRST).map((x) => x.ins.id);
   const isFirst = on.size === firstSet.length && firstSet.every((id) => on.has(id));
   const isAll = on.size === recs.length;
+  const isWeak = (k: number) => k >= felt.length;
+  const showWeak = (v: boolean) => {
+    setHot(null);
+    setWithWeak(v);
+    if (!v) setOn((s) => new Set([...s].filter((id) => !weak.some((w) => w.ins.id === id))));
+  };
   return (
     <figure className="sc">
       <figcaption className="sc__head">
@@ -1229,10 +1242,12 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
               <i className="sc__sw" style={{ background: color(hot!) }} aria-hidden="true" />
               <b>{r.ins.code}</b> {r.site.name} · {Math.round(r.distKm)} กม. · Sa 0.2 วินาที <b>{fmt(curves[hot!][near(0.2)])}</b> · Sa 1.0 วินาที{" "}
               <b>{fmt(curves[hot!][near(1)])}</b>
+              {isWeak(hot!) && <span className="sc__weaknote"> · สัญญาณอ่อน S/N {r.snr.toFixed(1)}</span>}
             </>
           ) : (
             <span className="sc__hint">
-              แสดง {shown.length} จาก {recs.length} สถานีที่ได้รับผลกระทบ · ชี้ที่เส้นหรือชื่อด้านล่างเพื่อดูค่า
+              แสดง {shown.length} จาก {felt.length} สถานีที่ได้รับผลกระทบ
+              {withWeak && weak.length > 0 && ` และ ${weak.length} สถานีสัญญาณอ่อน`} · ชี้ที่เส้นหรือชื่อด้านล่างเพื่อดูค่า
             </span>
           )}
         </p>
@@ -1305,7 +1320,7 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
             </linearGradient>
           ))}
         </defs>
-        {shown.map((k) => (
+        {shown.filter((k) => !isWeak(k)).map((k) => (
           <path
             key={`a-${recs[k].ins.id}`}
             className={`sc__area${hot === null ? "" : k === hot ? " is-hot" : " is-dim"}`}
@@ -1316,20 +1331,69 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
         {shown.map((k) => (
           <path
             key={recs[k].ins.id}
-            className={`sc__line${hot === null ? "" : k === hot ? " is-hot" : " is-dim"}`}
+            className={`sc__line${isWeak(k) ? " is-weak" : ""}${hot === null ? "" : k === hot ? " is-hot" : " is-dim"}`}
             style={{ stroke: color(k) }}
             d={path(curves[k])}
           />
         ))}
         {hot !== null && on.has(recs[hot].ins.id) && (
           <>
-            <path className="sc__line is-hot" style={{ stroke: color(hot) }} d={path(curves[hot])} />
+            <path className={`sc__line is-hot${isWeak(hot) ? " is-weak" : ""}`} style={{ stroke: color(hot) }} d={path(curves[hot])} />
             {[0.2, 1].map((T) => (
               <circle key={T} className="sc__dot" style={{ stroke: color(hot) }} cx={x(PERIODS[near(T)])} cy={y(curves[hot][near(T)])} r={4} />
             ))}
           </>
         )}
       </svg>
+      {/* how to read it, folded under the chart (user, 21 Dec 2026: "ใส่วิธีอ่านกราฟสเปกตรัม") */}
+      <details className="sc__how">
+        <summary>
+          <Icon name="info" />
+          วิธีอ่านกราฟสเปกตรัม
+        </summary>
+        <dl>
+          <div>
+            <dt>กราฟนี้บอกอะไร</dt>
+            <dd>
+              แรงสั่นที่สิ่งปลูกสร้างแต่ละแบบจะรับจากแผ่นดินไหวครั้งนี้ ณ ตำแหน่งของสถานี สิ่งปลูกสร้างแต่ละชนิดมีคาบการสั่นของตัวเอง
+              และจะสั่นแรงที่สุดเมื่อคลื่นแผ่นดินไหวมีคาบใกล้กับคาบนั้น
+            </dd>
+          </div>
+          <div>
+            <dt>แกนนอน คาบ (วินาที)</dt>
+            <dd>เวลาที่สั่นครบหนึ่งรอบ ด้านซ้ายคือสิ่งที่แข็งและเตี้ย สั่นเร็ว ด้านขวาคือสิ่งที่สูงหรือยืดหยุ่น สั่นช้า</dd>
+          </div>
+          <div>
+            <dt>แกนตั้ง Sa (g)</dt>
+            <dd>
+              ความเร่งสูงสุดที่สิ่งปลูกสร้างซึ่งมีคาบนั้นจะรับ เป็นหน่วยของแรงโน้มถ่วง คิดที่ความหน่วง 5% ยิ่งสูงยิ่งแรง ปลายซ้ายสุดของเส้นมีค่าใกล้ PGA
+            </dd>
+          </div>
+          <div>
+            <dt>ยอดของเส้น</dt>
+            <dd>ช่วงคาบที่แผ่นดินไหวครั้งนี้ส่งแรงมากที่สุด สิ่งปลูกสร้างที่มีคาบอยู่ในช่วงนี้รับแรงมากกว่าส่วนอื่น</dd>
+          </div>
+          <div>
+            <dt>เส้นประ 0.2 และ 1.0 วินาที</dt>
+            <dd>คาบอ้างอิงที่มาตรฐานการออกแบบต้านแผ่นดินไหวใช้ ตัวแทนของสิ่งปลูกสร้างคาบสั้นและคาบยาว ค่าที่สองคาบนี้แสดงเมื่อชี้ที่เส้น</dd>
+          </div>
+          <div>
+            <dt>แถบเทาด้านขวา</dt>
+            <dd>คาบยาวกว่า 8 วินาที ค่าเชื่อถือได้น้อย เพราะบันทึกสั้นเกินกว่าจะวัดการสั่นที่ช้าขนาดนั้นได้ดี</dd>
+          </div>
+          <div>
+            <dt>สีของเส้น</dt>
+            <dd>ไล่ตามระยะจากศูนย์กลาง แดงคือใกล้ ม่วงคือไกล เส้นที่อยู่สูงกว่าคือสถานีที่สั่นแรงกว่า พื้นจาง ๆ ใต้เส้นเป็นสีเดียวกับเส้นนั้น</dd>
+          </div>
+          <div>
+            <dt>เส้นประ สัญญาณอ่อน</dt>
+            <dd>
+              สถานีที่แรงสั่นสูงกว่าสัญญาณรบกวนไม่ถึง 3 เท่า (S/N ต่ำกว่า 3) รูปร่างของเส้นอาจมาจากสัญญาณรบกวนมากกว่าแผ่นดินไหว
+              ใช้ดูประกอบเท่านั้น ไม่นับเป็นสถานีที่ได้รับผลกระทบ
+            </dd>
+          </div>
+        </dl>
+      </details>
       <div className="sc__listhead">
         <p>
           <span className="sc__ramp" aria-hidden="true" />
@@ -1347,14 +1411,26 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
           </button>
         </div>
       </div>
+      {weak.length > 0 && (
+        <label className="evd__check sc__weakcheck">
+          <input type="checkbox" checked={withWeak} onChange={(e) => showWeak(e.target.checked)} />
+          รวมสถานีสัญญาณอ่อน {weak.length} สถานี (S/N ต่ำกว่า 3)
+        </label>
+      )}
       <ul className="sc__list">
         {recs.map((x, k) => {
           const vis = on.has(x.ins.id);
           return (
-            <li key={x.ins.id}>
+            <Fragment key={x.ins.id}>
+            {k === felt.length && (
+              <li className="sc__group">
+                สัญญาณอ่อน · S/N ต่ำกว่า 3 ค่าอาจเป็นสัญญาณรบกวน ไม่นับเป็นสถานีที่ได้รับผลกระทบ
+              </li>
+            )}
+            <li>
               <button
                 type="button"
-                className={`sc__item${vis ? " is-on" : ""}${hot === k ? " is-hot" : ""}`}
+                className={`sc__item${vis ? " is-on" : ""}${hot === k ? " is-hot" : ""}${isWeak(k) ? " is-weak" : ""}`}
                 aria-pressed={vis}
                 onClick={() => toggle(x.ins.id)}
                 onPointerEnter={() => vis && setHot(k)}
@@ -1366,10 +1442,11 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
                 <b>{x.ins.code}</b>
                 <span className="sc__site">{x.site.name}</span>
                 <span className="sc__val num">
-                  {Math.round(x.distKm)} กม. · {curves[k][near(0.2)].toFixed(4)} g
+                  {Math.round(x.distKm)} กม. · {isWeak(k) ? `S/N ${x.snr.toFixed(1)}` : `${curves[k][near(0.2)].toFixed(4)} g`}
                 </span>
               </button>
             </li>
+            </Fragment>
           );
         })}
       </ul>
