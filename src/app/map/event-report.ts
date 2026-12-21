@@ -482,8 +482,8 @@ figcaption b{color:#111827}
 </style></head><body>
 <img class="banner" src="${logo}" alt="123 ปี กรมชลประทาน">
 <header class="lh">
-<div class="sys"><b>กรมชลประทาน</b>ระบบฐานข้อมูลและการเตือนภัยแผ่นดินไหว สำหรับงานด้านความปลอดภัยเขื่อน (EWIM)</div>
-<div class="meta">รายงานเลขที่ <b>${esc(f.no)}</b><br>ออกรายงาน ${esc(longDate(DEMO_NOW))} เวลา ${esc(clock(DEMO_NOW))}</div>
+<div class="sys"><b>กรมชลประทาน</b>ระบบฐานข้อมูลและการเตือนภัยแผ่นดินไหว<br>สำหรับงานด้านความปลอดภัยเขื่อน (EWIM)</div>
+<div class="meta">รายงานเลขที่ <b>${esc(f.no)}</b><br>ออกรายงาน ${esc(longDate(DEMO_NOW))}<br>เวลา ${esc(clock(DEMO_NOW))}</div>
 </header>
 <div class="rule2"></div>
 <p class="sim">${esc(SIMULATED)}</p>
