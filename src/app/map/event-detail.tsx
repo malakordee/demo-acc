@@ -875,6 +875,16 @@ export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def:
     return out;
   }, [live, axis, filter, x0, x1]);
 
+  // no instrument caught this event clearly: no traces, so no axis, filter, group chips or time scale
+  // either, only the plain reason (the blank chart once asked the reader to pick a group that did not exist)
+  if (!recs.length) {
+    return (
+      <div className={`rs${mini ? " rs--mini" : ""}`}>
+        <p className="evd__empty">ไม่มีเครื่องวัดที่บันทึกเหตุการณ์นี้ได้ชัด</p>
+      </div>
+    );
+  }
+
   return (
     <div className={`rs${mini ? " rs--mini" : ""}`}>
       {!mini && (<>
@@ -938,21 +948,28 @@ export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def:
           <Icon name="info" />
         </span>
         <div className="rs__groups" role="group" aria-label="กลุ่มเครื่องวัด (เขื่อน หรือโครงข่าย)">
-          {groups.map(([g, n]) => (
-            <button
-              key={g}
-              aria-pressed={!off.has(g)}
-              onClick={() => {
-                const s = new Set(off);
-                if (s.has(g)) s.delete(g);
-                else s.add(g);
-                setOff(s);
-              }}
-            >
-              {!off.has(g) && <Icon name="check" />}
-              {g} <span className="num">{n}</span>
-            </button>
-          ))}
+          {groups.map(([g, n]) => {
+            // the last group still on stays on, so the chart never goes blank by a stray click
+            const lastOn = !off.has(g) && off.size === groups.length - 1;
+            return (
+              <button
+                key={g}
+                aria-pressed={!off.has(g)}
+                aria-disabled={lastOn || undefined}
+                title={lastOn ? "ต้องเปิดไว้อย่างน้อยหนึ่งกลุ่ม" : undefined}
+                onClick={() => {
+                  if (lastOn) return;
+                  const s = new Set(off);
+                  if (s.has(g)) s.delete(g);
+                  else s.add(g);
+                  setOff(s);
+                }}
+              >
+                {!off.has(g) && <Icon name="check" />}
+                {g} <span className="num">{n}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
       </>)}
@@ -961,7 +978,6 @@ export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def:
         className={`rs__rows${view ? " is-zoomed" : ""}`}
         key={`${axis}|${filter}|${win}|${off.size}`}
       >
-        {rows.length === 0 && <p className="evd__empty">เลือกกลุ่มเครื่องวัดอย่างน้อยหนึ่งกลุ่ม</p>}
         {(mini ? rows.slice(0, mini.rows) : rows).map((r, ri) => {
           const pts = traces.get(r.ins.id);
           const inWin = (t: number) => t >= x0 && t <= x1;

@@ -7753,6 +7753,16 @@ button.qcard:hover:not(.is-sel) {
   width: 13px;
   height: 13px;
 }
+/* the one group left on cannot be switched off */
+.rs__groups [aria-disabled="true"] {
+  cursor: not-allowed;
+}
+/* an off chip on the dark map: the panel's own tone, not a white tile */
+.console[data-theme="dark"] .rs__groups button:not([aria-pressed="true"]) {
+  border-color: var(--c-line);
+  background: var(--c-surface-2);
+  color: var(--c-ink-3);
+}
 .rs__k {
   display: inline-block;
   width: 14px;

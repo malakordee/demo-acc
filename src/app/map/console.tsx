@@ -2500,7 +2500,8 @@ function EventBrief({
       >
         <figcaption>
           <span>
-            คลื่นแกน {axis} · {Math.min(BRIEF_ROWS, felt.length)} เครื่องวัดแรกของหน้ารายละเอียด · เรียงจากใกล้ไปไกล
+            คลื่นแกน {axis}
+            {felt.length > 0 && ` · ${Math.min(BRIEF_ROWS, felt.length)} เครื่องวัดแรกของหน้ารายละเอียด · เรียงจากใกล้ไปไกล`}
           </span>
           <span className="ebrief__live num" title="ชี้ค้างที่กราฟเพื่อหยุดรีเฟรช">
             <i key={gen} className="ebrief__pulse" aria-hidden="true" />
