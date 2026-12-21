@@ -473,15 +473,16 @@ function scaleSize(size: unknown, k: number): never {
  *  volume (fine dark rows that drift up), bright scan lines climbing the beam, motes rising in it, a spark
  *  running round the rim of the mouth, and a faint flicker. On pick it projects upward from the ground with a
  *  bright leading edge, together with the symbol's rise.
- *  Colours come from the map: the water blues of the theme (Thailand's outline, the dams) lifted to a
- *  seismic cyan where the light is strongest, cooling to periwinkle at the mouth. The light map is pale grey
- *  relief, so its beam is deeper and saturated with dark-cyan scan lines (pale lines vanish there); the
- *  dark map is navy and slate, so its beam is bright cyan with near-white scan lines. */
+ *  Colour stands apart from the map, not with it (user, 21 Dec 2026: "ไม่ได้สีเหมือนกันกับแผนที่ ... ไม่ให้มันกลืนไป
+ *  กับแผนที่"): the map is all cool, blue water, navy sea, slate and grey land, blue outlines, green and teal
+ *  faults, and its warm hues are taken (yellow-to-brown magnitudes, the status red). So the beam is a hot
+ *  magenta that cools to violet at the mouth, around a near-white core. On the pale light map it is deeper,
+ *  with plum scan lines and a stronger halo; on the navy dark map it is bright, with near-white scan lines. */
 type BeamFill = [ground: string, groundA: number, mouth: string, mouthA: number];
 type Holo = { soft: BeamFill; core: BeamFill; edge: number; halo: number; scan: string; scanA: number; glow: string; spot: string };
 const SEL_BEAM: Record<MapTheme, Holo> = {
-  light: { soft: ["0,150,225", 0.5, "70,100,235", 0.1], core: ["0,175,245", 0.85, "60,115,240", 0.3], edge: 0.75, halo: 0.3, scan: "0,92,190", scanA: 0.85, glow: "0,165,240", spot: "#14b4ff" },
-  dark: { soft: ["40,200,255", 0.52, "120,140,255", 0.12], core: ["190,245,255", 0.9, "140,170,255", 0.32], edge: 0.7, halo: 0.4, scan: "225,252,255", scanA: 0.95, glow: "70,215,255", spot: "#a2ecff" },
+  light: { soft: ["225,20,160", 0.5, "130,60,230", 0.1], core: ["255,90,200", 0.9, "150,80,240", 0.3], edge: 0.85, halo: 0.38, scan: "110,0,80", scanA: 0.85, glow: "220,20,165", spot: "#ff2fb4" },
+  dark: { soft: ["255,60,200", 0.52, "160,110,255", 0.13], core: ["255,215,245", 0.95, "185,150,255", 0.34], edge: 0.8, halo: 0.48, scan: "255,240,252", scanA: 0.95, glow: "255,80,215", spot: "#ff8ee0" },
 };
 // the clock the beam images read: when the current pick was made, and whether motion is off
 const holo = { start: 0, still: false };
