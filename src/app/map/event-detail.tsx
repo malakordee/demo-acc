@@ -593,12 +593,13 @@ function StationTable({
 // ---------------------------------------------------------------- 5. record section
 
 // the same set and wording as poc-fdsn (user, 14 Dec 2026). lo/hi in Hz; hi Infinity = high pass only
+// default is "ไม่กรอง" and the last band is 0.1–1 Hz (user, 21 Dec 2026)
 export const FILTERS = [
-  { id: "none", label: "ไม่กรอง", hint: "ข้อมูลดิบ ลบค่าเฉลี่ย", lo: 0, hi: Infinity },
-  { id: "bp2-8", label: "2–8 Hz", hint: "แผ่นดินไหวเล็กใกล้ ๆ (ค่าเริ่มต้น)", lo: 2, hi: 8 },
+  { id: "none", label: "ไม่กรอง", hint: "ข้อมูลดิบ ลบค่าเฉลี่ย (ค่าเริ่มต้น)", lo: 0, hi: Infinity },
+  { id: "bp2-8", label: "2–8 Hz", hint: "แผ่นดินไหวเล็กใกล้ ๆ", lo: 2, hi: 8 },
   { id: "bp1-5", label: "1–5 Hz", hint: "แผ่นดินไหวระดับภูมิภาค", lo: 1, hi: 5 },
   { id: "hp1", label: "ตัดต่ำกว่า 1 Hz", hint: "ตัดคลื่นรบกวนจากทะเล", lo: 1, hi: Infinity },
-  { id: "bp-surf", label: "0.02–0.1 Hz", hint: "คลื่นพื้นผิว แผ่นดินไหวใหญ่/ไกล", lo: 0.02, hi: 0.1 },
+  { id: "bp0.1-1", label: "0.1–1 Hz", hint: "คลื่นคาบยาว แผ่นดินไหวใหญ่/ไกล", lo: 0.1, hi: 1 },
 ] as const;
 export type FilterId = (typeof FILTERS)[number]["id"];
 // how many seconds after the origin time the traces show. Not from any source: chosen for display.
@@ -623,7 +624,7 @@ function groupOf(r: StationRecord) {
 
 function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   const [axis, setAxis] = useState<Axis>("Z");
-  const [filter, setFilter] = useState<FilterId>("bp2-8");
+  const [filter, setFilter] = useState<FilterId>("none");
   const [win, setWin] = useState(-1);
 
   const [off, setOff] = useState<Set<string>>(new Set());

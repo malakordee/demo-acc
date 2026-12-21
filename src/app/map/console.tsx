@@ -2225,7 +2225,7 @@ function EventBrief({
   // the same axis and filter controls as the full detail, with its defaults: Z and 2–8 Hz
   // (user, 15 Dec 2026: "เพิ่ม Filter")
   const [axis, setAxis] = useState<BriefAxis>("Z");
-  const [filter, setFilter] = useState<FilterId>("bp2-8");
+  const [filter, setFilter] = useState<FilterId>("none");
   // the graph holds still and its readings refresh every 5 s (user, 15 Dec 2026, was 3 s), like a feed polled on a timer
   // (user, 15 Dec 2026: "ไม่ต้องขยับแล้ว แต่ให้ Refresh ค่าใหม่ ทุกๆ 3 วิ"). Pointing at the graph
   // holds the current reading; a hidden tab does not refresh.
