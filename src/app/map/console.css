@@ -15091,3 +15091,10 @@ button.qcard:hover:not(.is-sel) {
 .console .evd .sc__line.is-dim {
   opacity: 0.14;
 }
+
+/* the spectrum's background wash (user, 21 Dec 2026): the line ramp at low strength behind the plot, fading
+   up toward the top; light enough that the grid, the ticks and every line stay clear of it */
+.console .evd .sc__wash {
+  opacity: 0.11;
+  pointer-events: none;
+}

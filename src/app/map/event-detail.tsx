@@ -1147,6 +1147,7 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   const [hot, setHot] = useState<number | null>(null);
   const [on, setOn] = useState<Set<string>>(() => new Set(recs.slice(0, SC_FIRST).map((r) => r.ins.id)));
   const svgRef = useRef<SVGSVGElement>(null);
+  const gid = useId().replace(/:/g, "");
   const curves = useMemo(() => recs.map((r) => PERIODS.map((T) => sa(r, T, def))), [recs, def]);
   const shown = recs.map((_, k) => k).filter((k) => on.has(recs[k].ins.id));
   // the lines on show spread over the ramp in order of distance: the nearest red, the farthest indigo
@@ -1253,6 +1254,32 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
         onPointerMove={(e) => pick(e.clientX, e.clientY)}
         onPointerLeave={() => setHot(null)}
       >
+        {/* a faint wash of the line ramp across the plot, so its colours blend into one spectrum behind the
+            lines (user, 21 Dec 2026: "ใส่สีพื้นหลังจาง ๆ ให้มันดูสีผสมกันเป็นสเปกตรัม"). It fades out toward
+            the top so the peaks keep a clean field */}
+        <defs>
+          <linearGradient id={`${gid}-hue`} x1="0" x2="1" y1="0" y2="0">
+            {SC_RAMP.map((c, i) => (
+              <stop key={c} offset={i / (SC_RAMP.length - 1)} stopColor={c} />
+            ))}
+          </linearGradient>
+          <linearGradient id={`${gid}-fade`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" stopColor="#fff" stopOpacity="0.35" />
+            <stop offset="1" stopColor="#fff" stopOpacity="1" />
+          </linearGradient>
+          <mask id={`${gid}-mask`} maskContentUnits="objectBoundingBox">
+            <rect width="1" height="1" fill={`url(#${gid}-fade)`} />
+          </mask>
+        </defs>
+        <rect
+          className="sc__wash"
+          x={m.l}
+          y={m.t}
+          width={W - m.l - m.r}
+          height={pb - m.t}
+          fill={`url(#${gid}-hue)`}
+          mask={`url(#${gid}-mask)`}
+        />
         {/* past 8 s the record is too short to trust the spectrum */}
         <rect className="sc__weak" x={x(8)} y={m.t} width={x(10) - x(8)} height={pb - m.t} />
         <text className="sc__note" x={x(8) + 4} y={m.t + 12}>
