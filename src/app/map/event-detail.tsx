@@ -1254,32 +1254,6 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
         onPointerMove={(e) => pick(e.clientX, e.clientY)}
         onPointerLeave={() => setHot(null)}
       >
-        {/* a faint wash of the line ramp across the plot, so its colours blend into one spectrum behind the
-            lines (user, 21 Dec 2026: "ใส่สีพื้นหลังจาง ๆ ให้มันดูสีผสมกันเป็นสเปกตรัม"). It fades out toward
-            the top so the peaks keep a clean field */}
-        <defs>
-          <linearGradient id={`${gid}-hue`} x1="0" x2="1" y1="0" y2="0">
-            {SC_RAMP.map((c, i) => (
-              <stop key={c} offset={i / (SC_RAMP.length - 1)} stopColor={c} />
-            ))}
-          </linearGradient>
-          <linearGradient id={`${gid}-fade`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor="#fff" stopOpacity="0.35" />
-            <stop offset="1" stopColor="#fff" stopOpacity="1" />
-          </linearGradient>
-          <mask id={`${gid}-mask`} maskContentUnits="objectBoundingBox">
-            <rect width="1" height="1" fill={`url(#${gid}-fade)`} />
-          </mask>
-        </defs>
-        <rect
-          className="sc__wash"
-          x={m.l}
-          y={m.t}
-          width={W - m.l - m.r}
-          height={pb - m.t}
-          fill={`url(#${gid}-hue)`}
-          mask={`url(#${gid}-mask)`}
-        />
         {/* past 8 s the record is too short to trust the spectrum */}
         <rect className="sc__weak" x={x(8)} y={m.t} width={x(10) - x(8)} height={pb - m.t} />
         <text className="sc__note" x={x(8) + 4} y={m.t + 12}>
@@ -1318,6 +1292,27 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
             เลือกสถานีจากรายชื่อด้านล่าง
           </text>
         )}
+        {/* under each line a faint fill of its own colour down to the axis, laid over one another so where
+            stations agree the colours mix (user, 21 Dec 2026: "พื้นหลังจางๆตั้งแต่เส้นกราฟนั้นลงมาด้านล่าง แล้วก็เอา
+            หลายๆสีทับกันได้ไหม ... อย่างเช่นกราฟเส้นแดงก็เป็นพื้นหลังจางใต้เส้นกราฟลงมา"); it fades and lifts with
+            its line on hover. Each fill is strongest just under its line and clears toward the axis, so six of
+            them stacked never pile up into a solid block at the bottom */}
+        <defs>
+          {shown.map((k) => (
+            <linearGradient key={k} id={`${gid}-a${k}`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor={color(k)} />
+              <stop offset="1" stopColor={color(k)} stopOpacity="0" />
+            </linearGradient>
+          ))}
+        </defs>
+        {shown.map((k) => (
+          <path
+            key={`a-${recs[k].ins.id}`}
+            className={`sc__area${hot === null ? "" : k === hot ? " is-hot" : " is-dim"}`}
+            fill={`url(#${gid}-a${k})`}
+            d={`${path(curves[k])}L${x(PERIODS[PERIODS.length - 1]).toFixed(1)},${pb}L${x(PERIODS[0]).toFixed(1)},${pb}Z`}
+          />
+        ))}
         {shown.map((k) => (
           <path
             key={recs[k].ins.id}

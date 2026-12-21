@@ -540,13 +540,19 @@
 
 /* the spectrum on dark (user, 21 Dec 2026: "ตัวปุ่มเชิงเส้น ... สีมันโดนกลืน"): the chosen Sa scale button
    filled with the light text blue under white text read at about 2:1 and seemed to melt into the card. It
-   takes the deep filled blue like every other pressed segment (5.6:1). The background wash needs a little
-   more strength to show on navy than on white */
+   takes the deep filled blue like every other pressed segment (5.6:1). */
 .console[data-theme="dark"] .evd .sc__scale button[aria-checked="true"] {
   border-color: var(--c-blue-fill);
   background: var(--c-blue-fill);
   color: #fff;
 }
-.console[data-theme="dark"] .evd .sc__wash {
-  opacity: 0.2;
+/* the spectrum's area fills need a little more strength to show on navy than on white */
+.console[data-theme="dark"] .evd .sc__area {
+  fill-opacity: 0.2;
+}
+.console[data-theme="dark"] .evd .sc__area.is-dim {
+  fill-opacity: 0.06;
+}
+.console[data-theme="dark"] .evd .sc__area.is-hot {
+  fill-opacity: 0.44;
 }
