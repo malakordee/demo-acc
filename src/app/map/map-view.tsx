@@ -711,6 +711,21 @@ function quakeFrame(q: Quake): [[number, number], [number, number]] {
   return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
 }
 const mapPad = (p: Pad, c: HTMLElement): Pad => (c.clientWidth > p.left + p.right + 120 && c.clientHeight > p.top + p.bottom + 120 ? p : { top: 0, left: 0, right: 0, bottom: 0 });
+/**
+ * The opening view, and where "มุมมองรวมประเทศไทย" and closing an event return to: Thailand fitted to the
+ * open map at no tilt, then tilted, with the country's centre on the navbar capsule's line (40px right of the
+ * screen's middle) and a little above the middle of the open map, rather than in the middle of the map left
+ * of the controls (user, 21 Dec 2026: "ยังอยู่ขวาเยอะไป ... ให้อยู่ประมาณรูปตัวอย่าง"). Fitted at no tilt so
+ * the zoom is the same whether it starts from the flat globe or from a tilted event view ("ซูมออกเยอะไป").
+ */
+function homeCamera(map: MLMap) {
+  const c = map.getContainer();
+  const p = map.getPadding();
+  const l = p.left ?? 0;
+  const r = p.right ?? 0;
+  const dx = c.clientWidth / 2 + 40 - (l + (c.clientWidth - l - r) / 2);
+  return { ...map.cameraForBounds(HOME, { padding: 40, pitch: 0, bearing: 0, offset: [Math.min(0, dx), -16] }), ...HOME_CAM };
+}
 
 export function MapView(props: {
   theme: Theme;
@@ -1708,7 +1723,13 @@ export function MapView(props: {
         zoomIn: () => map.zoomIn({ duration: 300 }),
         zoomOut: () => map.zoomOut({ duration: 300 }),
         resetNorth: () => map.easeTo({ bearing: 0, pitch: 0, duration: latest.current.reducedMotion ? 0 : 800 }),
-        resetView: () => map.fitBounds(HOME, { ...HOME_CAM, duration: latest.current.reducedMotion ? 0 : 1600, padding: 40 }),
+        // the padding of the view being returned to first (the brief has just closed), so Thailand is fitted to
+        // the open map at the opening view's zoom, not shrunk above a brief that is about to go (user,
+        // 21 Dec 2026: "กดรายละเอียดแล้วปิด ซูมออกเยอะไป เอาให้มันพอดี แสดงแผนที่ประเทศไทยตรงกลางพอดี")
+        resetView: () => {
+          map.setPadding(mapPad(latest.current.padding, map.getContainer()));
+          map.easeTo({ ...homeCamera(map), duration: latest.current.reducedMotion ? 0 : 1600 });
+        },
         frameQuake: (q) => {
           map.setPadding(mapPad(latest.current.padding, map.getContainer()));
           map.fitBounds(quakeFrame(q), { padding: 40, pitch: 50, bearing: -10, duration: latest.current.reducedMotion ? 0 : 1200, maxZoom: 10 });
@@ -1743,7 +1764,7 @@ export function MapView(props: {
           syncTerrain();
         }, latest.current.reducedMotion ? 0 : 750);
       };
-      const home = () => ({ ...map.cameraForBounds(HOME, { padding: 40 }), ...HOME_CAM });
+      const home = () => homeCamera(map);
       if (latest.current.reducedMotion) {
         map.jumpTo(home());
         land();

@@ -333,7 +333,9 @@ export function Console() {
     setPickedId(null);
     setQuakeId(null);
     setEvOpen(false);
-    api.current?.resetView();
+    // once the brief has gone and the map holds the padding without it (two frames: the render, then the
+    // map's own padding update), so the fit uses the whole open map
+    requestAnimationFrame(() => requestAnimationFrame(() => api.current?.resetView()));
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>(`.qcard[data-id="${was}"]`)?.focus(),
     );
