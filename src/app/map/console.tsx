@@ -61,7 +61,7 @@ import {
 } from "./map-view";
 import { Waveform } from "./waveform";
 import { Dropdown, EventDetail, FILTERS, type FilterId } from "./event-detail";
-import { bandpass, recordTrace, stationRecord } from "@/lib/ewim-record";
+import { filteredAxis, recordTrace, stationRecord } from "@/lib/ewim-record";
 import "./console.css";
 import "./console-dark.css";
 import { asset } from "@/lib/base-path";
@@ -2222,13 +2222,14 @@ function EventBrief({
   onSelectSite(id: string): void;
 }) {
   const live = useMemo(() => liveBySite(), []);
-  // the same axis and filter controls as the full detail, with its defaults: Z and 2–8 Hz
+  // the same axis and filter controls as the full detail, with its defaults: Z and no filter
   // (user, 15 Dec 2026: "เพิ่ม Filter")
   const [axis, setAxis] = useState<BriefAxis>("Z");
   const [filter, setFilter] = useState<FilterId>("none");
   // the graph holds still and its readings refresh every 5 s (user, 15 Dec 2026, was 3 s), like a feed polled on a timer
   // (user, 15 Dec 2026: "ไม่ต้องขยับแล้ว แต่ให้ Refresh ค่าใหม่ ทุกๆ 3 วิ"). Pointing at the graph
-  // holds the current reading; a hidden tab does not refresh.
+  // holds the current reading; a hidden tab does not refresh. Since 21 Dec 2026 a refresh replays the draw and
+  // updates the clock but no longer adds new noise: the traces stay the record the detail draws.
   const [gen, setGen] = useState(0);
   const [stamp, setStamp] = useState("");
   const held = useRef(false);
@@ -2300,38 +2301,27 @@ function EventBrief({
     const t0 = -3;
     const t1 = Math.ceil((Math.max(...top.map((x) => x.ts)) + 2.2 * (4 + q.mag)) / 5) * 5;
     const N = Math.round((t1 - t0) * BRIEF_HZ) + 1;
-    const ai = BRIEF_AXES.indexOf(axis);
     const fl = FILTERS.find((f) => f.id === filter)!;
-    const rows = top.map((x, ri) => {
-      const start = Math.max(0, x.tp - 8);
-      const src = recordTrace(x.ins, q, Math.ceil(t1 - start) + 1, BRIEF_HZ).axes[ai].values;
-      // the quiet seconds before P set the noise that fills the time before the record starts
-      const pre = src.slice(0, Math.max(10, Math.round((x.tp - start - 1) * BRIEF_HZ)));
-      const rms = Math.sqrt(pre.reduce((a, b) => a + b * b, 0) / (pre.length || 1)) || 1e-6;
-      let seed = (ri + 1) * 9301 + Math.round(q.mag * 100) + 7 + gen * 7919;
-      const rnd = () => {
-        seed = (seed * 16807) % 2147483647;
-        return seed / 2147483647 - 0.5;
-      };
-      const raw = new Float32Array(N);
+    // the same samples the event detail draws (user, 21 Dec 2026: "ทำให้ข้อมูล mock up คลื่นเหมือนกันด้วยนะ"):
+    // the record's axis through the shared filter, read at BRIEF_HZ. The brief used to lay fresh random noise
+    // over it on every refresh, so its traces never matched the detail's.
+    const rows = top.map((x) => {
+      const rec = stationRecord(x.ins, q);
+      const src = filteredAxis(rec, axis, fl.lo, fl.hi);
+      const v = new Float32Array(N);
       for (let i = 0; i < N; i++) {
-        const j = Math.round((t0 + i / BRIEF_HZ - start) * BRIEF_HZ);
-        const val = j >= 0 && j < src.length ? src[j] : rnd() * rms * 3.46;
-        // each refresh brings a fresh reading: new sensor noise over the same event
-        raw[i] = val + rnd() * rms * 1.7;
-      }
-      let v: Float32Array;
-      if (fl.lo > 0) v = bandpass(raw, BRIEF_HZ, fl.lo, Math.min(fl.hi, BRIEF_HZ * 0.45));
-      else {
-        const mean = raw.reduce((a, b) => a + b, 0) / N;
-        v = raw.map((y) => y - mean);
+        const j = Math.round((t0 + i / BRIEF_HZ - rec.t0) * rec.hz);
+        v[i] = j >= 0 && j < src.length ? src[j] : 0;
       }
       let k = 0;
       for (let i = 1; i < N; i++) if (Math.abs(v[i]) > Math.abs(v[k])) k = i;
-      return { ...x, v, lv: levelFor(x.pga), pk: t0 + k / BRIEF_HZ };
+      // the strong-shaking band (D5-95) on this axis, the one the detail shades (user, 21 Dec 2026:
+      // "กราฟขึ้นหน้าแรกใส่ช่วงสั่นแรงเข้าไปด้วยไม่ได้เหรอ")
+      const dur = rec.axes ? rec.dur[axis] : null;
+      return { ...x, v, lv: levelFor(x.pga), pk: t0 + k / BRIEF_HZ, dur, weak: rec.weak };
     });
     return { rows, t0, t1, R: icoldRadiusKm(q.mag) };
-  }, [q, live, axis, filter, gen]);
+  }, [q, live, axis, filter]);
 
   // zoom and pan, as in the full detail's traces (user, 21 Dec 2026: "ทำให้เลื่อนดูได้เหมือนหน้ารายละเอียด
   // ทั้งหมด"): the − + buttons zoom about the middle, ‹ › and the scrollbar under the axis pan, and a sideways

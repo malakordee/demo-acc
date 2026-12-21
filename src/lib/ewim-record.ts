@@ -448,24 +448,80 @@ export function sa(r: StationRecord, T: number, def: PgaDef = "max") {
   return p * rise * (0.15 + 0.85 * fall) * wig * res;
 }
 
-/** One-pole high and low pass over a trace, for the record-section display filter. */
-export function bandpass(v: Float32Array, hz: number, lo: number, hi: number) {
-  const out = new Float32Array(v.length);
-  const dt = 1 / hz;
-  const rcH = 1 / (2 * Math.PI * lo);
-  const aH = rcH / (rcH + dt);
-  const rcL = 1 / (2 * Math.PI * hi);
-  const aL = dt / (rcL + dt);
-  let yh = 0;
-  let xPrev = v[0];
-  let yl = 0;
-  for (let i = 0; i < v.length; i++) {
-    yh = aH * (yh + v[i] - xPrev);
-    xPrev = v[i];
-    yl = yl + aL * (yh - yl);
-    out[i] = yl;
+// The display filter. It was a one-pole high and low pass (6 dB per octave), and with every trace scaled
+// to its own peak the bands looked alike (user, 21 Dec 2026: "เปลี่ยนตัวกรองแล้วคลื่นไม่เห็นเปลี่ยนเลย").
+// Now a 4th-order Butterworth high pass and low pass, each a cascade of two biquads, run forward and
+// back (zero phase, as ObsPy's zerophase=True), after the mean is removed and the ends are tapered so
+// the filter does not ring at the start of the record.
+const BUTTER4_Q = [0.5411961, 1.3065630];
+type Biquad = [number, number, number, number, number]; // b0 b1 b2 a1 a2, divided by a0
+function biquad(kind: "lp" | "hp", f: number, hz: number, q: number): Biquad {
+  const w = (2 * Math.PI * f) / hz;
+  const c = Math.cos(w);
+  const al = Math.sin(w) / (2 * q);
+  const a0 = 1 + al;
+  const b = kind === "lp" ? [(1 - c) / 2, 1 - c, (1 - c) / 2] : [(1 + c) / 2, -(1 + c), (1 + c) / 2];
+  return [b[0] / a0, b[1] / a0, b[2] / a0, (-2 * c) / a0, (1 - al) / a0];
+}
+function runBiquad(x: Float64Array, [b0, b1, b2, a1, a2]: Biquad) {
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const x0 = x[i];
+    const y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1;
+    x1 = x0;
+    y2 = y1;
+    y1 = y0;
+    x[i] = y0;
   }
-  return out;
+}
+
+/** Band pass for the display: lo in Hz (0 = none), hi in Hz (Infinity = high pass only, and it is kept
+ *  under Nyquist). 4th-order Butterworth, zero phase. */
+export function bandpass(v: ArrayLike<number>, hz: number, lo: number, hi: number) {
+  const n = v.length;
+  const x = new Float64Array(n);
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += v[i];
+  mean /= n || 1;
+  // a cosine taper over 2 s at each end, or 5% of a short record
+  const nt = Math.min(Math.round(2 * hz), Math.floor(n * 0.05));
+  for (let i = 0; i < n; i++) {
+    const k = i < nt ? i : n - 1 - i < nt ? n - 1 - i : -1;
+    const w = k < 0 ? 1 : 0.5 - 0.5 * Math.cos((Math.PI * k) / nt);
+    x[i] = (v[i] - mean) * w;
+  }
+  const secs: Biquad[] = [];
+  if (lo > 0) for (const q of BUTTER4_Q) secs.push(biquad("hp", lo, hz, q));
+  const top = Math.min(hi, hz * 0.45);
+  if (Number.isFinite(top)) for (const q of BUTTER4_Q) secs.push(biquad("lp", top, hz, q));
+  for (const s of secs) runBiquad(x, s);
+  x.reverse();
+  for (const s of secs) runBiquad(x, s);
+  x.reverse();
+  return Float32Array.from(x);
+}
+
+const filtered = new WeakMap<StationRecord, Map<string, Float32Array>>();
+/** One axis of a record through a display filter (lo 0 = the raw record less its mean). Cached, and the one
+ *  path every filtered trace takes: the brief on the map and the event detail draw the same samples. */
+export function filteredAxis(r: StationRecord, axis: Axis, lo: number, hi: number): Float32Array {
+  let m = filtered.get(r);
+  if (!m) filtered.set(r, (m = new Map()));
+  const key = `${axis}|${lo}|${hi}`;
+  let v = m.get(key);
+  if (!v) {
+    const src = r.axes?.[axis] ?? new Float32Array(0);
+    if (lo > 0) v = bandpass(src, r.hz, lo, hi);
+    else {
+      let mean = 0;
+      for (let i = 0; i < src.length; i++) mean += src[i];
+      mean /= src.length || 1;
+      v = src.map((y) => y - mean);
+    }
+    m.set(key, v);
+  }
+  return v;
 }
 
 // ---------- provenance of the event (simulated) ----------

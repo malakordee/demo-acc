@@ -22,9 +22,9 @@ import {
   AXES,
   MECH_TEXT,
   PERIODS,
-  bandpass,
   eventRecords,
   eventSource,
+  filteredAxis,
   pgaOf,
   sa,
   type Axis,
@@ -752,17 +752,10 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   const traces = useMemo(() => {
     const out = new Map<string, string>();
     for (const r of live) {
-      let v = r.axes![axis];
+      // the shared filter path the brief on the map takes too; it keeps the low pass under Nyquist for
+      // the far stations sampled at 10 Hz, and caches each record's filtered axis
       const fl = FILTERS.find((x) => x.id === filter)!;
-      if (fl.lo > 0) {
-        // keep the low pass under Nyquist: far stations are sampled at 10 Hz
-        v = bandpass(v, r.hz, fl.lo, Math.min(fl.hi, r.hz * 0.45));
-      } else {
-        let mean = 0;
-        for (let i = 0; i < v.length; i++) mean += v[i];
-        mean /= v.length || 1;
-        v = v.map((x) => x - mean);
-      }
+      const v = filteredAxis(r, axis, fl.lo, fl.hi);
       const i0 = Math.max(0, Math.floor((x0 - r.t0) * r.hz));
       const i1 = Math.min(v.length, Math.ceil((x1 - r.t0) * r.hz));
       let m = 0;
