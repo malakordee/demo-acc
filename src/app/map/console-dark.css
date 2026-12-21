@@ -580,3 +580,25 @@
   background: none;
   color: var(--c-blue);
 }
+/* table name highlight: the lighter amber on the navy card, a touch stronger so it shows */
+.console[data-theme="dark"] .evd .evt__name {
+  --hl: var(--c-m3);
+  background: color-mix(in srgb, var(--hl) 18%, transparent);
+}
+.console[data-theme="dark"] .evd .evt tbody tr:hover .evt__name,
+.console[data-theme="dark"] .evd .evt__name:hover {
+  background: color-mix(in srgb, var(--hl) 28%, transparent);
+}
+.console[data-theme="dark"] .evd .evt__name--code {
+  --hl: var(--rs-pga);
+}
+/* row cards on the navy card: a faint light step */
+.console[data-theme="dark"] .evd .evt tbody td {
+  background: rgb(255 255 255 / 0.025);
+}
+.console[data-theme="dark"] .evd .evt tbody tr:hover td {
+  background: rgb(255 255 255 / 0.055);
+}
+.console[data-theme="dark"] .evd .evd__body .evt th {
+  background: color-mix(in srgb, var(--c-blue) 13%, var(--c-surface));
+}
