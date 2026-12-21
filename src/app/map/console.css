@@ -15716,3 +15716,23 @@ button.qcard:hover:not(.is-sel) {
 .console .evd .evt tr:has(.evt__lv--offline) .evt__name--code {
   --hl: var(--f-offline);
 }
+/* a brief row opens its dam or station: the pointer, a faint wash on hover, a focus ring for the keyboard */
+.console .evd .rs--mini .rs__row.is-pick {
+  cursor: pointer;
+}
+.console .evd .rs--mini .rs__row.is-pick .rs__plot {
+  cursor: pointer;
+}
+.console .evd .rs--mini .rs__row.is-pick:hover,
+.console .evd .rs--mini .rs__row.is-pick:hover .rs__plot {
+  background: color-mix(in srgb, var(--c-seis) 9%, transparent);
+}
+.console .evd .rs--mini .rs__row.is-pick:hover .rs__site {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.console .evd .rs--mini .rs__row.is-pick:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: -2px;
+  border-radius: 8px;
+}

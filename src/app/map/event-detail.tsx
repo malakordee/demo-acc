@@ -676,7 +676,14 @@ function groupOf(r: StationRecord) {
 /** The record section drawn small in the map's event brief (user, 21 Dec 2026: "คือเอารายละเอียดกราฟของที่ทั้งหมด
  *  อะมาแสดงที่หน้าแรก แค่ให้สเกลมันเล็กลง"): the brief's own axis and filter drive it, its first `rows` rows show,
  *  and the controls and key stay in the brief's head. The window, traces and marks are worked out exactly as here. */
-export type RecordMini = { rows: number; axis: Axis; filter: FilterId };
+export type RecordMini = {
+  rows: number;
+  axis: Axis;
+  filter: FilterId;
+  /** a row opens its dam or station, as the brief's rows always did (user, 21 Dec 2026: "ทำไมตอนนี้หน้าแรกกดไปดูที่
+   *  สถานีนั้นๆไม่ได้แล้ว") */
+  onPick?(siteId: string): void;
+};
 
 export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def: PgaDef; mini?: RecordMini }) {
   const [ownAxis, setAxis] = useState<Axis>("Z");
@@ -928,8 +935,21 @@ export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def:
           return (
             <div
               key={r.ins.id}
-              className={`rs__row${r.axes && r.weak ? " is-weak" : ""}`}
+              className={`rs__row${r.axes && r.weak ? " is-weak" : ""}${mini?.onPick ? " is-pick" : ""}`}
               style={{ "--i": Math.min(ri, 14) } as React.CSSProperties}
+              {...(mini?.onPick && {
+                role: "button",
+                tabIndex: 0,
+                title: `กดเพื่อดู${r.site.name}บนแผนที่`,
+                "aria-label": `${r.ins.code} ${r.site.name} ห่าง ${Math.round(r.distKm)} กม. PGA ${fmtG(pgaOf(r, def))} กดเพื่อดู${r.site.name}บนแผนที่`,
+                onClick: () => mini.onPick!(r.site.id),
+                onKeyDown: (e: React.KeyboardEvent) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    mini.onPick!(r.site.id);
+                  }
+                },
+              })}
             >
               {/* v7 station card (user, 18 Dec 2026: "แสดงแบบนี้ โดยจัด layout ใส่ card ใส่สีให้ดูดี"): the old
                   label's facts (code, angular distance, distance, PGA, weak signal ⓘ) in a card tinted by level */}
