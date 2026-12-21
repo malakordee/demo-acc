@@ -478,10 +478,9 @@ function scaleSize(size: unknown, k: number): never {
  *  running round the rim of the mouth, and a faint flicker. On pick it projects upward from the ground with a
  *  bright leading edge, together with the symbol's rise.
  *  Colour stands apart from the map, not with it (user, 21 Dec 2026: "ไม่ได้สีเหมือนกันกับแผนที่ ... ไม่ให้มันกลืนไป
- *  กับแผนที่"): the map is all cool, blue water, navy sea, slate and grey land, blue outlines, green and teal
- *  faults, and its warm hues are taken (yellow-to-brown magnitudes, the status red). So the beam is a hot
- *  magenta that cools to violet at the mouth, around a near-white core. On the pale light map it is deeper,
- *  with plum scan lines and a stronger halo; on the navy dark map it is bright, with near-white scan lines. */
+ *  กับแผนที่"). A hot magenta was tried for both and dropped the same day: the light map's beam is brown
+ *  ("ธีมสว่าง ... เปลี่ยนสีกรวยเป็นสีน้ำตาล"), copper to earth brown, warm against the pale grey; the dark map's
+ *  is the bright cyan it had before ("มืดก็เป็นสีฟ้าเหมือนเดิม"), with near-white motes on the navy. */
 type BeamFill = [ground: string, groundA: number, mouth: string, mouthA: number];
 type Holo = { soft: BeamFill; core: BeamFill; edge: number; halo: number; scan: string; scanA: number; glow: string; spot: string };
 const SEL_BEAM: Record<MapTheme, Holo> = {
