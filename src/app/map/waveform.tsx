@@ -1,8 +1,10 @@
-import { fmtG, waveform, type Instrument, type Quake } from "@/lib/ewim-data";
+import { fmtG, type Instrument, type Quake } from "@/lib/ewim-data";
+import { recordTrace } from "@/lib/ewim-record";
 
 /** Three-component acceleration record (simulated) with P and S arrivals marked. */
 export function Waveform({ instrument, quake }: { instrument: Instrument; quake: Quake }) {
-  const w = waveform(instrument, quake);
+  // the same record the event detail draws for this instrument
+  const w = recordTrace(instrument, quake);
   const W = 320;
   const H = 46;
   const n = w.axes[0].values.length;

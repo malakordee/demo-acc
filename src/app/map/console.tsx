@@ -48,7 +48,6 @@ import {
   type Quake,
   type Reading,
   type Site,
-  waveform,
 } from "@/lib/ewim-data";
 import { GLYPH, QUAKE_AGES, SHAPE, SYMBOL_TEXT, symbolImageUrl, type SymbolKind } from "./site-icons";
 import { Icon, LevelGlyph, type IconName } from "./icons";
@@ -62,7 +61,7 @@ import {
 } from "./map-view";
 import { Waveform } from "./waveform";
 import { Dropdown, EventDetail, FILTERS, type FilterId } from "./event-detail";
-import { bandpass } from "@/lib/ewim-record";
+import { bandpass, recordTrace, stationRecord } from "@/lib/ewim-record";
 import "./console.css";
 import "./console-dark.css";
 import { asset } from "@/lib/base-path";
@@ -1253,7 +1252,7 @@ function Trace({ q, siteId }: { q: Quake; siteId: string }) {
   )[0];
   const pts = useMemo(() => {
     if (!ins) return "";
-    const w = waveform(ins, q, 50, 12);
+    const w = recordTrace(ins, q, 50, 12);
     const a = w.axes[1].values;
     const m = Math.max(...a.map(Math.abs)) || 1;
     return a
@@ -2289,8 +2288,9 @@ function EventBrief({
         const ins = [...(live.get(x.s.id) ?? [])].sort(
           (a, b) => pgaFor(q, b.lat, b.lng, b.amp) - pgaFor(q, a.lat, a.lng, a.amp),
         )[0];
-        const R = Math.hypot(distanceKm(q.lat, q.lng, ins.lat, ins.lng), q.depthKm);
-        return { ...x, ins, tp: R / 6.2, ts: R / 3.6 };
+        // P and S as the event detail has them: the brief draws the same record
+        const rec = stationRecord(ins, q);
+        return { ...x, ins, tp: rec.tp, ts: rec.ts };
       })
       .sort((a, b) => a.dist - b.dist);
     // one time axis for all rows, in seconds after the origin. It always opens 3 s before the origin, so the
@@ -2304,7 +2304,7 @@ function EventBrief({
     const fl = FILTERS.find((f) => f.id === filter)!;
     const rows = top.map((x, ri) => {
       const start = Math.max(0, x.tp - 8);
-      const src = waveform(x.ins, q, Math.ceil(t1 - start) + 1, BRIEF_HZ).axes[ai].values;
+      const src = recordTrace(x.ins, q, Math.ceil(t1 - start) + 1, BRIEF_HZ).axes[ai].values;
       // the quiet seconds before P set the noise that fills the time before the record starts
       const pre = src.slice(0, Math.max(10, Math.round((x.tp - start - 1) * BRIEF_HZ)));
       const rms = Math.sqrt(pre.reduce((a, b) => a + b * b, 0) / (pre.length || 1)) || 1e-6;

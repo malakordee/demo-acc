@@ -529,59 +529,6 @@ export function impactOf(q: Quake) {
     .sort((a, b) => b.pga - a.pga);
 }
 
-// ---------- synthetic 3-axis record for an instrument and event ----------
-
-export function waveform(ins: Instrument, q: Quake, seconds = 60, hz = 20) {
-  const r = rng(hashStr(ins.id + q.id));
-  const epi = distanceKm(q.lat, q.lng, ins.lat, ins.lng);
-  const R = Math.sqrt(epi * epi + q.depthKm * q.depthKm);
-  const tp = R / 6.2;
-  const ts = R / 3.6;
-  const start = Math.max(0, tp - 8);
-  const peak = pgaFor(q, ins.lat, ins.lng, ins.amp);
-  const n = seconds * hz;
-  const axes = [
-    { key: "Z", label: "แนวดิ่ง (Z)", scale: 0.62 },
-    { key: "N", label: "เหนือ–ใต้ (N)", scale: 1 },
-    { key: "E", label: "ตะวันออก–ตะวันตก (E)", scale: 0.88 },
-  ];
-  return {
-    start,
-    tp,
-    ts,
-    hz,
-    peak,
-    axes: axes.map((ax) => {
-      const v = new Array<number>(n);
-      const f1 = 2 + r() * 3;
-      const f2 = 5 + r() * 4;
-      for (let i = 0; i < n; i++) {
-        const t = start + i / hz;
-        let a = (r() - 0.5) * 0.04;
-        if (t > tp) {
-          const e = Math.exp(-(t - tp) / 6) * 0.25;
-          a += e * Math.sin(2 * Math.PI * f2 * t + r());
-        }
-        if (t > ts) {
-          const rise = Math.min(1, (t - ts) / 1.2);
-          const e = rise * Math.exp(-(t - ts) / (4 + q.mag));
-          a += e * (Math.sin(2 * Math.PI * f1 * t) + 0.5 * (r() - 0.5));
-        }
-        v[i] = a;
-      }
-      const m = Math.max(...v.map(Math.abs)) || 1;
-      const p = peak * ax.scale;
-      return { ...ax, values: v.map((x) => (x / m) * p), peak: p };
-    }),
-  };
-}
-
-function hashStr(s: string) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
 // ---------- formatting ----------
 
 const fmtDate = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "numeric" });

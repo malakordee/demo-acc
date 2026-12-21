@@ -295,6 +295,19 @@ function record(ins: Instrument, q: Quake): StationRecord {
     axes[ax] = v;
     peak[ax] = pk;
   }
+  // the larger horizontal peak is the PGA the map shows for this instrument, to the digit (user, 21 Dec 2026:
+  // "ข้อมูลม็อกอัพของสเปกตรัมกับแท็บอื่น ๆ ให้ตรงกับแผนที่"): a clear record is rescaled so noise and the random
+  // spread of the synthesis no longer move it off the map's value; a weak one stays as its noise made it
+  if (sig >= 3 * noise) {
+    const f = sig / Math.max(peak.N, peak.E);
+    for (const ax of AXES) {
+      const v = axes[ax];
+      for (let i = 0; i < n; i++) v[i] *= f;
+      let pk = 0;
+      for (let i = 0; i < n; i++) if (Math.abs(v[i]) > pk) pk = Math.abs(v[i]);
+      peak[ax] = pk;
+    }
+  }
   // a telemetry gap on about one record in twelve, a few seconds after S: the logger held its last value
   let gap: [number, number] | undefined;
   if (r() < 0.085) {
@@ -372,6 +385,48 @@ export function eventRecords(q: Quake): StationRecord[] {
     if (cache.size > 6) cache.delete(cache.keys().next().value!);
   }
   return v;
+}
+
+const one = new Map<string, StationRecord>();
+/** One instrument's record for an event: the same record the event detail draws, taken from its cache
+ *  when the event has been opened, else made alone (the brief and the site panel need three or one). */
+export function stationRecord(ins: Instrument, q: Quake): StationRecord {
+  const all = cache.get(q.id);
+  const hit = all?.find((r) => r.ins.id === ins.id);
+  if (hit) return hit;
+  const key = `${ins.id}|${q.id}`;
+  let v = one.get(key);
+  if (!v) {
+    v = record(ins, q);
+    one.set(key, v);
+    if (one.size > 24) one.delete(one.keys().next().value!);
+  }
+  return v;
+}
+
+const AXIS_LABEL: Record<Axis, string> = { Z: "แนวดิ่ง (Z)", N: "เหนือ–ใต้ (N)", E: "ตะวันออก–ตะวันตก (E)" };
+/** The record resampled to `hz` over `seconds` from 8 s before P (never before the origin), in the shape the
+ *  brief and the site panel draw. Every trace in the console comes from this one record. */
+export function recordTrace(ins: Instrument, q: Quake, seconds = 60, hz = 20) {
+  const r = stationRecord(ins, q);
+  const start = Math.max(0, r.tp - 8);
+  const n = Math.round(seconds * hz);
+  return {
+    start,
+    tp: r.tp,
+    ts: r.ts,
+    hz,
+    peak: r.pgaMax,
+    axes: AXES.map((key) => {
+      const src = r.axes?.[key];
+      const values = new Array<number>(n);
+      for (let i = 0; i < n; i++) {
+        const j = Math.round((start + i / hz - r.t0) * r.hz);
+        values[i] = src && j >= 0 && j < src.length ? src[j] : 0;
+      }
+      return { key, label: AXIS_LABEL[key], values, peak: r.peak[key] };
+    }),
+  };
 }
 
 export function pgaOf(r: StationRecord, def: PgaDef) {
