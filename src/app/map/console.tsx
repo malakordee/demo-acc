@@ -3503,14 +3503,21 @@ function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reo
     const host = ref.current?.closest<HTMLElement>(".console");
     if (!host) return;
     const landed = () => host.getAttribute("data-intro") === "done";
-    if (landed()) {
+    // once per page load, as the symbol key: a hot reload of the dev server re-runs this effect
+    const w = window as Window & { __ewimHintShown?: boolean };
+    const show = () => {
+      if (w.__ewimHintShown) return;
+      w.__ewimHintShown = true;
       setState("show");
+    };
+    if (landed()) {
+      show();
       return;
     }
     const mo = new MutationObserver(() => {
       if (!landed()) return;
       mo.disconnect();
-      setState("show");
+      show();
     });
     mo.observe(host, { attributes: true, attributeFilter: ["data-intro"] });
     return () => mo.disconnect();
@@ -3702,8 +3709,15 @@ function SymbolDock() {
     setHost(h);
     if (!h) return;
     let t = 0;
+    // once per page load: the dev server's hot reload re-runs this effect on every edit to this file, which
+    // popped the key open again and again while the demo was being worked on (user, 21 Dec 2026: "ป๊อปอัพ
+    // สัญลักษณ์ ... อยู่ดีๆ ก็เด้งขึ้นมาเองบ่อย"). The flag lives on window, which a hot reload keeps.
+    const w = window as Window & { __ewimSymkeyIntro?: boolean };
     const go = () => {
+      if (w.__ewimSymkeyIntro) return;
       t = window.setTimeout(() => {
+        // set when it actually shows, so the double mount of the dev build does not cancel the only showing
+        w.__ewimSymkeyIntro = true;
         place();
         setMode("intro");
       }, 900);
