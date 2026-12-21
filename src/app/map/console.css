@@ -15307,3 +15307,52 @@ button.qcard:hover:not(.is-sel) {
   margin: 2px 0 0;
   line-height: 1.55;
 }
+
+/* Strong-shaking band (D5-95) in the brief (user, 21 Dec 2026: "กราฟขึ้นหน้าแรกใส่ช่วงสั่นแรงเข้าไปด้วยไม่ได้เหรอ"):
+   the same wash, foot bracket and name as the detail's .rs__d, sized for the brief's shorter rows */
+.console .ebrief .mk-d {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--c-seis-soft) 32%, transparent);
+  cursor: help;
+}
+.console .ebrief .mk-d::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--c-seis) 55%, transparent);
+  border-top: 0;
+  border-radius: 0 0 2px 2px;
+}
+.console .ebrief .mk-d.is-weak::after {
+  border-color: color-mix(in srgb, var(--c-ink-3) 45%, transparent);
+}
+.console .ebrief .mk-d > em {
+  position: absolute;
+  right: 5px;
+  bottom: 7px;
+  color: var(--c-ink-3);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.console .ebrief__key .k--d {
+  width: 12px;
+  height: 8px;
+  border-radius: 0 0 2px 2px;
+  background: color-mix(in srgb, var(--c-seis-soft) 55%, transparent);
+  box-shadow:
+    inset 0 -1.5px 0 color-mix(in srgb, var(--c-seis) 55%, transparent),
+    inset 1.5px 0 0 color-mix(in srgb, var(--c-seis) 55%, transparent),
+    inset -1.5px 0 0 color-mix(in srgb, var(--c-seis) 55%, transparent);
+}
+.console .ebrief__key {
+  white-space: nowrap;
+}

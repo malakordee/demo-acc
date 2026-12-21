@@ -2489,6 +2489,7 @@ function EventBrief({
             <i className="k--p" />P
             <i className="k--s" />S
             <i className="k--pga" />PGA
+            <i className="k--d" />ช่วงสั่นแรง
           </span>
           <span className="ebrief__zoom" role="group" aria-label="ซูมกราฟตามเวลา">
             <button type="button" onClick={() => panBy(-0.4)} disabled={x0 <= d.t0 + 1e-6} aria-label="เลื่อนไปทางซ้าย">
@@ -2548,6 +2549,16 @@ function EventBrief({
                         ))}
                         <polyline points={r.pts} vectorEffect="non-scaling-stroke" />
                       </svg>
+                      {r.dur && r.dur[1] > x0 && r.dur[0] < x1 && (
+                        <i
+                          className={`mk-d${r.weak ? " is-weak" : ""}`}
+                          style={{ left: `${Math.max(0, X(r.dur[0]))}%`, width: `${Math.min(100, X(r.dur[1])) - Math.max(0, X(r.dur[0]))}%` }}
+                          title={`ช่วงสั่นแรง (D5-95) แกน ${axis} ${(r.dur[1] - r.dur[0]).toFixed(1)} วินาที: ${r.dur[0].toFixed(1)}–${r.dur[1].toFixed(1)} วินาทีหลังเกิดเหตุ`}
+                        >
+                          {/* named once on the top row, as in the detail */}
+                          {i === 0 && <em>ช่วงสั่นแรง</em>}
+                        </i>
+                      )}
                       {/* the origin as a full-height line on every row, as in the detail's traces (user, 21 Dec 2026) */}
                       {x0 <= 0 && x1 >= 0 && <i className="mk mk--o" style={{ left: `${X(0)}%` }} />}
                       {r.marks.map((mk) => (
