@@ -457,6 +457,16 @@ const SITE_ZOOM = 10.5; // below this one symbol per site; above it the individu
 // light, with a bright spot on the ground under it.
 const SEL_LIFT = 26; // px the picked dam badge rises
 const SEL_LIFT_DOT = 28; // px a picked instrument dot rises
+// the picked dam badge grows as it rises (user, 21 Dec 2026: "ตัวสัญลักษณ์หลักเล็กกว่าตัวเซ็นเซอร์ย่อยในครึ่งวงกลม
+// ปรับให้สัญลักษณ์ใหญ่ขึ้น"): ~34-38px, above the fan's 28px instruments, so it reads as the one in charge
+const SEL_SCALE = 1.4;
+/** an icon-size scaled by k: a zoom curve can only be the outermost expression, so k goes into each stop */
+function scaleSize(size: unknown, k: number): never {
+  if (Array.isArray(size) && size[0] === "interpolate")
+    return [...size.slice(0, 3), ...size.slice(3).map((v, i) => (i % 2 ? ["*", k, v] : v))] as never;
+  return (typeof size === "number" ? size * k : ["*", k, size]) as never;
+}
+
 /** the light cone, upright (user, 15 Dec 2026: "กรวยหงาย"): it rises from a point on the ground and opens
  *  up to the risen badge, brightest where it leaves the ground. Thin edges and the rim of its open mouth
  *  draw the funnel so it reads on the busy relief; the badge sits in the mouth. Each theme has its own
@@ -1334,7 +1344,7 @@ export function MapView(props: {
         source: "sites",
         maxzoom: SITE_ZOOM,
         filter: none,
-        layout: { ...Object.fromEntries((["icon-image", "icon-size", "icon-pitch-alignment", "icon-anchor", "icon-offset"] as const).map((k) => [k, map.getLayoutProperty("site-icon", k)])), "icon-allow-overlap": true, "icon-ignore-placement": true },
+        layout: { ...Object.fromEntries((["icon-image", "icon-size", "icon-pitch-alignment", "icon-anchor", "icon-offset"] as const).map((k) => [k, map.getLayoutProperty("site-icon", k)])), "icon-size": scaleSize(map.getLayoutProperty("site-icon", "icon-size"), SEL_SCALE), "icon-allow-overlap": true, "icon-ignore-placement": true },
         paint: { "icon-translate": [0, 0], "icon-translate-anchor": "viewport" },
       }, "quake-epi");
 
@@ -1376,6 +1386,13 @@ export function MapView(props: {
         void pole;
         const h = 40;
         return { w: IMG_W * k, top: (4 - h) * k, bottom: 4 * k };
+      };
+      // the picked badge as drawn: grown by SEL_SCALE and risen SEL_LIFT off its point. Measured from the
+      // point it was a badge on the ground, so the tip opened over the risen badge and covered it (user,
+      // 21 Dec 2026: "พอเอาเมาส์โฮเวอร์แล้วตอนนี้ป๊อปอัพบังสัญลักษณ์อยู่"), and the badge itself barely answered
+      const liftBox = (cls: string): Box => {
+        const b = siteBox(cls, 0);
+        return { w: b.w * SEL_SCALE, top: b.top * SEL_SCALE - SEL_LIFT, bottom: b.bottom * SEL_SCALE - SEL_LIFT };
       };
       const quakeBox = (): Box => {
         const k = zi([[4, 0.64], [7, 0.92], [10, 1.06]]);
@@ -1622,7 +1639,7 @@ export function MapView(props: {
           const dx = e.point.x - c.x;
           const dy = e.point.y - c.y;
           const pr = g.properties as { cls: string; pole: number };
-          const bx = id === "quake-mark" ? quakeBox() : siteBox(pr.cls, Number(pr.pole) || 0);
+          const bx = id === "quake-mark" ? quakeBox() : id === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0);
           const half = (16 * bx.w) / IMG_W + 2;
           const top = id === "quake-mark" ? -half : bx.top - 2;
           return Math.abs(dx) <= half && dy >= top && dy <= top + 2 * half;
@@ -1647,7 +1664,7 @@ export function MapView(props: {
             const pr = f.properties as { siteId: string; cls: keyof typeof SYMBOL_TEXT; level: keyof typeof LEVEL_TEXT; pga: number; n: number; pole: number; src?: string };
             const site = SITE_BY_ID.get(pr.siteId);
             const val = pr.level === "offline" ? "ไม่มีข้อมูล" : `PGA สูงสุด ${fmtG(pr.pga)}`;
-            show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${SYMBOL_TEXT[pr.cls]} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], site?.kind === "network" ? "กดเพื่อดูรายละเอียดสถานี" : "กดเพื่อดูรายละเอียดเขื่อน", srcFor(pr.level, pr.src)), siteBox(pr.cls, Number(pr.pole) || 0));
+            show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${SYMBOL_TEXT[pr.cls]} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], site?.kind === "network" ? "กดเพื่อดูรายละเอียดสถานี" : "กดเพื่อดูรายละเอียดเขื่อน", srcFor(pr.level, pr.src)), lid === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0));
             if (pr.cls !== "sensor" && pr.siteId !== pinSite) openFan(pr.siteId, pointOf(f, e));
           }
           return;
