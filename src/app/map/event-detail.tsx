@@ -50,12 +50,28 @@ const DEF_TEXT: Record<PgaDef, string> = {
 function g5(v: number) {
   return v.toFixed(5);
 }
+// Tables v2 (user, 21 Dec 2026: "ปรับในตารางต่อเลยทั้งสองแท็บ" after "อย่าใส่พื้นหลังที่ใหญ่ ... เพิ่มให้มัน
+// มีสีสันหน่อย"): the level is its glyph and a word in the level's colour, no tinted pill
 function chip(level: Level) {
   return (
-    <span className={`chip chip--${level}`}>
-      <LevelGlyph level={level} size={10} />
+    <span className={`evt__lv evt__lv--${level}`}>
+      <LevelGlyph level={level} size={11} />
       {LEVEL_TEXT[level]}
     </span>
+  );
+}
+/** share of the PGA bar on a log scale from 0.0001 g (empty) to 1 g (full) */
+function barPct(pga: number) {
+  return Math.max(4, ((Math.log10(Math.max(pga, 1e-4)) + 4) / 4) * 100);
+}
+/** the ICOLD watch threshold, 0.02 g, on the same scale: a tick on every bar's track */
+const WATCH_PCT = ((Math.log10(0.02) + 4) / 4) * 100;
+function PgaBar({ pga, level }: { pga: number; level: Level }) {
+  return (
+    <i className="evt__track" aria-hidden="true">
+      <i className={`evt__bar evt__bar--${level}`} style={{ width: `${barPct(pga)}%` }} />
+      <i className="evt__tick" style={{ left: `${WATCH_PCT}%` }} />
+    </i>
   );
 }
 
@@ -456,7 +472,9 @@ function DamTable({
               <th className="r">ระยะ</th>
               <th className="r">รัศมี</th>
               <th>ในรัศมี</th>
-              <th className="r">PGA สูงสุด</th>
+              <th className="r">
+                <span className="evt__key evt__key--pga">PGA สูงสุด</span>
+              </th>
               <th>ระดับ</th>
               <th className="r">สถานีที่วัดได้</th>
               <th>ชุดเกณฑ์</th>
@@ -474,14 +492,24 @@ function DamTable({
                 </td>
                 <td className="r num">{Math.round(d.dist)} กม.</td>
                 <td className="r num">{R > 0 ? `${R} กม.` : "–"}</td>
-                <td>{d.inRadius ? <span className="evt__in">ในรัศมี</span> : <span className="evd__muted">นอกรัศมี</span>}</td>
+                <td>
+                  {d.inRadius ? (
+                    <span className="evt__in">
+                      <i className="evt__ring" aria-hidden="true" />
+                      ในรัศมี
+                    </span>
+                  ) : (
+                    <span className="evt__out">นอกรัศมี</span>
+                  )}
+                </td>
                 <td className="r num">
                   {d.pga === null ? (
-                    "–"
+                    <span className="evd__muted">–</span>
                   ) : (
                     <span className="evt__pga">
-                      <i className="evt__track" aria-hidden="true"><i className={`evt__bar evt__bar--${d.level}`} style={{ width: `${Math.max(4, ((Math.log10(Math.max(d.pga, 1e-4)) + 4) / 4) * 100)}%` }} /></i>
-                      {g5(d.pga)} g
+                      <PgaBar pga={d.pga} level={d.level} />
+                      <b>{g5(d.pga)}</b>
+                      <span className="evt__u">g</span>
                     </span>
                   )}
                 </td>
@@ -490,8 +518,8 @@ function DamTable({
                   {d.live}/{d.total}
                   {d.best && <small>{d.best}</small>}
                 </td>
-                <td>ICOLD 1988</td>
-                <td className="num">{thaiTime(d.computed)}</td>
+                <td className="evd__muted">ICOLD 1988</td>
+                <td className="num evd__muted">{thaiTime(d.computed)}</td>
               </tr>
             ))}
           </tbody>
@@ -524,7 +552,7 @@ function StationTable({
         <p className="num">
           {weak > 0 && `สัญญาณอ่อน ${weak} · `}X = ตะวันออก (E), Y = เหนือ (N), Z = แนวดิ่ง · หน่วย g ทศนิยม 5 ตำแหน่ง
         </p>
-        <div className="evd__seg" role="radiogroup" aria-label="เรียงตาม">
+        <div className="evd__seg evd__seg--sort" role="radiogroup" aria-label="เรียงตาม">
           <button role="radio" aria-checked={sort === "dist"} onClick={() => setSort("dist")}>
             ใกล้สุดก่อน
           </button>
@@ -538,10 +566,19 @@ function StationTable({
           <tr>
             <th>สถานี</th>
             <th className="r">ระยะ</th>
-            <th className="r">X (E)</th>
-            <th className="r">Y (N)</th>
-            <th className="r">Z</th>
-            <th className="r">สูงสุดแนวราบ</th>
+            {/* the axes take the dam pane's colours: east–west violet, north–south teal, vertical blue */}
+            <th className="r">
+              <span className="evt__key evt__key--e">X (E)</span>
+            </th>
+            <th className="r">
+              <span className="evt__key evt__key--n">Y (N)</span>
+            </th>
+            <th className="r">
+              <span className="evt__key evt__key--z">Z</span>
+            </th>
+            <th className="r">
+              <span className="evt__key evt__key--pga">สูงสุดแนวราบ</span>
+            </th>
             <th>ระดับ</th>
             <th>หมายเหตุ</th>
           </tr>
@@ -553,7 +590,7 @@ function StationTable({
             return (
               <tr key={r.ins.id} onClick={() => onSelectSite(r.site.id)}>
                 <td>
-                  <button className="evt__name" onClick={() => onSelectSite(r.site.id)}>
+                  <button className="evt__name evt__name--code" onClick={() => onSelectSite(r.site.id)}>
                     {r.ins.code}
                   </button>
                   <small>
@@ -567,7 +604,10 @@ function StationTable({
                     <td className="r num">{g5(r.peak.N)}</td>
                     <td className="r num">{g5(r.peak.Z)}</td>
                     <td className="r num">
-                      <b>{g5(p)}</b>
+                      <span className="evt__pga">
+                        <PgaBar pga={p} level={lv} />
+                        <b>{g5(p)}</b>
+                      </span>
                     </td>
                   </>
                 ) : (

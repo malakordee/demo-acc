@@ -15361,3 +15361,171 @@ button.qcard:hover:not(.is-sel) {
 .console .ebrief__key {
   white-space: nowrap;
 }
+
+/* ---------- event detail tables v2 (user, 21 Dec 2026: "ปรับในตารางต่อเลยทั้งสองแท็บ", after
+   "อย่าใส่พื้นหลังที่ใหญ่ ... เพิ่มให้มันมีสีสันหน่อย"). No tinted blocks: the head row loses its grey band
+   for the card's own white over a blue-tinted rule; the level and the ICOLD radius drop their pills
+   for a glyph and a coloured word; the sort switch is an outline, not a filled button. Colour moves
+   into marks that carry meaning: the level's colour on its word and bar, a tick at 0.02 g on every
+   bar, the PGA magenta and the axis colours of the dam pane (Z blue, N teal, E violet) as dots in
+   the head row. ---------- */
+.console .evd {
+  --ax-z: var(--c-blue);
+  --ax-n: #0b766c;
+  --ax-e: #7a3fb8;
+}
+.console .evd .evd__body .evt th {
+  background: var(--c-surface);
+  border-bottom: 1.5px solid rgb(var(--rgb-blue) / 0.22);
+  color: var(--c-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+.console .evd .evt td {
+  border-bottom-color: rgb(var(--rgb-ink) / 0.06);
+}
+.console .evd .evt tbody tr:hover td {
+  background: rgb(var(--rgb-blue) / 0.045);
+}
+.console .evd .evt tbody tr:hover .evt__name {
+  color: var(--c-blue);
+}
+.console .evd .evt__name--code {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+/* head-row keys: a small dot in the colour the column stands for */
+.console .evd .evt__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.console .evd .evt__key::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--key);
+}
+.console .evd .evt__key--z {
+  --key: var(--ax-z);
+}
+.console .evd .evt__key--n {
+  --key: var(--ax-n);
+}
+.console .evd .evt__key--e {
+  --key: var(--ax-e);
+}
+.console .evd .evt__key--pga {
+  --key: var(--rs-pga);
+}
+/* level: the glyph carries the shape, the word its colour (text tokens, 4.5:1) */
+.console .evd .evt__lv {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.console .evd .evt__lv--normal {
+  color: var(--c-normal);
+}
+.console .evd .evt__lv--watch {
+  color: var(--c-watch);
+}
+.console .evd .evt__lv--alarm {
+  color: var(--c-alarm);
+}
+.console .evd .evt__lv--offline {
+  color: var(--c-offline);
+}
+/* ICOLD radius: a blue ring for in, plain muted words for out */
+.console .evd .evt__in {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-blue);
+}
+.console .evd .evt__ring {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--c-surface), inset 0 0 0 5px currentColor;
+}
+.console .evd .evt__out {
+  font-size: 13px;
+  color: var(--c-ink-3);
+}
+/* PGA: a longer bar with the 0.02 g tick, the figure bold, the unit quiet */
+.console .evd .evt__pga {
+  gap: 8px;
+}
+.console .evd .evt__track {
+  position: relative;
+  width: 56px;
+  height: 6px;
+  border-radius: 9999px;
+  overflow: visible;
+  background: rgb(var(--rgb-ink) / 0.08);
+}
+.console .evd .evt__bar {
+  border-radius: 9999px;
+}
+.console .evd .evt__tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1.5px;
+  margin-left: -0.75px;
+  border-radius: 2px;
+  background: var(--c-ink-2);
+  box-shadow: 0 0 0 1px var(--c-surface);
+}
+.console .evd .evt__pga b {
+  font-weight: 700;
+  color: var(--c-ink);
+}
+.console .evd .evt__u {
+  margin-left: -4px;
+  font-size: 12px;
+  color: var(--c-ink-3);
+}
+/* "ใกล้สัญญาณรบกวน": the watch colour on the word, no tinted box */
+.console .evd .evt__weak {
+  padding: 0;
+  background: none;
+  font-weight: 600;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+/* the station table's sort switch: an outlined pick, no filled block */
+.console .evd .evd__seg--sort {
+  gap: 4px;
+  padding: 0;
+  background: none;
+}
+.console .evd .evd__seg--sort button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  color: var(--c-ink-2);
+}
+.console .evd .evd__seg--sort button:hover {
+  background: rgb(var(--rgb-blue) / 0.06);
+  color: var(--c-blue);
+}
+.console .evd .evd__seg--sort [aria-checked="true"],
+.console .evd .evd__seg--sort [aria-checked="true"]:hover {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--c-blue);
+  color: var(--c-blue);
+}
