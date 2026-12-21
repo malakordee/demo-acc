@@ -455,8 +455,8 @@ const TERRAIN_ZOOM = 8; // 3D terrain from here in
 const SITE_ZOOM = 10.5; // below this one symbol per site; above it the individual instruments
 // selection (user, 13 Dec 2026): no ring. The picked dam or instrument rises off the map on a cone of
 // light, with a bright spot on the ground under it.
-const SEL_LIFT = 26; // px the picked dam badge rises
-const SEL_LIFT_DOT = 28; // px a picked instrument dot rises
+const SEL_LIFT = 40; // px the picked dam badge rises (26 until 21 Dec 2026; taller, so the beam under it reads)
+const SEL_LIFT_DOT = 42; // px a picked instrument dot rises
 // the picked dam badge grows as it rises (user, 21 Dec 2026: "ตัวสัญลักษณ์หลักเล็กกว่าตัวเซ็นเซอร์ย่อยในครึ่งวงกลม
 // ปรับให้สัญลักษณ์ใหญ่ขึ้น"): ~34-38px, above the fan's 28px instruments, so it reads as the one in charge
 const SEL_SCALE = 1.4;
@@ -466,70 +466,213 @@ function scaleSize(size: unknown, k: number): never {
     return [...size.slice(0, 3), ...size.slice(3).map((v, i) => (i % 2 ? ["*", k, v] : v))] as never;
   return (typeof size === "number" ? size * k : ["*", k, size]) as never;
 }
-
-/** the light cone, upright (user, 15 Dec 2026: "กรวยหงาย"): it rises from a point on the ground and opens
- *  up to the risen badge, brightest where it leaves the ground. Thin edges and the rim of its open mouth
- *  draw the funnel so it reads on the busy relief; the badge sits in the mouth. Each theme has its own
- *  blues: the light map needs a deeper, saturated blue (a pale one turns to a grey smudge on the relief),
- *  the dark map a bright one that reads as light. */
-// Two hues, not one (user, 17 Dec 2026: "ลองเปลี่ยนสีให้ดูสวยกว่านี้"): the light leaves the ground a bright
-// cyan and cools to a soft periwinkle blue at the mouth, so the cone reads as a beam of light rather than
-// a flat blue wedge. [ground rgb, ground alpha, mouth rgb, mouth alpha]
+/** the light under a picked symbol, as a hologram beam (user, 21 Dec 2026: "แก้ให้มันเป็นเหมือนแสงโฮโลแกรม
+ *  มีแอนิเมชันขึ้นมาสวยๆเด่นๆกว่านี้" ... "ออกแบบสีดีไซน์ให้มันเหมาะกับสิ่งแวดล้อมรอบ"). Still the upright cone of
+ *  15 Dec ("กรวยหงาย"): it leaves a point on the ground and opens up to the risen symbol, which sits in its
+ *  mouth. What makes it a hologram: an emitter disc on the ground that sends a ring outward, an interlaced
+ *  volume (fine dark rows that drift up), bright scan lines climbing the beam, motes rising in it, a spark
+ *  running round the rim of the mouth, and a faint flicker. On pick it projects upward from the ground with a
+ *  bright leading edge, together with the symbol's rise.
+ *  Colours come from the map: the water blues of the theme (Thailand's outline, the dams) lifted to a
+ *  seismic cyan where the light is strongest, cooling to periwinkle at the mouth. The light map is pale grey
+ *  relief, so its beam is deeper and saturated with dark-cyan scan lines (pale lines vanish there); the
+ *  dark map is navy and slate, so its beam is bright cyan with near-white scan lines. */
 type BeamFill = [ground: string, groundA: number, mouth: string, mouthA: number];
-const SEL_BEAM: Record<MapTheme, { soft: BeamFill; core: BeamFill; edge: number; spot: string }> = {
-  light: { soft: ["0,160,235", 0.55, "92,110,245", 0.2], core: ["0,190,250", 0.9, "70,125,245", 0.32], edge: 0.6, spot: "#14b4ff" },
-  dark: { soft: ["40,200,255", 0.58, "125,140,255", 0.22], core: ["195,245,255", 0.95, "140,170,255", 0.36], edge: 0.5, spot: "#a2ecff" },
+type Holo = { soft: BeamFill; core: BeamFill; edge: number; halo: number; scan: string; scanA: number; glow: string; spot: string };
+const SEL_BEAM: Record<MapTheme, Holo> = {
+  light: { soft: ["0,150,225", 0.5, "70,100,235", 0.1], core: ["0,175,245", 0.85, "60,115,240", 0.3], edge: 0.75, halo: 0.3, scan: "0,92,190", scanA: 0.85, glow: "0,165,240", spot: "#14b4ff" },
+  dark: { soft: ["40,200,255", 0.52, "120,140,255", 0.12], core: ["190,245,255", 0.9, "140,170,255", 0.32], edge: 0.7, halo: 0.4, scan: "225,252,255", scanA: 0.95, glow: "70,215,255", spot: "#a2ecff" },
 };
-function selBeam(theme: MapTheme): ImageData {
-  // the mouth is a little narrower and flatter than the badge (user, 17 Dec 2026: "รัศมีวงรีด้านบนให้เล็กลงนิดนึง")
-  const W = 56, H = 34, px = 2, MOUTH = 31, LIP = 3; // LIP: the mouth's height in the image
-  const c = document.createElement("canvas");
-  c.width = W * px;
-  c.height = H * px;
-  const g = c.getContext("2d")!;
-  g.scale(px, px);
-  const t = SEL_BEAM[theme];
-  const [lowRgb, , rgb] = t.soft;
-  const upward = (a0: number, a1: number) => {
-    const gr = g.createLinearGradient(0, H, 0, 0);
-    gr.addColorStop(0, `rgba(${lowRgb},${a0})`);
+// the clock the beam images read: when the current pick was made, and whether motion is off
+const holo = { start: 0, still: false };
+// image geometry in CSS px: the mouth is a little narrower and flatter than the badge (user, 17 Dec 2026:
+// "รัศมีวงรีด้านบนให้เล็กลงนิดนึง"); the ground sits PAD px above the image foot, so the emitter's ring has room
+// below it, and the layer offsets the image down by PAD to keep the ground on the point
+const HB = { W: 56, H: 52, PAD: 4, MOUTH: 31, LIP: 3, px: 2 } as const; // ground to mouth: SEL_LIFT + 3
+const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+function drawBeam(g: CanvasRenderingContext2D, theme: MapTheme, t: number) {
+  const { W, H, PAD, MOUTH, LIP } = HB;
+  const c = SEL_BEAM[theme];
+  const G = H - PAD - 2; // the ground
+  const cx = W / 2;
+  const span = G - LIP;
+  const p = ease(t / 0.7); // projection, ground to mouth
+  const top = G - span * p;
+  const half = (y: number, apex = 5, mouth: number = MOUTH) => apex / 2 + ((G - y) / span) * (mouth - apex) / 2;
+  const trap = (apex: number, mouth: number, y1 = top) => {
+    g.beginPath();
+    g.moveTo(cx - apex / 2, G);
+    g.lineTo(cx + apex / 2, G);
+    g.lineTo(cx + half(y1, apex, mouth), y1);
+    g.lineTo(cx - half(y1, apex, mouth), y1);
+    g.closePath();
+  };
+  const up = (a0: number, a1: number, rgb = c.glow) => {
+    const gr = g.createLinearGradient(0, G, 0, LIP);
+    gr.addColorStop(0, `rgba(${rgb},${a0})`);
     gr.addColorStop(1, `rgba(${rgb},${a1})`);
     return gr;
   };
-  const cone = ([low, ground, high, top]: BeamFill, apex: number, mouth: number) => {
-    const gr = g.createLinearGradient(0, H, 0, 0);
-    gr.addColorStop(0, `rgba(${low},${ground})`);
-    gr.addColorStop(1, `rgba(${high},${top})`);
-    g.fillStyle = gr;
-    g.beginPath();
-    g.moveTo(W / 2 - apex / 2, H - 2);
-    g.lineTo(W / 2 + apex / 2, H - 2);
-    g.lineTo(W / 2 + mouth / 2, LIP);
-    g.lineTo(W / 2 - mouth / 2, LIP);
-    g.closePath();
-    g.fill();
-  };
-  g.filter = "blur(1.4px)";
-  cone(t.soft, 5, MOUTH); // the wide soft cone, as wide as the badge at the top
-  cone(t.core, 2, 13); // a brighter core
-  // its edges, faint at the ground and firmer toward the mouth
-  g.filter = "blur(0.5px)";
-  g.lineWidth = 1;
-  g.strokeStyle = upward(t.edge * 0.3, t.edge);
-  g.beginPath();
-  g.moveTo(W / 2 - 2.5, H - 2);
-  g.lineTo(W / 2 - MOUTH / 2, LIP);
-  g.moveTo(W / 2 + 2.5, H - 2);
-  g.lineTo(W / 2 + MOUTH / 2, LIP);
-  g.stroke();
-  // the open mouth the badge sits in: its rim shows either side of the badge
-  g.fillStyle = `rgba(${rgb},${t.soft[3] * 1.4})`;
-  g.strokeStyle = `rgba(${rgb},${t.edge})`;
-  g.beginPath();
-  g.ellipse(W / 2, LIP + 0.6, MOUTH / 2, 2.3, 0, 0, Math.PI * 2);
+  g.clearRect(0, 0, W, H);
+  g.lineCap = "round";
+  // a faint flicker, and now and then a short dip, as a projected image does
+  const dip = Math.sin(t * 13.7) * Math.sin(t * 3.1) > 0.9 ? 0.8 : 1;
+  g.globalAlpha = (0.94 + 0.06 * Math.sin(t * 9.3)) * dip;
+  // the volume: light across the whole cone, brightest at its two walls and down the middle, so it reads as a
+  // projected shell of light and not a solid glass
+  // a wide soft halo first, so the beam lifts off busy relief on either map
+  g.filter = "blur(3px)";
+  g.fillStyle = up(c.halo, c.halo * 0.15);
+  trap(9, MOUTH + 6);
   g.fill();
+  const [vLow, vGround, vHigh, vMouth] = c.soft;
+  const vol = g.createLinearGradient(0, G, 0, LIP);
+  vol.addColorStop(0, `rgba(${vLow},${vGround})`);
+  vol.addColorStop(1, `rgba(${vHigh},${vMouth})`);
+  g.filter = "blur(1px)";
+  g.fillStyle = vol;
+  trap(5, MOUTH);
+  g.fill();
+  // hollow it: the middle of the shell lets the map through, so only the walls and the core carry the light
+  g.globalCompositeOperation = "destination-out";
+  g.filter = "blur(1.6px)";
+  g.fillStyle = "rgba(0,0,0,0.6)";
+  trap(0.5, MOUTH - 11);
+  g.fill();
+  g.globalCompositeOperation = "source-over";
+  // the walls glow: a wide soft stroke under a crisp one
+  for (const [w, blur, k] of [[2.4, 1.2, 0.55], [0.8, 0, 1]] as const) {
+    g.filter = blur ? `blur(${blur}px)` : "none";
+    g.strokeStyle = up(c.edge * 0.5 * k, c.edge * k);
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(cx - 2.5, G);
+    g.lineTo(cx - half(top), top);
+    g.moveTo(cx + 2.5, G);
+    g.lineTo(cx + half(top), top);
+    g.stroke();
+  }
+  // the core: a narrow column of light up the middle, strongest off the ground
+  const [kLow, kGround, kHigh, kMouth] = c.core;
+  const core = g.createLinearGradient(0, G, 0, LIP);
+  core.addColorStop(0, `rgba(${kLow},${kGround})`);
+  core.addColorStop(0.7, `rgba(${kHigh},${kMouth})`);
+  core.addColorStop(1, `rgba(${kHigh},0)`);
+  g.filter = "blur(1.6px)";
+  g.fillStyle = core;
+  trap(3, 9);
+  g.fill();
+  g.filter = "none";
+  // interlace: fine rows lifted out of the light, drifting slowly up
+  g.globalCompositeOperation = "destination-out";
+  g.fillStyle = "rgba(0,0,0,0.2)";
+  for (let y = G - ((t * 5) % 2); y > top; y -= 2) g.fillRect(0, y, W, 0.6);
+  g.globalCompositeOperation = "source-over";
+  // scan bands climbing the beam, two at a time, each a soft glow with a fine bright line in it
+  for (let k = 0; k < 2; k++) {
+    const f = (t / 1.8 + k / 2) % 1;
+    const y = G - f * span;
+    if (y < top + 1) continue;
+    const a = c.scanA * Math.min(1, f * 6) * Math.min(1, (1 - f) * 3);
+    const hw = half(y) - 0.4;
+    g.filter = "blur(1.2px)";
+    g.fillStyle = `rgba(${c.glow},${a * 0.7})`;
+    g.fillRect(cx - hw, y - 1.2, hw * 2, 2.4);
+    g.filter = "none";
+    g.fillStyle = `rgba(${c.scan},${a})`;
+    g.fillRect(cx - hw, y - 0.4, hw * 2, 0.8);
+  }
+  // motes rising inside the cone
+  for (let k = 0; k < 7; k++) {
+    const f = (t / 2.4 + k * 0.29) % 1;
+    const y = G - f * span;
+    if (y < top) continue;
+    const x = cx + Math.sin(k * 2.4 + f * 2.5) * half(y) * 0.72;
+    g.fillStyle = `rgba(${c.scan},${c.scanA * Math.sin(f * Math.PI) * 0.9})`;
+    g.beginPath();
+    g.arc(x, y, 0.6, 0, Math.PI * 2);
+    g.fill();
+  }
+  // the projection's leading edge: a bright line at the top while it climbs
+  if (p < 1) {
+    const hw = half(top) + 1.5;
+    g.filter = "blur(1px)";
+    g.fillStyle = `rgba(${c.glow},${0.9 * (1 - p) + 0.3})`;
+    g.fillRect(cx - hw, top - 1.5, hw * 2, 3);
+    g.filter = "none";
+    g.fillStyle = `rgba(${c.scan},${(1 - p) * 0.7 + 0.3})`;
+    g.fillRect(cx - hw + 1, top - 0.5, hw * 2 - 2, 1);
+  }
+  // the emitter on the ground: a small bright disc, and a ring it sends outward every 1.6 s
+  g.globalAlpha = 1;
+  const disc = g.createRadialGradient(cx, G, 0, cx, G, 7);
+  disc.addColorStop(0, `rgba(${c.scan},0.95)`);
+  disc.addColorStop(0.35, `rgba(${c.glow},0.6)`);
+  disc.addColorStop(1, `rgba(${c.glow},0)`);
+  g.fillStyle = disc;
+  g.beginPath();
+  g.ellipse(cx, G, 7.5, 2.8, 0, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = `rgba(${c.glow},${c.edge})`;
+  g.lineWidth = 0.8;
+  g.beginPath();
+  g.ellipse(cx, G, 5.5, 1.8, 0, 0, Math.PI * 2);
   g.stroke();
-  return g.getImageData(0, 0, W * px, H * px);
+  const r = (t / 1.6) % 1;
+  g.strokeStyle = `rgba(${c.glow},${(1 - r) * 0.9})`;
+  g.lineWidth = 1;
+  g.beginPath();
+  g.ellipse(cx, G, 5.5 + r * 12, 1.8 + r * 3.4, 0, 0, Math.PI * 2);
+  g.stroke();
+  if (p < 0.99) return;
+  // the mouth the symbol sits in: a thin glowing rim, seen either side of the symbol, with two sparks running round it
+  const ry = 2.3, my = LIP + 0.6;
+  g.filter = "blur(0.8px)";
+  g.strokeStyle = `rgba(${c.glow},${c.edge * 0.6})`;
+  g.lineWidth = 1.8;
+  g.beginPath();
+  g.ellipse(cx, my, MOUTH / 2, ry, 0, 0, Math.PI * 2);
+  g.stroke();
+  g.filter = "none";
+  g.strokeStyle = `rgba(${c.glow},${c.edge * 0.9})`;
+  g.lineWidth = 0.6;
+  g.stroke();
+  const a0 = t * 2.4;
+  g.strokeStyle = `rgba(${c.scan},${c.scanA})`;
+  g.lineWidth = 1.2;
+  for (const off of [0, Math.PI]) {
+    g.beginPath();
+    g.ellipse(cx, my, MOUTH / 2, ry, 0, a0 + off, a0 + off + 0.8);
+    g.stroke();
+  }
+}
+/** the beam as a MapLibre image that redraws itself (about 30 fps) while it is on show; the pick's own float
+ *  tick keeps the map repainting, so the image needs no loop of its own. Under reduced motion it is drawn once,
+ *  whole, and never changes. */
+function selBeam(theme: MapTheme) {
+  const { W, H, px } = HB;
+  const cv = document.createElement("canvas");
+  cv.width = W * px;
+  cv.height = H * px;
+  const g = cv.getContext("2d", { willReadFrequently: true })!;
+  g.scale(px, px);
+  let last = 0;
+  const paint = (t: number) => {
+    drawBeam(g, theme, t);
+    return g.getImageData(0, 0, W * px, H * px).data;
+  };
+  return {
+    width: W * px,
+    height: H * px,
+    data: paint(1.1) as Uint8ClampedArray,
+    render() {
+      const now = performance.now();
+      if (holo.still || now - last < 30) return false;
+      last = now;
+      this.data = paint((now - holo.start) / 1000);
+      return true;
+    },
+  };
 }
 /** a small navy disc with a white number: how many instruments a badge stands for */
 function countChip(k: number, more = false): ImageData {
@@ -1328,7 +1471,7 @@ export function MapView(props: {
       for (const [src, z, r1] of [["sites", { maxzoom: SITE_ZOOM }, 1], ["readings", { minzoom: SITE_ZOOM }, 0.85]] as const) {
         // a bright spot where the light meets the ground
         map.addLayer({ id: `sel-core-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": src === "sites" ? 6 : 5, "circle-color": SEL_BEAM[latest.current.theme].spot, "circle-opacity": 0.9, "circle-blur": 0.6, "circle-pitch-alignment": "map" } }, "quake-epi");
-        map.addLayer({ id: `sel-beam-${src}`, type: "symbol", source: src, ...z, filter: none, layout: { "icon-image": `sel-beam-${latest.current.theme}`, "icon-anchor": "bottom", "icon-size": r1, "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": 0 } }, "quake-epi");
+        map.addLayer({ id: `sel-beam-${src}`, type: "symbol", source: src, ...z, filter: none, layout: { "icon-image": `sel-beam-${latest.current.theme}`, "icon-anchor": "bottom", "icon-offset": [0, HB.PAD], "icon-size": r1, "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": 0 } }, "quake-epi");
       }
       map.addLayer({
         id: "sel-lift-readings",
@@ -2128,6 +2271,9 @@ export function MapView(props: {
       }
     };
     const back = (t: number) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+    // the hologram images run on the same clock: the beam projects up from the ground as the symbol rises
+    holo.start = t0;
+    holo.still = reducedMotion;
     if (id && reducedMotion) set(1, 1);
     else if (id) {
       let last = 0;
@@ -2139,7 +2285,7 @@ export function MapView(props: {
         last = now;
         const rise = Math.min(1, t / 0.55);
         const float = t > 0.55 ? Math.sin((t - 0.55) * 2.4) * 0.08 : 0;
-        set(back(rise) + float, Math.min(1, t / 0.4) * (0.85 + 0.15 * Math.sin(t * 3)));
+        set(back(rise) + float, Math.min(1, t / 0.2));
       };
       raf = requestAnimationFrame(tick);
     }
