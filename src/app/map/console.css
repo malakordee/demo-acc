@@ -15852,9 +15852,10 @@ button.qcard:hover:not(.is-sel) {
   bottom: 9px;
 }
 .console .evd .rs__d > em {
-  /* above the bracket: the ::after comes later in the box and painted its rule through the name
-     (user, 21 Dec 2026: "โดนเส้นทับเทคอยู่") */
-  z-index: 1;
+  /* above the bracket, whose ::after comes later in the box and painted its rule through the name (user,
+     21 Dec 2026: "โดนเส้นทับเทคอยู่"), and above the P / S / PGA lines (z 2 to 4), which pass behind the chip
+     on the odd row where the name has no clear place */
+  z-index: 5;
   bottom: 3px;
   padding: 0 4px;
   border-radius: 3px;
@@ -15864,6 +15865,11 @@ button.qcard:hover:not(.is-sel) {
 }
 .console .evd .rs__row:hover .rs__d > em {
   background: var(--c-surface);
+}
+/* the band's fade-in no longer holds its end state: a held opacity animation keeps the band its own stacking
+   layer, which trapped the name's z-index under the trace, so a loud trace past S painted over the name */
+.console .evd .rs__d {
+  animation-fill-mode: backwards;
 }
 .console .evd .rs--mini .rs__d::after {
   bottom: 7px;

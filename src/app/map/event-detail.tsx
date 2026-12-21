@@ -841,14 +841,32 @@ export function RecordSection({
     const b1 = Math.min(plotW, px(r.dur[axis][1]));
     const L = mini ? 47 : 53;
     let tag: [number, number] | null = null;
+    // what the name must keep clear of: the PGA tag with its dashed line, and the P and S lines, which run the
+    // full height of the row and would cut through the name now that every row carries it
+    const keep: [number, number][] = [];
     if (r.tPga >= x0 && r.tPga <= x1) {
       const at = px(r.tPga);
       const w = (r.pgaAxis === axis ? 31 : 67) * (mini ? 0.9 : 1);
-      tag = X(r.tPga) > 80 ? [at - 3 - w, at - 3] : [at + 3, at + 3 + w];
+      tag = X(r.tPga) > 80 ? [at - 3 - w, at + 3] : [at - 3, at + 3 + w];
+      keep.push(tag);
     }
-    const clear = (a: number) => a >= 0 && a + L <= plotW && (!tag || a + L + 4 <= tag[0] || a >= tag[1] + 4);
-    const tries = [b1 - 6 - L, b1 + 6, ...(tag ? [tag[1] + 6] : []), b0 + 6];
-    const pick = tries.find(clear) ?? tries[0];
+    for (const t of [r.tp, r.ts]) if (t >= x0 && t <= x1) keep.push([px(t) - 1, px(t) + 1]);
+    // how much a place at `a` runs into what it must keep clear of; the tag counts far more than a thin line,
+    // which only passes behind the name's chip
+    const cost = (a: number) =>
+      keep.reduce((s, k) => {
+        const o = Math.min(a + L + 4, k[1] + 4) - Math.max(a, k[0] - 4);
+        return o > 0 ? s + (k === tag ? 100 : 1) * o : s;
+      }, 0);
+    // places on or just beside the band, inside the plot, in order of preference; a PGA tag that touches the
+    // band counts as part of it, so a short band at the window's edge can carry its name just past the tag
+    const touch = tag && tag[1] >= b0 - 8 && tag[0] <= b1 + 8;
+    const e0 = touch ? Math.min(b0, tag![0]) : b0;
+    const e1 = touch ? Math.max(b1, tag![1]) : b1;
+    const tries = [b1 - 6 - L, b1 + 6, ...keep.flatMap(([k0, k1]) => [k1 + 6, k0 - 6 - L]), b0 + 6, b0 - 6 - L]
+      .filter((a) => a >= 0 && a + L <= plotW && a + L >= e0 - 8 && a <= e1 + 8);
+    if (!tries.length) tries.push(Math.min(Math.max(0, b1 - 6 - L), plotW - L));
+    const pick = tries.reduce((best, a) => (cost(a) < cost(best) ? a : best), tries[0]);
     return pick - b0;
   };
 
