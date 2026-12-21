@@ -796,20 +796,27 @@ export function RecordSection({
     fromBar.current = true;
     setView([a, a + span]);
   };
-  // a sideways swipe or Shift + wheel over the traces pans; an upright wheel still scrolls the page
+  // a sideways swipe or Shift + wheel pans; an upright wheel still scrolls the page. It works anywhere on the
+  // section, the time scale and the scrollbar under the traces included (user, 21 Dec 2026: "กดชิปแล้วสกอร์เลื่อน
+  // ดูไม่ได้", heard as Shift + scroll: over the scale it did nothing), and only takes the wheel while the
+  // window can still move that way. Shift + wheel comes as deltaY in some browsers and as deltaX in others.
+  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = rowsRef.current;
+    const el = rootRef.current;
     const bar = barRef.current;
     if (!el || !bar) return;
     const onWheel = (e: WheelEvent) => {
       const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
       if (!dx || Math.abs(dx) < Math.abs(e.shiftKey ? 0 : e.deltaY)) return;
+      const room = bar.scrollWidth - bar.clientWidth;
+      if (room <= 0 || (dx < 0 && bar.scrollLeft <= 0) || (dx > 0 && bar.scrollLeft >= room - 1)) return;
       e.preventDefault();
       bar.scrollLeft += dx;
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [axis, filter, win, off.size]);
+    // live.length: the section first paints before the records arrive, with no scrollbar yet
+  }, [axis, filter, win, off.size, live.length, timeNav]);
   // the traces' width in pixels, so a tag can tell whether a nearby mark would run through it
   const [plotW, setPlotW] = useState(700);
   useEffect(() => {
@@ -915,7 +922,7 @@ export function RecordSection({
   }
 
   return (
-    <div className={`rs${mini ? " rs--mini" : ""}`}>
+    <div ref={rootRef} className={`rs${mini ? " rs--mini" : ""}`}>
       {!mini && (<>
       <div className="rs__ctl">
         <div className="evd__seg" role="radiogroup" aria-label="แกน">
