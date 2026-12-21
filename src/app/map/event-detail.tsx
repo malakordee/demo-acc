@@ -673,9 +673,16 @@ function groupOf(r: StationRecord) {
   return r.site.kind === "dam" ? "เขื่อน" : (r.site.network ?? "สถานีอื่น").replace("โครงข่าย", "");
 }
 
-function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
-  const [axis, setAxis] = useState<Axis>("Z");
-  const [filter, setFilter] = useState<FilterId>("none");
+/** The record section drawn small in the map's event brief (user, 21 Dec 2026: "คือเอารายละเอียดกราฟของที่ทั้งหมด
+ *  อะมาแสดงที่หน้าแรก แค่ให้สเกลมันเล็กลง"): the brief's own axis and filter drive it, its first `rows` rows show,
+ *  and the controls and key stay in the brief's head. The window, traces and marks are worked out exactly as here. */
+export type RecordMini = { rows: number; axis: Axis; filter: FilterId };
+
+export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def: PgaDef; mini?: RecordMini }) {
+  const [ownAxis, setAxis] = useState<Axis>("Z");
+  const [ownFilter, setFilter] = useState<FilterId>("none");
+  const axis = mini?.axis ?? ownAxis;
+  const filter = mini?.filter ?? ownFilter;
   const [win, setWin] = useState(-1);
 
   const [off, setOff] = useState<Set<string>>(new Set());
@@ -829,7 +836,8 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   }, [live, axis, filter, x0, x1]);
 
   return (
-    <div className="rs">
+    <div className={`rs${mini ? " rs--mini" : ""}`}>
+      {!mini && (<>
       <div className="rs__ctl">
         <div className="evd__seg" role="radiogroup" aria-label="แกน">
           {AXES.map((a) => (
@@ -907,13 +915,14 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
           ))}
         </div>
       </div>
+      </>)}
       <div
         ref={rowsRef}
         className={`rs__rows${view ? " is-zoomed" : ""}`}
         key={`${axis}|${filter}|${win}|${off.size}`}
       >
         {rows.length === 0 && <p className="evd__empty">เลือกกลุ่มเครื่องวัดอย่างน้อยหนึ่งกลุ่ม</p>}
-        {rows.map((r, ri) => {
+        {(mini ? rows.slice(0, mini.rows) : rows).map((r, ri) => {
           const pts = traces.get(r.ins.id);
           const inWin = (t: number) => t >= x0 && t <= x1;
           return (
@@ -972,7 +981,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
                         title={`ช่วงสั่นแรง (D5-95) แกน ${axis} ${(r.dur[axis][1] - r.dur[axis][0]).toFixed(1)} วินาที: ${r.dur[axis][0].toFixed(1)}–${r.dur[axis][1].toFixed(1)} วินาทีหลังเกิดเหตุ`}
                       >
                         {/* named once on the top row, like "เกิดเหตุ" (user, 18 Dec 2026: the shaded band read as unexplained) */}
-                        {ri === 0 && (
+                        {ri === 0 && !mini && (
                           <em className={r.tPga - r.dur[axis][0] > 0.3 * (r.dur[axis][1] - r.dur[axis][0]) ? "is-start" : undefined}>ช่วงสั่นแรง</em>
                         )}
                       </span>

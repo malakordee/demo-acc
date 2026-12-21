@@ -60,8 +60,8 @@ import {
   type MapTheme,
 } from "./map-view";
 import { Waveform } from "./waveform";
-import { Dropdown, EventDetail, FILTERS, TIME_NAV, type FilterId } from "./event-detail";
-import { filteredAxis, recordTrace, stationRecord } from "@/lib/ewim-record";
+import { Dropdown, EventDetail, FILTERS, RecordSection, type FilterId } from "./event-detail";
+import { eventRecords, recordTrace } from "@/lib/ewim-record";
 import "./console.css";
 import "./console-dark.css";
 import { asset } from "@/lib/base-path";
@@ -2197,8 +2197,8 @@ function EventHero({
 
 // ---------------------------------------------------------------- bottom: brief of the selected event
 
-// 20 samples a second keeps the 2–8 Hz filter's upper edge under Nyquist
-const BRIEF_HZ = 20;
+// how many of the detail's record-section rows the brief shows
+const BRIEF_ROWS = 3;
 const fmtClock = new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const BRIEF_AXES = ["Z", "N", "E"] as const;
 type BriefAxis = (typeof BRIEF_AXES)[number];
@@ -2221,7 +2221,6 @@ function EventBrief({
   onClose(): void;
   onSelectSite(id: string): void;
 }) {
-  const live = useMemo(() => liveBySite(), []);
   // the same axis and filter controls as the full detail, with its defaults: Z and no filter
   // (user, 15 Dec 2026: "เพิ่ม Filter")
   const [axis, setAxis] = useState<BriefAxis>("Z");
@@ -2275,150 +2274,11 @@ function EventBrief({
       host.removeAttribute("data-brief-clash");
     };
   }, []);
-  const d = useMemo(() => {
-    const sites = (
-      SITES.map((s) => ({
-        s,
-        pga: sitePga(s, q, live),
-        dist: distanceKm(q.lat, q.lng, s.lat, s.lng),
-      })).filter((x) => x.pga !== null) as { s: Site; pga: number; dist: number }[]
-    ).sort((a, b) => b.pga - a.pga);
-    const top = sites
-      .slice(0, 3)
-      .map((x) => {
-        const ins = [...(live.get(x.s.id) ?? [])].sort(
-          (a, b) => pgaFor(q, b.lat, b.lng, b.amp) - pgaFor(q, a.lat, a.lng, a.amp),
-        )[0];
-        // P and S as the event detail has them: the brief draws the same record
-        const rec = stationRecord(ins, q);
-        return { ...x, ins, tp: rec.tp, ts: rec.ts };
-      })
-      .sort((a, b) => a.dist - b.dist);
-    // one time axis for all rows, in seconds after the origin. It always opens 3 s before the origin, so the
-    // origin line and its "เกิดเหตุ" are on screen for every event, far ones included (user, 21 Dec 2026:
-    // "ไม่เห็นมี ... เส้นเกิดเหตุ"; the window used to start just before the first P), and runs to the end of
-    // the last coda; zoom and the scrollbar then move about inside it, as in the full detail
-    const t0 = -3;
-    const t1 = Math.ceil((Math.max(...top.map((x) => x.ts)) + 2.2 * (4 + q.mag)) / 5) * 5;
-    const N = Math.round((t1 - t0) * BRIEF_HZ) + 1;
-    const fl = FILTERS.find((f) => f.id === filter)!;
-    // the same samples the event detail draws (user, 21 Dec 2026: "ทำให้ข้อมูล mock up คลื่นเหมือนกันด้วยนะ"):
-    // the record's axis through the shared filter, read at BRIEF_HZ. The brief used to lay fresh random noise
-    // over it on every refresh, so its traces never matched the detail's.
-    const rows = top.map((x) => {
-      const rec = stationRecord(x.ins, q);
-      const src = filteredAxis(rec, axis, fl.lo, fl.hi);
-      const v = new Float32Array(N);
-      for (let i = 0; i < N; i++) {
-        const j = Math.round((t0 + i / BRIEF_HZ - rec.t0) * rec.hz);
-        v[i] = j >= 0 && j < src.length ? src[j] : 0;
-      }
-      let k = 0;
-      for (let i = 1; i < N; i++) if (Math.abs(v[i]) > Math.abs(v[k])) k = i;
-      // the strong-shaking band (D5-95) on this axis, the one the detail shades (user, 21 Dec 2026:
-      // "กราฟขึ้นหน้าแรกใส่ช่วงสั่นแรงเข้าไปด้วยไม่ได้เหรอ")
-      const dur = rec.axes ? rec.dur[axis] : null;
-      return { ...x, v, lv: levelFor(x.pga), pk: t0 + k / BRIEF_HZ, dur, weak: rec.weak };
-    });
-    return { rows, t0, t1, R: icoldRadiusKm(q.mag) };
-  }, [q, live, axis, filter]);
-
-  // zoom and pan, as in the full detail's traces (user, 21 Dec 2026: "ทำให้เลื่อนดูได้เหมือนหน้ารายละเอียด
-  // ทั้งหมด"): the − + buttons zoom about the middle, ‹ › and the scrollbar under the axis pan, and a sideways
-  // swipe or Shift + wheel over the traces pans too. Traces are rebuilt for the window, so zooming in shows detail.
-  const [view, setView] = useState<[number, number] | null>(null);
-  useEffect(() => setView(null), [q.id]);
-  const full = d.t1 - d.t0;
-  const x0 = view ? view[0] : d.t0;
-  const x1 = view ? view[1] : d.t1;
-  const span = x1 - x0;
-  const MIN = 5;
-  const fit = (a: number, b: number): [number, number] => {
-    const w = Math.max(MIN, Math.min(b - a, full));
-    const st = Math.min(Math.max(a, d.t0), d.t1 - w);
-    return [st, st + w];
-  };
-  const zoomBy = (f: number) => {
-    const at = x0 + span / 2;
-    const nv = fit(at - (at - x0) * f, at + (x1 - at) * f);
-    setView(nv[1] - nv[0] >= full - 1e-6 ? null : nv);
-  };
-  const panBy = (f: number) => setView(fit(x0 + span * f, x1 + span * f));
-  const X = (t: number) => ((t - x0) / span) * 100;
-  const rows = useMemo(() => {
-    const BUCKETS = 600; // a min and a max each, so every peak survives at any width
-    return d.rows.map((r) => {
-      const i0 = Math.max(0, Math.floor((x0 - d.t0) * BRIEF_HZ));
-      const i1 = Math.min(r.v.length, Math.ceil((x1 - d.t0) * BRIEF_HZ) + 1);
-      let m = 0;
-      for (let i = i0; i < i1; i++) m = Math.max(m, Math.abs(r.v[i]));
-      m = m || 1;
-      const pts: string[] = [];
-      for (let b = 0; b < BUCKETS; b++) {
-        const ia = Math.max(0, Math.floor((x0 + (span * b) / BUCKETS - d.t0) * BRIEF_HZ));
-        const ib = Math.min(r.v.length, Math.max(ia + 1, Math.ceil((x0 + (span * (b + 1)) / BUCKETS - d.t0) * BRIEF_HZ)));
-        let lo = Infinity;
-        let hi = -Infinity;
-        for (let i = ia; i < ib; i++) {
-          if (r.v[i] < lo) lo = r.v[i];
-          if (r.v[i] > hi) hi = r.v[i];
-        }
-        if (hi === -Infinity) continue;
-        pts.push(`${(((b + 0.25) / BUCKETS) * 1000).toFixed(1)},${(22 - (hi / m) * 19).toFixed(1)}`, `${(((b + 0.75) / BUCKETS) * 1000).toFixed(1)},${(22 - (lo / m) * 19).toFixed(1)}`);
-      }
-      const marks = [
-        { c: "p", t: r.tp },
-        { c: "s", t: r.ts },
-        { c: "pga", t: r.pk },
-      ].filter((mk) => mk.t >= x0 && mk.t <= x1);
-      return { ...r, pts: pts.join(" "), marks };
-    });
-  }, [d, x0, x1, span]);
-  // the scrollbar: a native one over a spacer as wide as the whole record at this zoom
-  const barRef = useRef<HTMLDivElement>(null);
-  const fromBar = useRef(false);
-  useLayoutEffect(() => {
-    const el = barRef.current;
-    if (!el || fromBar.current) {
-      fromBar.current = false;
-      return;
-    }
-    const room = el.scrollWidth - el.clientWidth;
-    el.scrollLeft = full - span > 0 ? ((x0 - d.t0) / (full - span)) * room : 0;
-  }, [x0, span, full, d.t0]);
-  const onBar = () => {
-    const el = barRef.current;
-    if (!el) return;
-    const room = el.scrollWidth - el.clientWidth;
-    if (room <= 0) return;
-    const a = d.t0 + (el.scrollLeft / room) * (full - span);
-    if (Math.abs(a - x0) < 1e-3) return;
-    fromBar.current = true;
-    setView([a, a + span]);
-  };
-  const plotRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = plotRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
-      if (!dx || Math.abs(dx) < Math.abs(e.shiftKey ? 0 : e.deltaY)) return;
-      const bar = barRef.current;
-      if (!bar) return;
-      e.preventDefault();
-      bar.scrollLeft += dx;
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [view !== null]);
-  // at most five labelled steps, so the labels never touch on a phone
-  const step = [1, 2, 5, 10, 15, 20, 30, 60, 120].find((s) => span / s <= 5) ?? 300;
-  const ticks: { t: number; at: number }[] = [];
-  const minor: number[] = [];
-  for (let t = Math.ceil(x0 / step) * step; t <= x1 + 1e-6; t += step) ticks.push({ t, at: X(t) });
-  for (let t = Math.ceil(x0 / (step / 5)) * (step / 5); t <= x1 + 1e-6; t += step / 5)
-    if (Math.abs(t / step - Math.round(t / step)) > 1e-6) minor.push(X(t));
-  const fmtT = (t: number) => (t > 0 ? `+${Math.round(t)}` : String(Math.round(t)));
+  // the rows the event detail's record section opens with, drawn by that same section at a smaller scale
+  // (user, 21 Dec 2026: "คือเอารายละเอียดกราฟของที่ทั้งหมดอะมาแสดงที่หน้าแรก แค่ให้สเกลมันเล็กลง"): the instruments that
+  // recorded the event clear of the noise, nearest first, with the detail's window, traces, P/S/PGA marks and band.
+  // The brief used to pick the three most shaken dams and draw them itself, so rows, window and marks never matched.
+  const felt = useMemo(() => eventRecords(q).filter((r) => r.axes && !r.weak), [q]);
   return (
     <section
       ref={ref}
@@ -2472,128 +2332,33 @@ function EventBrief({
 
       <figure
         className="ebrief__waves"
-        key={`${q.id}|${axis}|${filter}`}
-        style={{ "--strip": "100%" } as CSSProperties}
         onMouseEnter={() => (held.current = true)}
         onMouseLeave={() => (held.current = false)}
       >
         <figcaption>
           <span>
-            คลื่นแกน {axis} ที่ {d.rows.length} เขื่อนที่สั่นแรงที่สุด · เรียงจากใกล้ไปไกล
+            คลื่นแกน {axis} · {Math.min(BRIEF_ROWS, felt.length)} เครื่องวัดแรกของหน้ารายละเอียด · เรียงจากใกล้ไปไกล
           </span>
           <span className="ebrief__live num" title="ชี้ค้างที่กราฟเพื่อหยุดรีเฟรช">
             <i key={gen} className="ebrief__pulse" aria-hidden="true" />
             อัปเดตล่าสุด · {stamp}
           </span>
+          {/* the detail's key, in the same words */}
           <span className="ebrief__key" aria-hidden="true">
             <i className="k--p" />P
-            <i className="k--s" />S
+            <i className="k--s" />S คาดการณ์
             <i className="k--pga" />PGA
             <i className="k--d" />ช่วงสั่นแรง
           </span>
-          {/* off with the detail's time navigation (TIME_NAV, 21 Dec 2026); without it the view is never zoomed,
-              so the scrollbar and the sideways swipe below stay away too */}
-          {TIME_NAV && (
-          <span className="ebrief__zoom" role="group" aria-label="ซูมกราฟตามเวลา">
-            <button type="button" onClick={() => panBy(-0.4)} disabled={x0 <= d.t0 + 1e-6} aria-label="เลื่อนไปทางซ้าย">
-              <Icon name="chevL" />
-            </button>
-            <button type="button" onClick={() => zoomBy(1.6)} disabled={!view} aria-label="ซูมออก">
-              <Icon name="minus" />
-            </button>
-            <span className="ebrief__range num" aria-live="polite">
-              {fmtT(x0)} ถึง {fmtT(x1)} วิ
-            </span>
-            <button type="button" onClick={() => zoomBy(0.5)} disabled={span <= MIN + 0.01} aria-label="ซูมเข้า">
-              <Icon name="plus" />
-            </button>
-            <button type="button" onClick={() => panBy(0.4)} disabled={x1 >= d.t1 - 1e-6} aria-label="เลื่อนไปทางขวา">
-              <Icon name="chevR" />
-            </button>
-            <button type="button" className="ebrief__zoom-all" onClick={() => setView(null)} disabled={!view} title="กลับไปทั้งช่วง">
-              <Icon name="reset" />
-              <span>รีเซ็ต</span>
-            </button>
-          </span>
-          )}
         </figcaption>
-        <div className="ebrief__plot" ref={plotRef}>
-          <ol>
-            {rows.map((r, i) => (
-              <li key={r.s.id} style={{ "--i": i } as CSSProperties}>
-                <button
-                  type="button"
-                  className="ebrief__row"
-                  data-lv={r.lv}
-                  onClick={() => onSelectSite(r.s.id)}
-                  aria-label={`${r.s.name} ห่าง ${Math.round(r.dist)} กม. PGA ${fmtG(r.pga)} ${LEVEL_TEXT[r.lv]}${d.R > 0 ? ` ${r.dist <= d.R ? "ในรัศมี" : "นอกรัศมี"} ICOLD ${d.R} กม.` : ""} กดเพื่อดูเขื่อน`}
-                >
-                  <span className="ebrief__site">
-                    <strong>
-                      <i className="ebrief__dot" />
-                      {r.s.name}
-                    </strong>
-                    <small className="num">
-                      {/* each number says what it is (user, 15 Dec 2026: "บอกด้วยว่าคืออะไร") */}
-                      ห่าง {Math.round(r.dist)} กม. · PGA <b>{fmtG(r.pga)}</b>
-                    </small>
-                    {/* each dam says whether it falls inside the ICOLD radius (user, 15 Dec 2026: replaces the totals strip) */}
-                    {d.R > 0 && (
-                      <small className={`ebrief__icold num${r.dist <= d.R ? " is-in" : ""}`}>
-                        {r.dist <= d.R ? "ในรัศมี" : "นอกรัศมี"} ICOLD {d.R} กม.
-                      </small>
-                    )}
-                  </span>
-                  <span className="ebrief__trace">
-                    {/* a new key each refresh replays the left-to-right draw (user, 15 Dec 2026) */}
-                    <span className="ebrief__strip" key={gen}>
-                      <svg viewBox="0 0 1000 44" preserveAspectRatio="none" aria-hidden="true">
-                        {ticks.map(({ at }) => (
-                          <line key={at} className="ebrief__grid" x1={at * 10} x2={at * 10} y1={0} y2={44} vectorEffect="non-scaling-stroke" />
-                        ))}
-                        <polyline points={r.pts} vectorEffect="non-scaling-stroke" />
-                      </svg>
-                      {r.dur && r.dur[1] > x0 && r.dur[0] < x1 && (
-                        <i
-                          className={`mk-d${r.weak ? " is-weak" : ""}`}
-                          style={{ left: `${Math.max(0, X(r.dur[0]))}%`, width: `${Math.min(100, X(r.dur[1])) - Math.max(0, X(r.dur[0]))}%` }}
-                          title={`ช่วงสั่นแรง (D5-95) แกน ${axis} ${(r.dur[1] - r.dur[0]).toFixed(1)} วินาที: ${r.dur[0].toFixed(1)}–${r.dur[1].toFixed(1)} วินาทีหลังเกิดเหตุ`}
-                        >
-                          {/* named once on the top row, as in the detail */}
-                          {i === 0 && <em>ช่วงสั่นแรง</em>}
-                        </i>
-                      )}
-                      {/* the origin as a full-height line on every row, as in the detail's traces (user, 21 Dec 2026) */}
-                      {x0 <= 0 && x1 >= 0 && <i className="mk mk--o" style={{ left: `${X(0)}%` }} />}
-                      {r.marks.map((mk) => (
-                        <i key={mk.c} className={`mk mk--${mk.c}`} style={{ left: `${X(mk.t)}%` }} />
-                      ))}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
+        {/* .evd puts the detail's record-section styles in reach; .evd--embed drops the panel's own box */}
+        <div className="evd evd--embed">
+          {felt.length ? (
+            <RecordSection key={q.id} recs={felt} def="max" mini={{ rows: BRIEF_ROWS, axis, filter }} />
+          ) : (
+            <p className="evd__empty">ไม่มีเครื่องวัดที่บันทึกเหตุการณ์นี้ได้ชัด</p>
+          )}
         </div>
-        <div className="ebrief__axis num" aria-hidden="true">
-          <span className="ebrief__strip">
-            {minor.map((at) => (
-              <i key={at} className="ebrief__tick is-minor" style={{ left: `${at}%` }} />
-            ))}
-            {ticks.map(({ t, at }) => (
-              <span key={at} className={`ebrief__lbl${t === 0 ? " is-zero" : ""}`} style={{ left: `${at}%` }}>
-                <i className="ebrief__tick" />
-                {t === 0 ? "เกิดเหตุ" : `+${t}`}
-              </span>
-            ))}
-          </span>
-          <span className="ebrief__unit">วินาที</span>
-        </div>
-        {view && (
-          <div ref={barRef} className="ebrief__bar" onScroll={onBar} aria-label="เลื่อนช่วงเวลา">
-            <div style={{ width: `${(full / span) * 100}%` }} />
-          </div>
-        )}
       </figure>
     </section>
   );

@@ -15313,41 +15313,7 @@ button.qcard:hover:not(.is-sel) {
   line-height: 1.55;
 }
 
-/* Strong-shaking band (D5-95) in the brief (user, 21 Dec 2026: "กราฟขึ้นหน้าแรกใส่ช่วงสั่นแรงเข้าไปด้วยไม่ได้เหรอ"):
-   the same wash, foot bracket and name as the detail's .rs__d, sized for the brief's shorter rows */
-.console .ebrief .mk-d {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: color-mix(in srgb, var(--c-seis-soft) 32%, transparent);
-  cursor: help;
-}
-.console .ebrief .mk-d::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 2px;
-  height: 4px;
-  border: 1.5px solid color-mix(in srgb, var(--c-seis) 55%, transparent);
-  border-top: 0;
-  border-radius: 0 0 2px 2px;
-}
-.console .ebrief .mk-d.is-weak::after {
-  border-color: color-mix(in srgb, var(--c-ink-3) 45%, transparent);
-}
-.console .ebrief .mk-d > em {
-  position: absolute;
-  right: 5px;
-  bottom: 7px;
-  color: var(--c-ink-3);
-  font-size: 10.5px;
-  font-style: normal;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  pointer-events: none;
-}
+/* the strong-shaking band's swatch in the brief's key (user, 21 Dec 2026: "กราฟขึ้นหน้าแรกใส่ช่วงสั่นแรงเข้าไปด้วยไม่ได้เหรอ") */
 .console .ebrief__key .k--d {
   width: 12px;
   height: 8px;
@@ -15556,6 +15522,25 @@ button.qcard:hover:not(.is-sel) {
   margin-top: 3px;
 }
 
+/* The detail's record section inside the brief (user, 21 Dec 2026: "คือเอารายละเอียดกราฟของที่ทั้งหมดอะมาแสดง
+   ที่หน้าแรก แค่ให้สเกลมันเล็กลง"). The wrapper carries .evd so every .evd .rs rule applies as it does in the
+   detail; here it drops the panel's own box: place, size, frame, glass, entrance and scrolling. */
+.console .evd.evd--embed,
+.console[data-theme="dark"] .evd.evd--embed {
+  position: static;
+  z-index: auto;
+  inset: auto;
+  width: auto;
+  overflow: visible;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: none;
+}
+
 /* rows as separate cards, the data split by colour (user, 21 Dec 2026: "ลองใส่การ์ดแยกข้อมูลแล้วก็แยกสีดู").
    Each row is a light card with a hairline and 10px corners, 6px apart; inside it the identities carry
    their own tint: the dam name amber, the station code PGA magenta, the dam's best sensor code seismic
@@ -15626,6 +15611,73 @@ button.qcard:hover:not(.is-sel) {
 }
 .console .evd .evd__body .evt th:last-child {
   border-radius: 0 10px 10px 0;
+}
+/* the smaller scale: the same card, marks and band, in shorter rows with a narrower card and smaller type */
+.console .evd .rs--mini .rs__row,
+.console .evd .rs--mini .rs__plot {
+  min-height: 50px;
+}
+.console .evd .rs--mini .rs__row {
+  grid-template-columns: 150px minmax(0, 1fr);
+}
+.console .evd .rs--mini .rs__axis {
+  padding-left: 150px;
+}
+.console .evd .rs--mini .rs__lab {
+  gap: 0;
+  margin: 3px 6px 3px 0;
+  padding: 3px 8px 4px;
+  border-radius: 8px;
+  font-size: 11.5px;
+}
+.console .evd .rs--mini .rs__l1 {
+  gap: 6px;
+}
+.console .evd .rs--mini .rs__l1 .rs__code {
+  padding: 0 5px;
+  font-size: 10.5px;
+}
+.console .evd .rs--mini .rs__pgabox i {
+  font-size: 9.5px;
+}
+.console .evd .rs--mini .rs__pga {
+  font-size: 12.5px;
+}
+.console .evd .rs--mini .rs__site {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.console .evd .rs--mini .rs__l3 small,
+.console .evd .rs--mini .rs__l3 .rs__weak {
+  font-size: 10px;
+  line-height: 1.3;
+}
+.console .evd .rs--mini .rs__plot svg {
+  inset: 4px 0;
+  height: calc(100% - 8px);
+}
+.console .evd .rs--mini .rs__plot polyline {
+  stroke-width: 1;
+}
+.console .evd .rs--mini .rs__line em {
+  height: 13px;
+  padding: 0 3px;
+  font-size: 9.5px;
+  line-height: 13px;
+}
+.console .evd .rs--mini .rs__d::after {
+  bottom: 2px;
+  height: 4px;
+}
+.console .evd .rs--mini .rs__ticks span {
+  font-size: 10.5px;
+}
+.console .evd .rs--mini .rs__axis {
+  height: auto;
+}
+.console .evd .rs--mini .rs__axis p {
+  padding-bottom: 2px;
+  font-size: 10.5px;
 }
 
 /* the dam table's name chip takes the dam's ICOLD level (user, 21 Dec 2026: "ผลรายเขื่อน ให้เปลี่ยนเป็นสีตาม
