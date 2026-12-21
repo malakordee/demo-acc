@@ -387,18 +387,35 @@ function modelLogPga(q: Quake, lat: number, lng: number) {
   return -1.72 + 0.32 * q.mag - Math.log10(Math.max(R, 3)) - 0.0017 * R;
 }
 
-/** The simulated events' model: the same near field, but the anelastic term now depends on magnitude
- *  (user, 21 Dec 2026, after poc-fdsn showed a real M4.1 in Myanmar on only a few stations: "ปรับให้สมจริง
- *  ขึ้นหน่อย"). A small event's shaking is high-frequency and dies out fast with distance, so an M4–5 clears
- *  the instruments' noise only out to about 100 km; a great event's long-period energy carries across the
- *  country. The coefficient runs from 0.0060 per km at M4 to 0.0010 at M7.5 (it was 0.0017 for every size).
- *  The real 2025 event keeps the old model, which its measured residuals were taken against. */
+/** The simulated events' model: the median PGA of BSSA14 (Boore, Stewart, Seyhan and Atkinson 2014,
+ *  Earthquake Spectra 30(3); PGA coefficients as in OpenQuake's boore_2014), unspecified mechanism, rock at
+ *  Vs30 760 m/s (user, 21 Dec 2026, after poc-fdsn showed a real M4.1 in Myanmar on only a few stations:
+ *  "ปรับให้สมจริงขึ้นหน่อย", then "ลองหา reference แล้วก็ปรับให้มันสมจริงดู"). Two departures, both from evidence:
+ *  - Rjb is the epicentral distance less a quarter of the surface rupture length of Wells and Coppersmith 1994
+ *    (log10 L = 0.69 M - 3.22): a great event breaks a fault hundreds of km long, pointing no way in particular.
+ *  - The anelastic term c3 runs from BSSA14's global -0.00809 per km up to M5 to -0.0024 at M7.5 and above.
+ *    The real 2025 M7.7 records at TMD stations 365 to 1540 km out sit 100 to 10000 times above the global
+ *    term (Thailand's crust attenuates far less); -0.0024 brings their mean residual to about zero. A small
+ *    event's high-frequency shaking keeps the global decay.
+ *  With the dams' noise floor (0.4 to 1.9 mg, near where dam accelerographs trigger) and S/N 3, an M4 is
+ *  recorded out to some 30 km, an M5 to about 130 km. BSSA14 is fitted to 400 km; past that it is
+ *  extrapolated. The real 2025 event itself keeps the old model, which its residuals were taken against. */
+const BSSA14_PGA = {
+  e0: 0.4473, e4: 1.431, e5: 0.05053, e6: -0.1662, Mh: 5.5,
+  c1: -1.134, c2: 0.1917, c3: -0.008088, Mref: 4.5, Rref: 1, h: 4.5,
+};
+const C3_REGIONAL = -0.0024;
 function simLogPga(q: Quake, lat: number, lng: number) {
-  const epi = distanceKm(q.lat, q.lng, lat, lng);
-  const R = Math.sqrt(epi * epi + q.depthKm * q.depthKm);
-  const k = Math.min(1, Math.max(0, (q.mag - 4) / 3.5));
-  const c = 0.009 - 0.008 * k;
-  return -1.72 + 0.32 * q.mag - Math.log10(Math.max(R, 3)) - 0.0017 * R - (c - 0.0017) * Math.max(0, R - 30);
+  const k = BSSA14_PGA;
+  const quarter = Math.pow(10, 0.69 * q.mag - 3.22) / 4;
+  const rjb = Math.max(0, distanceKm(q.lat, q.lng, lat, lng) - quarter);
+  const R = Math.sqrt(rjb * rjb + k.h * k.h);
+  const dm = q.mag - k.Mh;
+  const fe = k.e0 + (dm <= 0 ? k.e4 * dm + k.e5 * dm * dm : k.e6 * dm);
+  const t = Math.min(1, Math.max(0, (q.mag - 5) / 2.5));
+  const c3 = k.c3 + (C3_REGIONAL - k.c3) * t;
+  const fp = (k.c1 + k.c2 * (q.mag - k.Mref)) * Math.log(R / k.Rref) + c3 * (R - k.Rref);
+  return (fe + fp) / Math.LN10;
 }
 
 /** For a real event: how far the measured shaking sits above or below the model (log10), spread from the
