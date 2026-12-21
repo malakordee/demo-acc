@@ -1565,14 +1565,17 @@ export function MapView(props: {
 
       // ---------- the picked dam's fan, kept open (user, 17 Dec 2026: "เลือก สถานีเเล้ว ที่แผนที่ให้เเสดง sensor
       // ของเขื่อนนั้นๆด้วย") ----------
-      // While a dam or reservoir is picked its instruments stay fanned out under it, round the badge as it
-      // has risen (SEL_LIFT), with no fold on leave and no close when the map moves: it is a marker and
+      // While a dam or reservoir is picked its instruments stay fanned out under it, under the foot of its
+      // light cone, with no fold on leave and no close when the map moves: it is a marker and
       // travels with the map. From SITE_ZOOM in the instruments are on the map as their own dots, so the fan
       // steps aside. A new reading or theme rebuilds it in place without replaying the fan-out; dropping
       // the pick folds it away.
       let pinMarker: Marker | null = null;
       let pinSite = "";
-      const pinOffset = (): [number, number] => [0, -20 * zi([[4, 0.7], [7, 1], [10, 1.15]]) - SEL_LIFT];
+      // centred on the ground point, not the risen badge (user, 21 Dec 2026: "ตัวครึ่งวงกลม" sat on the point the
+      // light rises from; move it down): the band's inner edge then runs 36px under the bright spot and its ends
+      // stay beside it, so the spot and the foot of the cone stay clear and the band cradles the light from below
+      const pinOffset = (): [number, number] => [0, 0];
       const placePin = () => {
         if (!pinMarker) return;
         pinMarker.setOffset(pinOffset());
