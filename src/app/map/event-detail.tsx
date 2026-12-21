@@ -665,11 +665,6 @@ export type FilterId = (typeof FILTERS)[number]["id"];
 // farther than about 470 km, whose S wave arrives after 120 s
 // -1: fit to the shaking (user, 17 Dec 2026: "Default เวลาแสดงกราฟ อยากให้รูปคลื่นดูชัดเเละสวยกว่านี้ ตอนนี้เล็กเเล้ว
 // มองทับกันไปหมด"): from just before the first P to just after the last D95 of the stations shown
-// Time navigation on the record section, off for now (user, 21 Dec 2026: "ทั้งหมดเลย เอาออกก่อน แท็บที่บวกลบ
-// แล้วก็เลื่อนช่วงเวลา แล้วก็รีเซ็ตด้วย"): the "ช่วงเวลา" menu, the zoom and pan buttons with their range and รีเซ็ต,
-// and the scrollbar under the traces (and with it the sideways swipe) are hidden, so the traces always show
-// the starting "พอดีช่วงสั่น" window. Set to true to bring them all back.
-export const TIME_NAV = false;
 const WINDOWS = [
   { id: -1, label: "พอดีช่วงสั่น" },
   { id: 120, label: "120 วินาที" },
@@ -697,7 +692,21 @@ export type RecordMini = {
   onPick?(siteId: string): void;
 };
 
-export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def: PgaDef; mini?: RecordMini }) {
+// timeNav: the record section's time navigation, the "ช่วงเวลา" menu, the zoom and pan buttons with their range
+// and รีเซ็ต, and the scrollbar under the traces (with the sideways swipe). On in the event detail; off in the
+// map's brief, which always shows the starting window (user, 21 Dec 2026: "ทั้งหมดเลย เอาออกก่อน แท็บที่บวกลบ
+// แล้วก็เลื่อนช่วงเวลา แล้วก็รีเซ็ตด้วย", then "ก่อนหน้าให้เอาออกแค่ที่หน้าแรกอย่างเดียว")
+export function RecordSection({
+  recs,
+  def,
+  mini,
+  timeNav = !mini,
+}: {
+  recs: StationRecord[];
+  def: PgaDef;
+  mini?: RecordMini;
+  timeNav?: boolean;
+}) {
   const [ownAxis, setAxis] = useState<Axis>("Z");
   const [ownFilter, setFilter] = useState<FilterId>("none");
   const axis = mini?.axis ?? ownAxis;
@@ -781,7 +790,9 @@ export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def:
     const room = el.scrollWidth - el.clientWidth;
     if (room <= 0) return;
     const a = fullX0 + (el.scrollLeft / room) * (full - span);
-    if (Math.abs(a - x0) < 1e-3) return;
+    // the bar only moves in whole pixels: setting its position on first paint fires a scroll whose pixel-rounded
+    // reading would nudge the window off its start, so a change under one pixel of the bar is not a pan
+    if (Math.abs(a - x0) < Math.max(1e-3, (full - span) / room)) return;
     fromBar.current = true;
     setView([a, a + span]);
   };
@@ -902,7 +913,7 @@ export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def:
           options={FILTERS.map((f) => ({ value: f.id, label: f.label, hint: f.hint }))}
           onChange={setFilter}
         />
-        {TIME_NAV && (<>
+        {timeNav && (<>
         <Dropdown
           label="ช่วงเวลา"
           value={win}
@@ -944,7 +955,7 @@ export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def:
           <i className="rs__k rs__k--d" /> ช่วงสั่นแรง
         </span>
         <i className="rs__k rs__k--gap" /> ขาดช่วง
-        <span className="rs__hint" aria-label="วิธีใช้กราฟ" role="img" title={TIME_NAV ? "ซูมเวลาด้วยปุ่มด้านบน · เลื่อนด้วยแถบใต้กราฟ ปัดซ้ายขวาบนทัชแพด หรือ Shift + ล้อเมาส์ · เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง" : "เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง"}>
+        <span className="rs__hint" aria-label="วิธีใช้กราฟ" role="img" title={timeNav ? "ซูมเวลาด้วยปุ่มด้านบน · เลื่อนด้วยแถบใต้กราฟ ปัดซ้ายขวาบนทัชแพด หรือ Shift + ล้อเมาส์ · เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง" : "เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง"}>
           <Icon name="info" />
         </span>
         <div className="rs__groups" role="group" aria-label="กลุ่มเครื่องวัด (เขื่อน หรือโครงข่าย)">
@@ -1097,7 +1108,7 @@ export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def:
         })}
       </div>
       <div className="rs__axis">
-        {TIME_NAV && (
+        {timeNav && (
         <div
           ref={barRef}
           className="rs__bar"
