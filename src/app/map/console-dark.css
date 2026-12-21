@@ -131,6 +131,12 @@
 .console[data-theme="dark"] .qfilter .rcal__nav:hover:not(:disabled) {
   background: color-mix(in srgb, var(--c-ink) 10%, transparent);
 }
+/* the next-step tip: --c-navy turns light here, so the bubble is pale with dark ink on the dark card */
+.console[data-theme="dark"] .qfilter .rcal__day span.rcal__tip {
+  background: var(--c-navy);
+  box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.7);
+  color: #0e1b2f;
+}
 /* the filter panel's "ล้างตัวกรอง" is now always there, greyed out when nothing is set: when it can act it
    reads blue, so the two states differ at a glance */
 .console[data-theme="dark"] .qfilter .qpanel__foot .qfilter__reset:not(:disabled) {

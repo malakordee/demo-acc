@@ -1410,6 +1410,25 @@ function RangeCalendar(props: {
   const span = anchor
     ? { from: anchor < end! ? anchor : end!, to: anchor < end! ? end! : anchor }
     : value;
+  // Esc while a start day is set drops it, so a wrong first click is undone without picking an end; caught
+  // on the way down, wherever focus is, so it does not also close the filter panel
+  useEffect(() => {
+    if (!anchor) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setAnchor(null);
+      setHover(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [anchor]);
+  // the day the step tip sits on while a start is set: the one under the pointer, else the start
+  const tipKey = anchor ? (hover ?? anchor) : null;
+  const spanDays =
+    anchor && tipKey
+      ? Math.abs(Date.parse(`${tipKey}T00:00:00Z`) - Date.parse(`${anchor}T00:00:00Z`)) / DAY_MS + 1
+      : 0;
 
   const pick = (k: string) => {
     if (!anchor) {
@@ -1600,6 +1619,32 @@ function RangeCalendar(props: {
               onKeyDown={(e) => move(e, k)}
             >
               {i + 1}
+              {k === tipKey && (
+                // the next step, at the day under the pointer (user, 21 Dec 2026: people did not know
+                // a second click was needed). Above the day, below it on the first row; pinned to the
+                // card's edge in the outer columns
+                <span
+                  className={[
+                    "rcal__tip",
+                    (lead + i) / 7 < 1 && "is-below",
+                    (lead + i) % 7 <= 1 && "is-start",
+                    (lead + i) % 7 >= 5 && "is-end",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  aria-hidden="true"
+                >
+                  {k === anchor ? (
+                    <>
+                      <b>วันเริ่ม</b> กดวันสิ้นสุดต่อ
+                    </>
+                  ) : (
+                    <>
+                      <b className="num">{spanDays} วัน</b> กดเพื่อเลือกช่วงนี้
+                    </>
+                  )}
+                </span>
+              )}
             </button>
           );
         })}
@@ -1611,7 +1656,7 @@ function RangeCalendar(props: {
           : mode === "month"
             ? "เลือกเดือน · ช่องสีฟ้ามีเหตุการณ์"
             : anchor
-              ? `เริ่ม ${thaiDate(dayStart(anchor))} · กดวันสิ้นสุด`
+              ? `เริ่ม ${thaiDate(dayStart(anchor))} · กดวันสิ้นสุด · Esc ยกเลิก`
               : "กดวันเริ่ม แล้วกดวันสิ้นสุด · ช่องสีฟ้ามีเหตุการณ์"}
       </p>
     </div>

@@ -6390,6 +6390,80 @@ button.qcard:hover .qcard__mag {
 .console .qfilter .rcal__day.is-in:not(.is-from, .is-to, .is-anchor):hover:not(:disabled) {
   background: color-mix(in srgb, var(--c-blue) 22%, #fff);
 }
+/* next-step tip while a range is half picked (user, 21 Dec 2026): a small ink bubble on the day under the
+   pointer, saying what the next click does; it sits above the day, under it on the first row, and pins
+   to the card's edge in the outer columns so it never runs past the panel */
+.console .qfilter .rcal__day span.rcal__tip {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  z-index: 3;
+  display: block;
+  width: auto;
+  height: auto;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--c-navy);
+  box-shadow: 0 6px 16px -6px rgb(var(--rgb-shade, 15 30 50) / 0.5);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: rcal-tip-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.console .qfilter .rcal__day span.rcal__tip b {
+  margin-right: 4px;
+  font-weight: 700;
+}
+.console .qfilter .rcal__day span.rcal__tip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  border: 5px solid transparent;
+  border-top-color: var(--c-navy);
+  transform: translateX(-50%);
+}
+.console .qfilter .rcal__day span.rcal__tip.is-below {
+  top: calc(100% + 7px);
+  bottom: auto;
+}
+.console .qfilter .rcal__day span.rcal__tip.is-below::after {
+  top: auto;
+  bottom: 100%;
+  border-top-color: transparent;
+  border-bottom-color: var(--c-navy);
+}
+.console .qfilter .rcal__day span.rcal__tip.is-start {
+  left: 0;
+  transform: none;
+}
+.console .qfilter .rcal__day span.rcal__tip.is-start::after {
+  left: 17px;
+}
+.console .qfilter .rcal__day span.rcal__tip.is-end {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+.console .qfilter .rcal__day span.rcal__tip.is-end::after {
+  right: 12px;
+  left: auto;
+  transform: none;
+}
+@keyframes rcal-tip-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .qfilter .rcal__day span.rcal__tip {
+    animation: none;
+  }
+}
 /* month and year pickers (user, 21 Dec 2026): the header's month and year are buttons that open a
    3 × 4 grid, so an event years back is three clicks away; a cell holding events takes the same pale
    blue as an event day, the month or year on show is solid blue, and this month/year carries the ring */
