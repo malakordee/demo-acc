@@ -1313,16 +1313,12 @@ export function MapView(props: {
       // badges, under the selected epicentre). The picked feature leaves its normal layer while it is risen.
       // The soft ground glow and the spreading ripple under the cone are gone (user, 17 Dec 2026: "กรวยไม่ต้องมี
       // วงกลมหลายชั้นซ้อนกัน"): one spot where the light meets the ground.
-      // The cone and the risen badge keep their room (user, 21 Dec 2026: "เวลาเลือกสถานีนั้นๆ แล้วตัวไอ้นี่โดนทับอะ
-      // แสงที่พุ่งขึ้นมา"): the cone is translucent, so a place name under it read as drawn over the light. Both
-      // still always show (allow-overlap) but no longer ignore placement, so a name there moves to a free side
-      // of its point, or steps aside, instead of sitting in the light.
       for (const t of ["light", "dark"] as const) if (!map.hasImage(`sel-beam-${t}`)) map.addImage(`sel-beam-${t}`, selBeam(t), { pixelRatio: 2 });
       const none = ["==", ["get", "siteId"], ""] as never;
       for (const [src, z, r1] of [["sites", { maxzoom: SITE_ZOOM }, 1], ["readings", { minzoom: SITE_ZOOM }, 0.85]] as const) {
         // a bright spot where the light meets the ground
         map.addLayer({ id: `sel-core-${src}`, type: "circle", source: src, ...z, filter: none, paint: { "circle-radius": src === "sites" ? 6 : 5, "circle-color": SEL_BEAM[latest.current.theme].spot, "circle-opacity": 0.9, "circle-blur": 0.6, "circle-pitch-alignment": "map" } }, "quake-epi");
-        map.addLayer({ id: `sel-beam-${src}`, type: "symbol", source: src, ...z, filter: none, layout: { "icon-image": `sel-beam-${latest.current.theme}`, "icon-anchor": "bottom", "icon-size": r1, "icon-allow-overlap": true, "icon-ignore-placement": false, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": 0 } }, "quake-epi");
+        map.addLayer({ id: `sel-beam-${src}`, type: "symbol", source: src, ...z, filter: none, layout: { "icon-image": `sel-beam-${latest.current.theme}`, "icon-anchor": "bottom", "icon-size": r1, "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": 0 } }, "quake-epi");
       }
       map.addLayer({
         id: "sel-lift-readings",
@@ -1338,7 +1334,7 @@ export function MapView(props: {
         source: "sites",
         maxzoom: SITE_ZOOM,
         filter: none,
-        layout: { ...Object.fromEntries((["icon-image", "icon-size", "icon-pitch-alignment", "icon-anchor", "icon-offset"] as const).map((k) => [k, map.getLayoutProperty("site-icon", k)])), "icon-allow-overlap": true, "icon-ignore-placement": false },
+        layout: { ...Object.fromEntries((["icon-image", "icon-size", "icon-pitch-alignment", "icon-anchor", "icon-offset"] as const).map((k) => [k, map.getLayoutProperty("site-icon", k)])), "icon-allow-overlap": true, "icon-ignore-placement": true },
         paint: { "icon-translate": [0, 0], "icon-translate-anchor": "viewport" },
       }, "quake-epi");
 
