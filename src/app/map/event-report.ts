@@ -3,7 +3,8 @@
  * ลองให้ทำรีพอร์ตออกมา ประมาณนี้", on RID's earthquake_report.pdf; then "ใส่สรุปรายละเอียดให้มันดูดีกว่านี้
  * หน่อย แล้วก็จัดเรียงจัดหน้า ... ให้มันดูเป็นทางการหน่อย").
  *
- * One A4 document in the shape of a Thai government report: the department's letterhead, the title, then
+ * One A4 document in the shape of a Thai government report: the department's 123rd-anniversary banner and the
+ * report number (user, 21 Dec 2026), the title, then the map first ("ขยับข้อที่เป็นรูปจุดเกิดแผ่นดินไหวขึ้นมาบนสุด"), then
  * numbered sections (the event, the verdict for the dams, the map, the narrative in the old report's own
  * wording, the dams the event reached, the criteria). Both files are built from one model:
  *   PDF  - the report as HTML in a hidden frame, printed by the browser (vector text, correct Thai shaping;
@@ -437,10 +438,10 @@ ${font.css}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 html{font-family:${font.family};font-size:11pt;line-height:1.5;color:#111827}
 body{margin:0}
-.lh{display:grid;grid-template-columns:auto 1fr auto;gap:5mm;align-items:center;padding-bottom:3mm;border-bottom:2.2pt solid #0b2a4a}
-.lh img{width:17mm;height:auto}
-.lh .org{font-size:16pt;font-weight:700;color:#0b2a4a;line-height:1.2}
+.banner{display:block;width:100%;height:auto;border-radius:1.5mm}
+.lh{display:flex;justify-content:space-between;align-items:flex-end;gap:5mm;margin-top:2.5mm;padding-bottom:2mm;border-bottom:2.2pt solid #0b2a4a}
 .lh .sys{font-size:10pt;color:#374151;line-height:1.35}
+.lh .sys b{display:block;font-size:12.5pt;color:#0b2a4a}
 .lh .meta{text-align:right;font-size:9.5pt;color:#374151;line-height:1.45}
 .lh .meta b{color:#111827}
 .rule2{height:0;border-top:.6pt solid #0b2a4a;margin-top:.8mm}
@@ -479,28 +480,28 @@ figcaption b{color:#111827}
 .sign div{width:70mm;text-align:center;font-size:10.5pt;color:#374151}
 .sign .line{margin:12mm 0 1.5mm;border-top:.6pt dotted #374151}
 </style></head><body>
+<img class="banner" src="${logo}" alt="123 ปี กรมชลประทาน">
 <header class="lh">
-<img src="${logo}" alt="ตรากรมชลประทาน">
-<div><div class="org">กรมชลประทาน</div><div class="sys">ระบบฐานข้อมูลและการเตือนภัยแผ่นดินไหว<br>สำหรับงานด้านความปลอดภัยเขื่อน (EWIM)</div></div>
-<div class="meta">รายงานเลขที่ <b>${esc(f.no)}</b><br>ออกรายงาน ${esc(longDate(DEMO_NOW))}<br>เวลา ${esc(clock(DEMO_NOW))}</div>
+<div class="sys"><b>กรมชลประทาน</b>ระบบฐานข้อมูลและการเตือนภัยแผ่นดินไหว สำหรับงานด้านความปลอดภัยเขื่อน (EWIM)</div>
+<div class="meta">รายงานเลขที่ <b>${esc(f.no)}</b><br>ออกรายงาน ${esc(longDate(DEMO_NOW))} เวลา ${esc(clock(DEMO_NOW))}</div>
 </header>
 <div class="rule2"></div>
 <p class="sim">${esc(SIMULATED)}</p>
 <h1>รายงานเหตุการณ์แผ่นดินไหว</h1>
 <p class="sub">${esc(f.q.place)} · ขนาด ${f.q.mag.toFixed(1)} · ${esc(longDate(f.q.time))} เวลา ${esc(clock(f.q.time))}</p>
 
-<h2><span>1.</span>สรุปผลกระทบต่อเขื่อน</h2>
+<h2><span>1.</span>แผนที่ตำแหน่งศูนย์กลางและเขื่อน</h2>
+<figure>${svg}<figcaption><b>รูปที่ 1</b> ตำแหน่งศูนย์กลางแผ่นดินไหว รัศมีตรวจสอบตามเกณฑ์ ICOLD และระดับผลกระทบของเขื่อน · แผนที่ฐาน Natural Earth · รอยเลื่อน กรมทรัพยากรธรณี 2562</figcaption></figure>
+
+<h2><span>2.</span>สรุปผลกระทบต่อเขื่อน</h2>
 <div class="verdict">${lvl(f.verdict).replace('class="lv', 'class="big lv')}<p>${esc(VERDICT_TEXT[f.verdict])}</p></div>
 <table class="kv">${kv(f.summary)}</table>
 
-<h2><span>2.</span>ข้อมูลเหตุการณ์</h2>
+<h2><span>3.</span>ข้อมูลเหตุการณ์</h2>
 <table class="kv">${kv(f.event)}</table>
 
-<h2><span>3.</span>รายละเอียดเหตุการณ์</h2>
+<h2><span>4.</span>รายละเอียดเหตุการณ์</h2>
 <div class="nar">${f.narrative.map((p) => `<p>${esc(p)}</p>`).join("")}</div>
-
-<h2><span>4.</span>แผนที่ตำแหน่งศูนย์กลางและเขื่อน</h2>
-<figure>${svg}<figcaption><b>รูปที่ 1</b> ตำแหน่งศูนย์กลางแผ่นดินไหว รัศมีตรวจสอบตามเกณฑ์ ICOLD และระดับผลกระทบของเขื่อน · แผนที่ฐาน Natural Earth · รอยเลื่อน กรมทรัพยากรธรณี 2562</figcaption></figure>
 
 <h2><span>5.</span>เขื่อนที่ได้รับผลกระทบ</h2>
 <p class="cap"><b>ตารางที่ 1</b> เขื่อนที่มีค่าวัดชัดหรืออยู่ในรัศมี ICOLD เรียงตาม PGA · PGA ${esc(m.pgaDef)} ณ ฐานเขื่อน หน่วย g · แถวสีอ่อนคือเขื่อนในรัศมี</p>
@@ -525,7 +526,7 @@ ${
 
 export async function exportPdf(m: ReportModel) {
   const f = facts(m);
-  const [font, logo] = await Promise.all([sarabunFaces(), toDataUrl(asset("/rid-logo.png"))]);
+  const [font, logo] = await Promise.all([sarabunFaces(), toDataUrl(asset("/img/rid-123-banner.jpg"))]);
   const svg = await mapSvg(m, f, font.family);
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
@@ -554,7 +555,7 @@ export async function exportPdf(m: ReportModel) {
 export async function exportWord(m: ReportModel) {
   const f = facts(m);
   const d = await import("docx");
-  const [font, logoUrl] = await Promise.all([sarabunFaces(), toDataUrl(asset("/rid-logo.png"))]);
+  const [font, logoUrl] = await Promise.all([sarabunFaces(), toDataUrl(asset("/img/rid-123-banner.jpg"))]);
   const svg = await mapSvg(m, f, font.family);
   const [png, logo] = await Promise.all([
     svgToPng(svg, font.css),
@@ -628,19 +629,24 @@ export async function exportWord(m: ReportModel) {
       ],
     });
 
+  // the department's 123rd-anniversary banner across the top (user, 21 Dec 2026), then the system and the
+  // report number under it
+  const banner = new d.Paragraph({
+    spacing: { after: 80 },
+    children: [new d.ImageRun({ type: "jpg", data: logo, transformation: { width: 642, height: Math.round((642 * 277) / 1106) } })],
+  });
   const letterhead = new d.Table({
     width: { size: 100, type: d.WidthType.PERCENTAGE },
     borders: { ...noBorders, bottom: { style: d.BorderStyle.DOUBLE, size: 6, color: NAVY } },
     rows: [
       new d.TableRow({
         children: [
-          cell([new d.Paragraph({ children: [new d.ImageRun({ type: "png", data: logo, transformation: { width: 52, height: 55 } })] })], { width: 14 }),
           cell(
             [
-              para([run("กรมชลประทาน", { bold: true, size: 15, color: NAVY })], { after: 0 }),
+              para([run("กรมชลประทาน", { bold: true, size: 12.5, color: NAVY })], { after: 0 }),
               para([run("ระบบฐานข้อมูลและการเตือนภัยแผ่นดินไหว สำหรับงานด้านความปลอดภัยเขื่อน (EWIM)", { size: 9, color: "374151" })], { after: 0 }),
             ],
-            { width: 50 },
+            { width: 64 },
           ),
           cell(
             [
@@ -702,26 +708,27 @@ export async function exportWord(m: ReportModel) {
           }),
         },
         children: [
+          banner,
           letterhead,
           para("", { after: 60 }),
           simulated,
           para([run("รายงานเหตุการณ์แผ่นดินไหว", { bold: true, size: 19, color: NAVY })], { align: d.AlignmentType.CENTER, before: 160, after: 0 }),
           para([run(`${f.q.place} · ขนาด ${f.q.mag.toFixed(1)} · ${longDate(f.q.time)} เวลา ${clock(f.q.time)}`, { color: "374151" })], { align: d.AlignmentType.CENTER, after: 120 }),
 
-          heading("1.", "สรุปผลกระทบต่อเขื่อน"),
+          heading("1.", "แผนที่ตำแหน่งศูนย์กลางและเขื่อน"),
+          new d.Paragraph({ keepNext: true, children: [new d.ImageRun({ type: "png", data: png, transformation: { width: 640, height: Math.round((640 * MAP_H) / MAP_W) } })] }),
+          para([run("รูปที่ 1 ", { bold: true, size: 9 }), run("ตำแหน่งศูนย์กลางแผ่นดินไหว รัศมีตรวจสอบตามเกณฑ์ ICOLD และระดับผลกระทบของเขื่อน · แผนที่ฐาน Natural Earth · รอยเลื่อน กรมทรัพยากรธรณี 2562", { size: 9, color: "4B5563" })]),
+
+          heading("2.", "สรุปผลกระทบต่อเขื่อน"),
           verdict,
           para("", { after: 60 }),
           kvTable(f.summary),
 
-          heading("2.", "ข้อมูลเหตุการณ์"),
+          heading("3.", "ข้อมูลเหตุการณ์"),
           kvTable(f.event),
 
-          heading("3.", "รายละเอียดเหตุการณ์"),
+          heading("4.", "รายละเอียดเหตุการณ์"),
           ...f.narrative.map((p) => para(p, { indent: 720, after: 80 })),
-
-          heading("4.", "แผนที่ตำแหน่งศูนย์กลางและเขื่อน"),
-          new d.Paragraph({ keepNext: true, children: [new d.ImageRun({ type: "png", data: png, transformation: { width: 640, height: Math.round((640 * MAP_H) / MAP_W) } })] }),
-          para([run("รูปที่ 1 ", { bold: true, size: 9 }), run("ตำแหน่งศูนย์กลางแผ่นดินไหว รัศมีตรวจสอบตามเกณฑ์ ICOLD และระดับผลกระทบของเขื่อน · แผนที่ฐาน Natural Earth · รอยเลื่อน กรมทรัพยากรธรณี 2562", { size: 9, color: "4B5563" })]),
 
           heading("5.", "เขื่อนที่ได้รับผลกระทบ"),
           para([run("ตารางที่ 1 ", { bold: true, size: 9 }), run(`เขื่อนที่มีค่าวัดชัดหรืออยู่ในรัศมี ICOLD เรียงตาม PGA · PGA ${m.pgaDef} ณ ฐานเขื่อน หน่วย g · แถวสีอ่อนคือเขื่อนในรัศมี`, { size: 9, color: "4B5563" })]),
