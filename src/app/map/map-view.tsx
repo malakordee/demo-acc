@@ -470,7 +470,8 @@ function scaleSize(size: unknown, k: number): never {
  *  มีแอนิเมชันขึ้นมาสวยๆเด่นๆกว่านี้" ... "ออกแบบสีดีไซน์ให้มันเหมาะกับสิ่งแวดล้อมรอบ"). Still the upright cone of
  *  15 Dec ("กรวยหงาย"): it leaves a point on the ground and opens up to the risen symbol, which sits in its
  *  mouth. What makes it a hologram: an emitter disc on the ground that sends a ring outward, an interlaced
- *  volume (fine dark rows that drift up), bright scan lines climbing the beam, motes rising in it, a spark
+ *  volume (fine dark rows that drift up), motes rising in it (the scan bands that climbed it are gone, user
+ *  21 Dec 2026: "แสงวิ่งขึ้นมันดูแปลกๆเอาออก"), a spark
  *  running round the rim of the mouth, and a faint flicker. On pick it projects upward from the ground with a
  *  bright leading edge, together with the symbol's rise.
  *  Colour stands apart from the map, not with it (user, 21 Dec 2026: "ไม่ได้สีเหมือนกันกับแผนที่ ... ไม่ให้มันกลืนไป
@@ -569,20 +570,6 @@ function drawBeam(g: CanvasRenderingContext2D, theme: MapTheme, t: number) {
   g.fillStyle = "rgba(0,0,0,0.2)";
   for (let y = G - ((t * 5) % 2); y > top; y -= 2) g.fillRect(0, y, W, 0.6);
   g.globalCompositeOperation = "source-over";
-  // scan bands climbing the beam, two at a time, each a soft glow with a fine bright line in it
-  for (let k = 0; k < 2; k++) {
-    const f = (t / 1.8 + k / 2) % 1;
-    const y = G - f * span;
-    if (y < top + 1) continue;
-    const a = c.scanA * Math.min(1, f * 6) * Math.min(1, (1 - f) * 3);
-    const hw = half(y) - 0.4;
-    g.filter = "blur(1.2px)";
-    g.fillStyle = `rgba(${c.glow},${a * 0.7})`;
-    g.fillRect(cx - hw, y - 1.2, hw * 2, 2.4);
-    g.filter = "none";
-    g.fillStyle = `rgba(${c.scan},${a})`;
-    g.fillRect(cx - hw, y - 0.4, hw * 2, 0.8);
-  }
   // motes rising inside the cone
   for (let k = 0; k < 7; k++) {
     const f = (t / 2.4 + k * 0.29) % 1;
