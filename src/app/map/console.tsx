@@ -1309,8 +1309,16 @@ const fmtMonth = new Intl.DateTimeFormat("th-TH", {
   year: "numeric",
 });
 const pad2 = (n: number) => String(n).padStart(2, "0");
+const fmtMonthName = new Intl.DateTimeFormat("th-TH", { timeZone: "UTC", month: "long" });
+const fmtMonthShort = new Intl.DateTimeFormat("th-TH", { timeZone: "UTC", month: "short" });
+/** Buddhist-era year, as the rest of the UI writes it */
+const be = (y: number) => y + 543;
+/** the year picker shows 12 years at a time */
+const YEAR_PAGE = 12;
 
-/** Two-click range calendar: the first click sets the start, the second the end (either order) */
+/** Two-click range calendar: the first click sets the start, the second the end (either order).
+ *  The month and the year in the header open a 12-month and a 12-year grid, so a day years
+ *  back is three clicks away instead of a run of the arrows. */
 function RangeCalendar(props: {
   id: string;
   value: Days | null;
@@ -1326,7 +1334,10 @@ function RangeCalendar(props: {
   const [view, setView] = useState(() => startOf(value?.to ?? max));
   const [anchor, setAnchor] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  const [mode, setMode] = useState<"day" | "month" | "year">("day");
+  const [page, setPage] = useState(0); // first year of the year grid
   const grid = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLDivElement>(null);
 
   const first = Date.UTC(view.y, view.m, 1);
   const lead = new Date(first).getUTCDay();
@@ -1339,6 +1350,60 @@ function RangeCalendar(props: {
       const t = new Date(Date.UTC(y, m + n, 1));
       return { y: t.getUTCFullYear(), m: t.getUTCMonth() };
     });
+
+  // months and years that hold at least one marked day, for the same blue tint as the days
+  const markMonths = useMemo(() => new Set([...marks].map((k) => k.slice(0, 7))), [marks]);
+  const markYears = useMemo(() => new Set([...marks].map((k) => Number(k.slice(0, 4)))), [marks]);
+  const minYear = Math.min(maxView.y, ...markYears);
+  // pages end on the latest year, so the first page always holds "this year"
+  const pageOf = (y: number) => maxView.y - (YEAR_PAGE - 1) - Math.floor((maxView.y - y) / YEAR_PAGE) * YEAR_PAGE;
+
+  const focusCur = () =>
+    requestAnimationFrame(() =>
+      picker.current?.querySelector<HTMLButtonElement>("[aria-current='true']")?.focus(),
+    );
+  const openMonths = () => {
+    setMode("month");
+    focusCur();
+  };
+  const openYears = () => {
+    setPage(pageOf(view.y));
+    setMode("year");
+    focusCur();
+  };
+  const pickYear = (y: number) => {
+    // a later month than the newest allowed falls back to the newest one
+    setView(({ m }) => ({ y, m: y === maxView.y ? Math.min(m, maxView.m) : m }));
+    setMode("month");
+    focusCur();
+  };
+  const pickMonth = (m: number) => {
+    setView(({ y }) => ({ y, m }));
+    setMode("day");
+  };
+  const stepPick = (dir: -1 | 1) =>
+    mode === "year"
+      ? setPage((p) => p + dir * YEAR_PAGE)
+      : setView(({ y, m }) => {
+          const ny = y + dir;
+          return { y: ny, m: ny === maxView.y ? Math.min(m, maxView.m) : m };
+        });
+  const pickKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape" && mode !== "day") {
+      e.stopPropagation();
+      setMode(mode === "year" ? "month" : "day");
+      if (mode === "year") focusCur();
+      return;
+    }
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key];
+    if (!step || mode === "day") return;
+    const cells = [...(picker.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    const at = cells.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    e.preventDefault();
+    const next = cells[at + step];
+    if (next && !next.disabled) next.focus();
+  };
 
   // live span: while picking, anchor→hover; otherwise the applied value
   const end = anchor ? (hover ?? anchor) : null;
@@ -1376,27 +1441,120 @@ function RangeCalendar(props: {
   };
 
   return (
-    <div className="rcal" id={id}>
+    <div className="rcal" id={id} data-mode={mode} onKeyDown={pickKey}>
       <div className="rcal__head">
         <button
           type="button"
           className="rcal__nav"
-          aria-label="เดือนก่อนหน้า"
-          onClick={() => shift(-1)}
+          aria-label={
+            mode === "day" ? "เดือนก่อนหน้า" : mode === "month" ? "ปีก่อนหน้า" : "ช่วงปีก่อนหน้า"
+          }
+          disabled={mode === "year" ? page <= minYear : mode === "month" && view.y <= minYear}
+          onClick={() => (mode === "day" ? shift(-1) : stepPick(-1))}
         >
           <Icon name="chevL" />
         </button>
-        <strong aria-live="polite">{fmtMonth.format(first)}</strong>
+        <div className="rcal__title" aria-live="polite">
+          {mode === "day" && (
+            <>
+              <button
+                type="button"
+                className="rcal__pickbtn"
+                aria-label={`เลือกเดือน, ตอนนี้ ${fmtMonth.format(first)}`}
+                onClick={openMonths}
+              >
+                {fmtMonthName.format(first)}
+                <Icon name="chevronDown" />
+              </button>
+              <button
+                type="button"
+                className="rcal__pickbtn num"
+                aria-label={`เลือกปี, ตอนนี้ พ.ศ. ${be(view.y)}`}
+                onClick={openYears}
+              >
+                {be(view.y)}
+                <Icon name="chevronDown" />
+              </button>
+            </>
+          )}
+          {mode === "month" && (
+            <button
+              type="button"
+              className="rcal__pickbtn num"
+              aria-label={`เลือกปี, ตอนนี้ พ.ศ. ${be(view.y)}`}
+              onClick={openYears}
+            >
+              พ.ศ. {be(view.y)}
+              <Icon name="chevronDown" />
+            </button>
+          )}
+          {mode === "year" && (
+            <strong className="num">
+              {be(page)} – {be(page + YEAR_PAGE - 1)}
+            </strong>
+          )}
+        </div>
         <button
           type="button"
           className="rcal__nav"
-          aria-label="เดือนถัดไป"
-          disabled={atMax}
-          onClick={() => shift(1)}
+          aria-label={mode === "day" ? "เดือนถัดไป" : mode === "month" ? "ปีถัดไป" : "ช่วงปีถัดไป"}
+          disabled={
+            mode === "day" ? atMax : mode === "month" ? view.y >= maxView.y : page + YEAR_PAGE > maxView.y
+          }
+          onClick={() => (mode === "day" ? shift(1) : stepPick(1))}
         >
           <Icon name="chevR" />
         </button>
       </div>
+      {mode !== "day" && (
+        <div className="rcal__pick" ref={picker} role="group" aria-label={mode === "month" ? "เดือน" : "ปี"}>
+          {mode === "month"
+            ? Array.from({ length: 12 }, (_, m) => {
+                const off = view.y > maxView.y || (view.y === maxView.y && m > maxView.m);
+                const ev = markMonths.has(`${view.y}-${pad2(m + 1)}`);
+                const d = Date.UTC(view.y, m, 1);
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    className={[
+                      "rcal__cell",
+                      ev && "has-ev",
+                      view.y === maxView.y && m === maxView.m && "is-today",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    disabled={off}
+                    aria-current={m === view.m}
+                    aria-label={`${fmtMonth.format(d)}${ev ? " · มีเหตุการณ์" : ""}`}
+                    onClick={() => pickMonth(m)}
+                  >
+                    {fmtMonthShort.format(d)}
+                  </button>
+                );
+              })
+            : Array.from({ length: YEAR_PAGE }, (_, i) => {
+                const y = page + i;
+                const ev = markYears.has(y);
+                return (
+                  <button
+                    key={y}
+                    type="button"
+                    className={["rcal__cell num", ev && "has-ev", y === maxView.y && "is-today"]
+                      .filter(Boolean)
+                      .join(" ")}
+                    disabled={y > maxView.y}
+                    aria-current={y === view.y}
+                    aria-label={`พ.ศ. ${be(y)}${ev ? " · มีเหตุการณ์" : ""}`}
+                    onClick={() => pickYear(y)}
+                  >
+                    {be(y)}
+                  </button>
+                );
+              })}
+        </div>
+      )}
+      {mode === "day" && (
       <div
         className="rcal__grid"
         ref={grid}
@@ -1446,10 +1604,15 @@ function RangeCalendar(props: {
           );
         })}
       </div>
+      )}
       <p className="rcal__hint" aria-live="polite">
-        {anchor
-          ? `เริ่ม ${thaiDate(dayStart(anchor))} · กดวันสิ้นสุด`
-          : "กดวันเริ่ม แล้วกดวันสิ้นสุด · ช่องสีฟ้ามีเหตุการณ์"}
+        {mode === "year"
+          ? "เลือกปี · ช่องสีฟ้ามีเหตุการณ์"
+          : mode === "month"
+            ? "เลือกเดือน · ช่องสีฟ้ามีเหตุการณ์"
+            : anchor
+              ? `เริ่ม ${thaiDate(dayStart(anchor))} · กดวันสิ้นสุด`
+              : "กดวันเริ่ม แล้วกดวันสิ้นสุด · ช่องสีฟ้ามีเหตุการณ์"}
       </p>
     </div>
   );

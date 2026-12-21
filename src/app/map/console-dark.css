@@ -118,6 +118,15 @@
   background: var(--c-blue-fill);
   color: #fff;
 }
+/* the month or year on show in the calendar's pickers: the same deep fill as the other pressed controls */
+.console[data-theme="dark"] .rcal__cell[aria-current="true"],
+.console[data-theme="dark"] .rcal__cell[aria-current="true"]:hover:not(:disabled) {
+  background: var(--c-blue-fill);
+}
+/* the light theme's pale grey for an arrow or day that cannot be picked reads as bright on the dark card */
+.console[data-theme="dark"] .qfilter :is(.rcal__nav:disabled, .rcal__day:disabled) {
+  color: color-mix(in srgb, var(--c-ink-2) 40%, transparent);
+}
 .console[data-theme="dark"] :is(.ebrief__more, .pill--primary, .evd__seg [aria-checked="true"], .seg button[aria-checked="true"]):hover {
   background: var(--c-blue-fill-hover);
 }
