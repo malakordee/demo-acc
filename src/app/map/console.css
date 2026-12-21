@@ -14368,3 +14368,465 @@ button.qcard:hover:not(.is-sel) {
   left: 5px;
   right: auto;
 }
+
+/* the origin line in the brief's traces (user, 21 Dec 2026: "เส้นเกิดเหตุหายไป ปรับให้เห็นคล้ายรายละเอียดทั้งหมด"):
+   a solid grey rule the full height of each row at 0 s, the same weight and tone as the detail's origin line,
+   behind the P / S / PGA marks; its name stays on the axis below ("เกิดเหตุ"). Shown only when 0 s is in the
+   window, as in the detail: a far event's window starts at its first P */
+.console .ebrief .ebrief__trace .mk.mk--o {
+  top: 0;
+  bottom: 0;
+  z-index: 0;
+  border-left: 2px solid rgb(var(--rgb-ink) / 0.3);
+}
+
+/* "เกิดเหตุ" on the time scale, just after the 0 under the origin line (21 Dec 2026) */
+.console .evd .rs__ticks span.rs__orig {
+  top: 3px;
+  translate: 0 0;
+  margin-left: 14px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-ink-3) 12%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 17px;
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+.console .evd .rs__ticks span.rs__orig::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: -3px;
+  height: 6px;
+  border-left: 1px solid color-mix(in srgb, var(--c-ink-3) 70%, transparent);
+}
+.console .evd .rs__ticks span.rs__orig.is-end {
+  translate: -100% 0;
+  margin-left: -14px;
+}
+.console .evd .rs__ticks span.rs__orig.is-end::before {
+  left: auto;
+  right: -14px;
+}
+
+/* the event strip is gone (user, 21 Dec 2026: "เอาแถบบนสุดออก"): the detail shows only the event it was opened
+   on, so the head card leads the pane and the close button comes back to the head's top-right corner. The head
+   keeps room for it on the right, so a head that wraps its facts to a second line never runs under it */
+.console .evd .evd__card {
+  position: relative;
+  margin-top: 8px;
+}
+.console .evd .evd__card .evd__head.evd__head--v5 {
+  padding-right: 56px;
+}
+.console .evd .evd__card .evd__head--v5 .evd__close {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 12px;
+  margin: auto 0;
+}
+
+/* roomier event list (user, 21 Dec 2026: "ดูอึดอัดเกินไป"). The 96px medallion stood taller than its 86px
+   card and the next disc sat only 8px below it, so the column read as one stack of touching circles. The
+   disc now fits inside the card's height (76px, 5px clear top and bottom), the cards sit 22px apart, and
+   the discs get 32px of air between them (about 20px beside the selected one, with its zoom and halo). */
+.qcards {
+  gap: 22px;
+}
+.qcard {
+  padding-right: 50px;
+}
+.qcard__mag {
+  width: 76px;
+  height: 76px;
+  right: -38px;
+  border-width: 3px;
+}
+.qcard__mag b {
+  font-size: 25px;
+}
+.qcard__mag small {
+  font-size: 10px;
+}
+.console .qcard.is-sel .qcard__mag {
+  box-shadow:
+    0 0 0 1.5px rgb(var(--rgb-navy) / 0.4),
+    0 0 0 5px color-mix(in srgb, var(--mag) 30%, transparent);
+}
+@media (max-width: 760px) {
+  .qcards {
+    gap: 16px;
+  }
+  .qcard {
+    padding-right: 40px;
+  }
+  .qcard__mag {
+    width: 62px;
+    height: 62px;
+    right: -31px;
+  }
+  .qcard__mag b {
+    font-size: 21px;
+  }
+}
+
+/* export as Word or PDF (user, 21 Dec 2026: "ปุ่มส่งออก CSV เปลี่ยนเป็น Word และ PDF ... ทำโลโก้ Word แล้วก็ PDF ให้สวย"):
+   two buttons side by side where the CSV one stood, each with a document icon whose type sits on a coloured
+   tab, Word blue and PDF red. The page outline takes the button's ink, so only the tab carries colour, and on
+   hover the border picks up the tab's colour. Buttons only for now; the documents come later */
+.console .evd .evd__export {
+  display: flex;
+  gap: 6px;
+}
+.console .evd .evd__btn--word,
+.console .evd .evd__btn--pdf {
+  gap: 7px;
+  padding: 0 14px 0 10px;
+}
+.console .evd .evd__btn--word {
+  --file: #185abd;
+}
+.console .evd .evd__btn--pdf {
+  --file: #d32f2f;
+}
+.console .evd .evd__btn .evd__file {
+  width: 22px;
+  height: 22px;
+  overflow: visible;
+}
+.console .evd .evd__file-page {
+  fill: #fff;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  opacity: 0.9;
+}
+.console .evd .evd__file-fold {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  opacity: 0.9;
+}
+.console .evd .evd__file-tab {
+  fill: var(--file);
+}
+.console .evd .evd__file text {
+  fill: #fff;
+  font-family: inherit;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.console .evd .evd__btn .evd__file--word {
+  width: 20px;
+  height: 20px;
+}
+.console .evd .evd__file-w {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.console .evd .evd__btn--pdf .evd__file text {
+  font-size: 6.4px;
+  letter-spacing: 0.01em;
+}
+.console .evd :is(.evd__btn--word, .evd__btn--pdf):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--file) 55%, transparent);
+}
+.console[data-theme="dark"] .evd .evd__file-page {
+  fill: var(--c-surface);
+}
+.console[data-theme="dark"] .evd .evd__btn--word {
+  --file: #2f74d9;
+}
+.console[data-theme="dark"] .evd .evd__btn--pdf {
+  --file: #e04848;
+}
+@media (max-width: 760px) {
+  .console .evd .evd__tools .evd__export {
+    flex: none;
+  }
+}
+
+/* the event detail on a phone (21 Dec 2026). With the event strip gone the head card led the pane right
+   under the floating instrument-status bar, which covered the place and time: on a phone the pane now
+   opens below that bar, and the place may take two lines. The ✕ moves from the head's middle to its top-right corner, level with the
+   medallion, and only the identity row keeps clear of it; the identity drops its 330px floor so it fits
+   the card instead of running under the button, and the facts row below takes the full width */
+@media (max-width: 760px) {
+  /* the capsule's `translate` (it slides with the side panes on wider screens) made it the containing block
+     of the status strip, so the strip that should span the navbar was boxed into the capsule's 197px and its
+     chips spilled past the screen, scrolling the whole console sideways when a control took focus. On a
+     phone the capsule never slides, so it drops the translate and the strip spans the navbar again */
+  .console .navhub {
+    translate: none;
+  }
+  /* with the strip at full width the five named chips still needed 406px of 351px, so a phone follows the
+     compact rule wider screens use: watch and alarm keep their name while they hold instruments, normal,
+     offline and an empty level show dot and count (each chip's aria-label still names it) */
+  .console .navhub:not(.is-searching) .hstats__lv:not(.hstats__all):not(:is([data-lv="watch"], [data-lv="alarm"]).is-on) .hstats__lbl {
+    max-width: 0;
+    opacity: 0;
+  }
+  .console .navhub:not(.is-searching) .hstats__lv:not(.hstats__all):not(:is([data-lv="watch"], [data-lv="alarm"]).is-on) {
+    gap: 0;
+  }
+  .console .evd {
+    top: calc(var(--nav-h) + 58px);
+  }
+  .console .evd .evd__card .evd__head.evd__head--v5 {
+    padding-right: 12px;
+  }
+  .console .evd .evd__head--v5 .evd__tline h2 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+  .console .evd .evd__head--v5 .evd__id {
+    min-width: 0;
+    padding-right: 46px;
+  }
+  .console .evd .evd__card .evd__head--v5 .evd__close {
+    top: 8px;
+    bottom: auto;
+    right: 8px;
+    margin: 0;
+  }
+}
+
+/* the event brief on the capsule's centre line (user, 21 Dec 2026: "กล่องรายละเอียดด้านล่าง ... เยื้องกับแถบสเตตัส
+   เครื่องวัดข้างบน ... ให้อยู่กึ่งกลางของกันและกัน", "ถ้าเปิดเมนูมามันก็จะเบี้ยวอีก"). Console measures one axis for
+   both, the middle of the free map between the event column and the right-hand pane or the map controls
+   (--eb-axis), and how far either side the brief may reach (--eb-half, 20px clear of each). The brief centres
+   on it, up to 940px wide ("เพิ่มจากก่อนหน้านิดเดียวพอ"), so it sits under the capsule with matching room either
+   side whether the pane is open or not. Never narrower than 560px (the controls wrap to a second line below 760px), and never closer to the list than --eb-lo */
+@media (min-width: 1101px) {
+  .console:has(#tool-panel) .ebrief,
+  .console:not(:has(#tool-panel)) .ebrief {
+    --eb-w2: max(560px, min(940px, calc(2 * var(--eb-half, 450px))));
+    left: max(var(--eb-lo), calc(var(--eb-axis, 50%) - var(--eb-w2) / 2));
+    width: var(--eb-w2);
+  }
+}
+
+/* a larger symbol key (user, 21 Dec 2026: "ขยายสัญลักษณ์บนแผนที่ ... ป๊อปอัพให้ใหญ่กว่านี้หน่อย ตอนนี้มันอ่านไม่ค่อย
+   ชัดเจน"): about a quarter larger throughout. Names 16.5px (were 13.5), notes 14.5, group headings 14 and the
+   title 17; every row 46px with its badge in a 44×40 box (badges 44px, the earthquake disc 46), so the key's
+   symbols read at the size they are recognised on the map from a step back */
+@media (min-width: 761px) {
+  .console .symdock {
+    min-width: 290px;
+    max-width: 380px;
+  }
+}
+.console .symdock__head {
+  padding: 12px 10px 10px 18px;
+}
+.console .symdock__head h3 {
+  font-size: 17px;
+}
+.console .symdock__close {
+  width: 34px;
+  height: 34px;
+}
+.console .symdock__close svg {
+  width: 17px;
+  height: 17px;
+}
+.console .symdock__body {
+  padding: 0 12px 12px;
+}
+.console .symdock .skey {
+  gap: 10px;
+}
+.console .symdock .skey__sec {
+  padding: 12px 14px 10px;
+}
+.console .symdock .skey__sec h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.console .symdock .skey__row {
+  gap: 12px;
+  min-height: 46px;
+  font-size: 16.5px;
+}
+.console .symdock .skey__dim {
+  font-size: 14.5px;
+}
+.console .symdock .skey__sw {
+  width: 44px;
+  height: 40px;
+}
+.console .symdock .skey__sw .sym--img {
+  width: 44px;
+}
+.console .symdock .skey__sw .sym--img.sym--quake {
+  left: -1px;
+  top: -3px;
+  width: 46px;
+}
+
+/* the mouse hint's countdown (user, 21 Dec 2026): the symbol key's draining hairline along the hint's foot,
+   inset to its rounded corners; pointing at the hint holds it */
+.console .mh__bar {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 0;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px 3px 0 0;
+  background: rgb(255 255 255 / 0.14);
+}
+.console .mh__bar i {
+  display: block;
+  height: 100%;
+  background: #5aa9ec;
+  transform-origin: left;
+  animation: symdock-count linear forwards;
+}
+.console .mh:hover .mh__bar i {
+  animation-play-state: paused;
+}
+/* reduced motion cuts every animation to 0.01ms, which would fold the hint at once: the countdown keeps its
+   5 s (a bar draining in place, no travel) */
+@media (prefers-reduced-motion: reduce) {
+  .console .mh__bar i {
+    animation-duration: 5s !important;
+  }
+}
+
+/* the spectrum tab, every affected station as its own line (user, 21 Dec 2026, after poc-fdsn): one compact
+   chart (236 units tall in a 760 wide box, was 300) on a white card. The lines are quiet ink; the one under the
+   pointer turns RID blue with dots at 0.2 and 1 s, and the head names it */
+.console .evd .sc {
+  margin: 0;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+  background: var(--c-surface);
+}
+.console .evd .sc__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  margin-bottom: 4px;
+}
+.console .evd .sc__who {
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--c-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .evd .sc__who b {
+  color: var(--c-ink);
+  font-weight: 700;
+}
+.console .evd .sc__who b:first-child {
+  color: var(--c-blue);
+}
+.console .evd .sc__hint {
+  color: var(--c-ink-3);
+}
+.console .evd .sc__scale {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--c-ink-3);
+}
+.console .evd .sc__scale > span {
+  margin-right: 6px;
+}
+.console .evd .sc__scale button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--c-ink-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.console .evd .sc__scale button[aria-checked="true"] {
+  border-color: var(--c-blue);
+  background: var(--c-blue);
+  color: #fff;
+}
+.console .evd .sc__scale button:focus-visible,
+.console .evd .sc__svg:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
+}
+.console .evd .sc__svg {
+  display: block;
+  width: 100%;
+  max-height: 300px;
+  border-radius: 6px;
+}
+.console .evd .sc__grid {
+  stroke: var(--c-line);
+}
+.console .evd .sc__tick {
+  font-size: 11px;
+  fill: var(--c-ink-3);
+}
+.console .evd .sc__axis {
+  font-size: 12px;
+  fill: var(--c-ink-3);
+}
+.console .evd .sc__note {
+  font-size: 11px;
+  fill: var(--c-ink-3);
+}
+.console .evd .sc__mark {
+  stroke: var(--c-ink-3);
+  stroke-dasharray: 4 4;
+}
+.console .evd .sc__weak {
+  fill: rgb(var(--rgb-ink) / 0.05);
+}
+.console .evd .sc__line {
+  fill: none;
+  stroke: rgb(var(--rgb-ink) / 0.42);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.console .evd .sc__line--hot {
+  stroke: var(--c-blue);
+  stroke-width: 2.6;
+}
+.console .evd .sc__dot {
+  fill: var(--c-surface);
+  stroke: var(--c-blue);
+  stroke-width: 2;
+}
+.console .evd .sc__key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--c-ink-3);
+}
+.console .evd .sc__key i {
+  width: 18px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgb(var(--rgb-ink) / 0.42);
+}

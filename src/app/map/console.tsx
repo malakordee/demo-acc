@@ -158,7 +158,8 @@ export function Console() {
     globe: true,
     focus: true,
   });
-  const [tool, setTool] = useState<ToolId | null>("criteria");
+  // the tool panel starts closed: the criteria panel no longer opens on first load (user, 21 Dec 2026)
+  const [tool, setTool] = useState<ToolId | null>(null);
   const [range, setRange] = useState<Range>(DEFAULT_RANGE);
   const [minMag, setMinMag] = useState(0);
   const [days, setDays] = useState<Days | null>(null);
@@ -236,9 +237,6 @@ export function Console() {
     const size = () => setVw(window.innerWidth);
     sync();
     size();
-    if (window.innerWidth <= 760) {
-      setTool(null);
-    } else if (window.innerWidth <= NARROW) setTool(null);
     rm.addEventListener("change", sync);
     window.addEventListener("resize", size);
     return () => {
@@ -376,10 +374,23 @@ export function Console() {
       if (!nav || !hub || !col || host.clientWidth <= 760) {
         host.style.removeProperty("--hub-dx");
         host.style.removeProperty("--eb-axis");
+        host.style.removeProperty("--eb-half");
         return;
       }
-      // with the right-hand pane closed, both sit in the middle of the screen (user, 15 Dec 2026)
-      const axis = pane ? (col.offsetLeft + col.offsetWidth + pane.offsetLeft) / 2 : host.clientWidth / 2;
+      // the capsule stays in the middle of the screen whether the right-hand pane is open or not (user,
+      // 21 Dec 2026: "แท็บข้างบน พอเลื่อนแล้วมันดูแปลกๆ ให้ฟิกไว้ตรงกลางเหมือนเดิม"), and the brief centres on
+      // the same line ("ให้อยู่กึ่งกลางของกันและกัน", "ถ้าเปิดเมนูมามันก็จะเบี้ยวอีก"), as wide as the room
+      // between the event column and the pane, or the map controls, allows on both sides of it
+      const colR = col.offsetLeft + col.offsetWidth;
+      const ctl = host.querySelector<HTMLElement>(".mapctl");
+      const right = pane
+        ? pane.offsetLeft
+        : ctl
+          ? ctl.getBoundingClientRect().left - host.getBoundingClientRect().left
+          : host.clientWidth;
+      // a little right of the screen's middle (user, 21 Dec 2026: "แท็บด้านบนกับรายละเอียดด้านล่าง ทั้งคู่ขยับ
+      // ขวาอีกนิดนึง"), toward the map's open middle past the event column
+      const axis = host.clientWidth / 2 + 40;
       const half = hub.offsetWidth / 2;
       const home = nav.offsetLeft + hub.offsetLeft + half;
       const brand = host.querySelector<HTMLElement>(".nav .brand");
@@ -389,6 +400,9 @@ export function Console() {
       const at = Math.round(Math.min(Math.max(axis, lo), Math.max(lo, hi)));
       host.style.setProperty("--hub-dx", `${at - Math.round(home)}px`);
       host.style.setProperty("--eb-axis", `${at}px`);
+      // how far the brief may reach either side of that line and keep 20px clear of the column and of the
+      // pane or controls; CSS caps it at 940px wide
+      host.style.setProperty("--eb-half", `${Math.max(0, Math.round(Math.min(at - colR, right - at) - 20))}px`);
     };
     sync();
     const ro = new ResizeObserver(sync);
@@ -539,24 +553,6 @@ export function Console() {
       {evOpen && quake && (
         <EventDetail
           q={quake}
-          events={quakes}
-          filter={{
-            scope: filterScope(range, days, minMag),
-            on: days !== null || range !== DEFAULT_RANGE || minMag > 0,
-            panel: (close) => (
-              <EventFilterBody
-                range={range}
-                setRange={setRange}
-                days={days}
-                setDays={setDays}
-                minMag={minMag}
-                setMinMag={setMinMag}
-                count={quakes.length}
-                onClose={close}
-              />
-            ),
-          }}
-          onPick={selectQuake}
           onClose={() => setEvOpen(false)}
           onSelectSite={selectSite}
         />
@@ -1513,15 +1509,9 @@ const ORDER: Record<Order, { label: string; short: string; cmp(a: Quake, b: Quak
   depth: { label: "ตื้นสุด", short: "ความลึกตื้นสุด", cmp: (a, b) => a.depthKm - b.depthKm || b.mag - a.mag },
 };
 
-/** what the event filter shows, for a button that names it: the window, then any magnitude floor */
-function filterScope(range: Range, days: Days | null, minMag: number) {
-  return `${days ? daysText(days) : RANGE_TEXT[range]}${minMag > 0 ? ` M${minMag}+` : ""}`;
-}
-
 /**
  * The event filter's panel: order (the list only), time window or a span of days, and a magnitude floor.
- * One body for the list's filter and the event detail's (user, 17 Dec 2026: "เพิ่มปุ่มเล็กๆให้ FIlter
- * เหมือนหน้าเเรก"), both setting the console's one filter.
+ * Used by the list's filter (the event detail no longer carries one: user, 21 Dec 2026).
  */
 function EventFilterBody(props: {
   range: Range;
@@ -2303,7 +2293,10 @@ function EventBrief({
       .sort((a, b) => a.dist - b.dist);
     // one time axis for all rows, in seconds after the origin: the window shown runs from just before
     // the first P to the end of the last coda (far events would otherwise spend most of it on silence)
-    const t0 = Math.floor(Math.max(0, Math.min(...top.map((x) => x.tp)) - 6) / 5) * 5;
+    // when the first P comes within 6 s, the window opens 3 s before the origin so its line sits inside the
+    // trace, not on the row's edge (user, 21 Dec 2026: "เส้นเกิดเหตุหายไป")
+    const lead = Math.min(...top.map((x) => x.tp)) - 6;
+    const t0 = lead < 5 ? -3 : Math.floor(lead / 5) * 5;
     const t1 = Math.ceil((Math.max(...top.map((x) => x.ts)) + 2.2 * (4 + q.mag)) / 5) * 5;
     const span = t1 - t0;
     // The waves scroll like a live recorder (Earthworm Wave Viewer's auto-scroll; user, 15 Dec 2026):
@@ -2513,6 +2506,8 @@ function EventBrief({
                         ))}
                         <polyline points={r.pts} vectorEffect="non-scaling-stroke" />
                       </svg>
+                      {/* the origin as a full-height line on every row, as in the detail's traces (user, 21 Dec 2026) */}
+                      {d.t0 <= 0 && <i className="mk mk--o" style={{ left: `${d.XS(0)}%` }} />}
                       {r.marks.map((mk, n) => (
                         <i key={n} className={`mk mk--${mk.c}`} style={{ left: `${mk.at}%` }} />
                       ))}
@@ -3368,7 +3363,7 @@ function SitePanel({
 // เหมือนอุทกเหนือ แต่เอาไว้ด้านล่าง"). It waits for the opening flight to land, sits at the bottom of
 // the map, and goes for good on the first zoom or turn, on ✕, or after a while. An open event brief
 // or detail takes the bottom over, so the hint steps aside meanwhile without counting as dismissed.
-const HINT_MS = 12000;
+const HINT_MS = 5000; // 5 s, then it folds into its button (user, 21 Dec 2026: "ให้ 5 วิพอ แล้วก็ซ่อนเข้าไป")
 function HintMouse({ press }: { press: "wheel" | "right" }) {
   return (
     <svg className={`mh__mouse is-${press}`} viewBox="0 0 40 56" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true">
@@ -3419,14 +3414,8 @@ function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reo
       );
     };
   }, []);
-  // the symbol key leaving on its own takes the landing hint with it
-  useEffect(() => {
-    const onDock = () => {
-      if (auto.current) fold();
-    };
-    window.addEventListener("ewim:symdock-dock", onDock);
-    return () => window.removeEventListener("ewim:symdock-dock", onDock);
-  }, [fold]);
+  // the hint keeps its own time: it no longer leaves together with the symbol key (user, 21 Dec 2026:
+  // "ให้ 5 วิพอ แล้วก็ซ่อนเข้าไป ไม่ต้องไปพร้อมกับเกณฑ์กับสัญลักษณ์บนแผนที่")
   // in again from the button
   useLayoutEffect(() => {
     if (!reopen) return;
@@ -3476,12 +3465,12 @@ function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reo
     const onDown = (e: MouseEvent) => {
       if (e.button === 2 || e.ctrlKey) done();
     };
-    const t = setTimeout(done, HINT_MS);
+    // the 5 s run on the countdown bar under the hint (its animationend folds it), so pointing at the hint
+    // holds it as it holds the symbol key
     stage?.addEventListener("wheel", done, { passive: true });
     stage?.addEventListener("mousedown", onDown);
     stage?.addEventListener("touchstart", done, { passive: true });
     return () => {
-      clearTimeout(t);
       stage?.removeEventListener("wheel", done);
       stage?.removeEventListener("mousedown", onDown);
       stage?.removeEventListener("touchstart", done);
@@ -3556,6 +3545,13 @@ function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reo
       <button type="button" className="mh__ok" aria-label="เก็บคำแนะนำเข้าปุ่ม" onClick={fold}>
         <Icon name="close" />
       </button>
+      {/* a countdown under the hint, as on the symbol key (user, 21 Dec 2026: "ให้มีหลอดข้างใต้โหลด 5 วิ
+          เหมือนตัวป๊อปอัพสัญลักษณ์"); it starts when the hint is on screen */}
+      {on && state === "show" && (
+        <div className="mh__bar" aria-hidden="true">
+          <i style={{ animationDuration: `${HINT_MS}ms` }} onAnimationEnd={fold} />
+        </div>
+      )}
     </div>
   );
 }
@@ -3565,7 +3561,7 @@ function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reo
 // lands it stands beside the controls for a few seconds with a countdown (hover holds it), then shrinks
 // and flies into the button; the button opens it again from where it sits, and ✕, a click outside or
 // Esc sends it back in.
-const SYMKEY_HOLD_MS = 4500;
+const SYMKEY_HOLD_MS = 10000; // 4.5 s was too short to read (user, 21 Dec 2026: "เพิ่มเวลา popup สัญลักษณ์")
 const symkeyStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function towardBtn(card: DOMRect, btn: DOMRect) {
   return {
@@ -3637,7 +3633,11 @@ function SymbolDock() {
     // up top, level with the right-hand pane's head (user, 17 Dec 2026: "สัญลักษณ์เลื่อนขึ้นบน"), clear of
     // the mouse hint at the foot of the map
     const top = (pane?.top ?? rail?.top ?? b.top) - box.top;
-    setAt({ right: box.right - edge, top: Math.max(16, top) });
+    // beside the button alone, the larger key (21 Dec 2026) would run past the foot of a short screen
+    // from the button's top, so there it stands on the controls' foot instead
+    const ctl = btn.closest<HTMLElement>(".mapctl")?.getBoundingClientRect();
+    if (!pane && !rail && ctl) setAt({ right: box.right - edge, bottom: Math.max(16, box.bottom - ctl.bottom) });
+    else setAt({ right: box.right - edge, top: Math.max(16, top) });
   }, []);
 
   useEffect(() => {
