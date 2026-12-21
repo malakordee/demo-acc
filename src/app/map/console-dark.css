@@ -127,6 +127,27 @@
 .console[data-theme="dark"] .qfilter :is(.rcal__nav:disabled, .rcal__day:disabled) {
   color: color-mix(in srgb, var(--c-ink-2) 40%, transparent);
 }
+/* the picked span on the dark card (user, 21 Dec 2026, screenshot): the light theme's near-white band and
+   hover glared under pale text; the band is now a translucent blue with light-blue numbers, both ends the
+   deep fill with white, and a plain hover a faint lift */
+.console[data-theme="dark"] .qfilter .rcal__day:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-ink) 9%, transparent);
+}
+.console[data-theme="dark"] .qfilter .rcal__day.has-ev:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-blue) 24%, transparent);
+}
+.console[data-theme="dark"] .qfilter .rcal__day.is-in {
+  background: color-mix(in srgb, var(--c-blue) 22%, transparent);
+  color: var(--c-blue);
+}
+.console[data-theme="dark"] .qfilter .rcal__day.is-in:not(.is-from, .is-to, .is-anchor):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-blue) 32%, transparent);
+}
+.console[data-theme="dark"] .qfilter .rcal__day:is(.is-from, .is-to, .is-anchor),
+.console[data-theme="dark"] .qfilter .rcal__day:is(.is-from, .is-to, .is-anchor):hover:not(:disabled) {
+  background: var(--c-blue-fill);
+  color: #fff;
+}
 .console[data-theme="dark"] :is(.ebrief__more, .pill--primary, .evd__seg [aria-checked="true"], .seg button[aria-checked="true"]):hover {
   background: var(--c-blue-fill-hover);
 }

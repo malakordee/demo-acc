@@ -6382,6 +6382,14 @@ button.qcard:hover .qcard__mag {
   font-size: 12px;
   text-align: left;
 }
+/* the day-hover rule outranks the span's own fills, so a hovered end turned pale under white text and a
+   hovered day in the span lost its band: both keep their fill under the pointer */
+.console .qfilter .rcal__day:is(.is-from, .is-to, .is-anchor):hover:not(:disabled) {
+  background: var(--c-blue);
+}
+.console .qfilter .rcal__day.is-in:not(.is-from, .is-to, .is-anchor):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-blue) 22%, #fff);
+}
 /* month and year pickers (user, 21 Dec 2026): the header's month and year are buttons that open a
    3 × 4 grid, so an event years back is three clicks away; a cell holding events takes the same pale
    blue as an event day, the month or year on show is solid blue, and this month/year carries the ring */
