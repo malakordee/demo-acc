@@ -102,6 +102,9 @@ function draw(
   // offline: the same silhouette, hollow (white face, grey edge and glyph), as ShakeMap and Grillo
   // draw a station without data, so it never reads as a status colour
   hollow = false,
+  // the contact shadow on the ground; off for the picked badge, which rises off the map and would carry its
+  // shadow up with it (user, 21 Dec 2026: "เงาของสัญลักษณ์ที่มันลอยขึ้นลงอยู่เอาออกด้วย")
+  ground = true,
 ): ImageData {
   const px = 2;
   const neck = pole > 0 ? pole : 0;
@@ -115,13 +118,15 @@ function draw(
   const groundY = H - FOOT / 2 - 1;
 
   // contact shadow on the ground
-  const sh = g.createRadialGradient(cx, groundY, 0, cx, groundY, 9);
-  sh.addColorStop(0, "rgba(6, 16, 28, 0.42)");
-  sh.addColorStop(1, "rgba(6, 16, 28, 0)");
-  g.fillStyle = sh;
-  g.beginPath();
-  g.ellipse(cx, groundY, 9, 3.2, 0, 0, Math.PI * 2);
-  g.fill();
+  if (ground) {
+    const sh = g.createRadialGradient(cx, groundY, 0, cx, groundY, 9);
+    sh.addColorStop(0, "rgba(6, 16, 28, 0.42)");
+    sh.addColorStop(1, "rgba(6, 16, 28, 0)");
+    g.fillStyle = sh;
+    g.beginPath();
+    g.ellipse(cx, groundY, 9, 3.2, 0, 0, Math.PI * 2);
+    g.fill();
+  }
 
   // the pole: a shaded cylinder from under the badge down to the ground (none when pole is 0)
   if (pole > 0) {
@@ -272,6 +277,9 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
           // offline is a solid grey badge like the other levels (user, 17 Dec 2026: "ทำไมออฟไลน์ ไม่เป็นพื้นหลังเทา"):
           // the hollow version tried the same day melted into the light map
           map.addImage(id, draw(kind, col[lv], col.ring, h, lv === "watch" ? WATCH_INK : "#ffffff"), { pixelRatio: 2 });
+        // the risen copy of a picked badge: no pole, no contact shadow
+        if (i === 0 && !map.hasImage(`${id}-lift`))
+          map.addImage(`${id}-lift`, draw(kind, col[lv], col.ring, 0, lv === "watch" ? WATCH_INK : "#ffffff", false, false), { pixelRatio: 2 });
       });
   // the selected epicentre takes its magnitude class colour (index = class)
   MAG_CLASSES.forEach((m, i) => {

@@ -811,6 +811,8 @@ const siteIcon = (theme: Theme, poles: boolean) => {
   void POLE_ZOOM;
   return img("0") as unknown as string;
 };
+// the picked badge as it rises: the same badge with no contact shadow (site-icons.ts), so no shadow floats with it
+const liftIcon = (theme: Theme) => ["concat", `sym-${theme}-`, ["get", "cls"], "-", ["get", "level"], "-0-lift"] as unknown as string;
 
 function readingFC(rs: Reading[]) {
   return {
@@ -1480,7 +1482,7 @@ export function MapView(props: {
         source: "sites",
         maxzoom: SITE_ZOOM,
         filter: none,
-        layout: { ...Object.fromEntries((["icon-image", "icon-size", "icon-pitch-alignment", "icon-anchor", "icon-offset"] as const).map((k) => [k, map.getLayoutProperty("site-icon", k)])), "icon-size": scaleSize(map.getLayoutProperty("site-icon", "icon-size"), SEL_SCALE), "icon-allow-overlap": true, "icon-ignore-placement": true },
+        layout: { ...Object.fromEntries((["icon-image", "icon-size", "icon-pitch-alignment", "icon-anchor", "icon-offset"] as const).map((k) => [k, map.getLayoutProperty("site-icon", k)])), "icon-image": liftIcon(latest.current.theme), "icon-size": scaleSize(map.getLayoutProperty("site-icon", "icon-size"), SEL_SCALE), "icon-allow-overlap": true, "icon-ignore-placement": true },
         paint: { "icon-translate": [0, 0], "icon-translate-anchor": "viewport" },
       }, "quake-epi");
 
@@ -2021,7 +2023,8 @@ export function MapView(props: {
     }
     map.setPaintProperty("ins-dot", "circle-color", ["match", ["get", "level"], "alarm", p.alarm, "watch", p.watch, "offline", "rgba(0,0,0,0)", p.normal]);
     map.setPaintProperty("ins-dot", "circle-stroke-color", ["match", ["get", "level"], "offline", p.offline, p.stroke]);
-    for (const id of [...SITE_ICON_LAYERS, "sel-lift-sites"]) map.setLayoutProperty(id, "icon-image", siteIcon(theme, latest.current.layers.columns));
+    for (const id of SITE_ICON_LAYERS) map.setLayoutProperty(id, "icon-image", siteIcon(theme, latest.current.layers.columns));
+    map.setLayoutProperty("sel-lift-sites", "icon-image", liftIcon(theme));
     map.setLayoutProperty("site-cluster", "icon-image", clusterIcon(theme));
     map.setLayoutProperty("quake-epi", "icon-image", quakeIcon(theme, false));
     map.setLayoutProperty("quake-mark", "icon-image", quakeIcon(theme));
@@ -2057,7 +2060,7 @@ export function MapView(props: {
     vis("icold-line", layers.icold);
     // the 3D pins carry the PGA as their pole; the per-instrument extrusions stay off
     vis("columns", false);
-    for (const id of [...SITE_ICON_LAYERS, "sel-lift-sites"]) map.setLayoutProperty(id, "icon-image", siteIcon(theme, layers.columns));
+    for (const id of SITE_ICON_LAYERS) map.setLayoutProperty(id, "icon-image", siteIcon(theme, layers.columns));
     vis("focus-mask", layers.focus);
     vis("land-outside", layers.focus);
     vis("land-lo", layers.focus);
