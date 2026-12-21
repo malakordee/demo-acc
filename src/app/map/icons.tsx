@@ -32,6 +32,10 @@ const paths = {
   depth: "M12 4v13m0 0-4-4m4 4 4-4M5 20h14",
   wave: "M2 12h3l2-6 3 12 3-15 3 15 2-6h4",
   dam: "M3 20h18M5 20V9l4-3h6l4 3v11M9 20v-6h6v6",
+  // PGA per station: bars of differing height on a base line, the tallest marked (event detail tab)
+  bars: "M4 20h16M6.5 20v-6M11 20V9M15.5 20v-8.5M19.5 20v-4M11 5.5v.01",
+  // response spectrum: one curve rising to a peak and falling away, over its axes (event detail tab)
+  spectrum: "M3.5 3.5v17h17M6 17c2.2 0 2.8-10 5.5-10S14.5 15 20 15.5",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-5v-4.5M12 8h.01",
   mouse: "M12 3a6 6 0 0 0-6 6v6a6 6 0 0 0 12 0V9a6 6 0 0 0-6-6ZM12 7v3",
   shapes:

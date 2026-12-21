@@ -7269,7 +7269,115 @@ button.qcard:hover:not(.is-sel) {
 .evd__link:hover {
   text-decoration-color: currentColor;
 }
-.evd__tabs,
+/* Event detail tabs v2 (user, 21 Dec 2026: "อย่าใส่พื้นหลังที่ใหญ่ ... เพิ่มให้มันมีสีสันหน่อย"): no filled
+   pill. Each tab has a small icon disc in its own colour, taken from what the tab shows: the trace's
+   seismic blue, magnitude amber for the dams' result, the PGA mark's magenta, the P mark's green for
+   the spectrum. The picked tab fills its disc and sits on a 3px underline in that colour; the label
+   stays ink so it holds 4.5:1 in both themes. */
+.evd__tabs {
+  --tab-wave: var(--c-seis);
+  --tab-dams: color-mix(in oklab, var(--c-m3) 80%, #5a2a00);
+  --tab-pga: var(--rs-pga, #c2189b);
+  --tab-spec: var(--rs-p, #0b8a4c);
+  display: inline-flex;
+  gap: 4px;
+  padding: 0;
+  border-bottom: 1px solid var(--c-line);
+}
+.evd__tabs button {
+  --tab-c: var(--tab-wave);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 12px 0 6px;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--c-ink-2);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.evd__tabs [data-tab="dams"] {
+  --tab-c: var(--tab-dams);
+}
+.evd__tabs [data-tab="pga"] {
+  --tab-c: var(--tab-pga);
+}
+.evd__tabs [data-tab="spec"] {
+  --tab-c: var(--tab-spec);
+}
+.evd__tabico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tab-c) 14%, transparent);
+  color: var(--tab-c);
+  transition:
+    background 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    color 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.evd__tabico svg {
+  width: 15px;
+  height: 15px;
+}
+/* the underline: drawn under every tab, shown faint on hover and full under the picked one */
+.evd__tabs button::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 2px 2px 0 0;
+  background: var(--tab-c);
+  opacity: 0;
+  transform: scaleX(0.4);
+  transition:
+    opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.evd__tabs button:hover {
+  color: var(--c-ink);
+}
+.evd__tabs button:hover::after {
+  opacity: 0.35;
+  transform: none;
+}
+.evd__tabs button:not([aria-selected="true"]):hover .evd__tabico {
+  background: color-mix(in srgb, var(--tab-c) 22%, transparent);
+}
+.evd__tabs [aria-selected="true"],
+.evd__tabs [aria-selected="true"]:hover {
+  color: var(--c-ink);
+  font-weight: 700;
+}
+.evd__tabs [aria-selected="true"]::after,
+.evd__tabs [aria-selected="true"]:hover::after {
+  opacity: 1;
+  transform: none;
+}
+.evd__tabs [aria-selected="true"] .evd__tabico {
+  background: var(--tab-c);
+  color: #fff;
+}
+.evd__tabs button:focus-visible {
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .evd__tabs button::after,
+  .evd__tabico {
+    transition: none;
+  }
+}
 .evd__seg {
   display: inline-flex;
   gap: 2px;
@@ -7277,7 +7385,6 @@ button.qcard:hover:not(.is-sel) {
   border-radius: 12px;
   background: #e6ebf1;
 }
-.evd__tabs button,
 .evd__seg button {
   height: 36px;
   padding: 0 16px;
@@ -7294,13 +7401,10 @@ button.qcard:hover:not(.is-sel) {
     background 0.15s,
     color 0.15s;
 }
-.evd__tabs button:hover,
 .evd__seg button:hover {
   color: var(--c-blue);
 }
-.evd__tabs [aria-selected="true"],
 .evd__seg [aria-checked="true"],
-.evd__tabs [aria-selected="true"]:hover,
 .evd__seg [aria-checked="true"]:hover {
   background: var(--c-blue);
   color: #fff;
@@ -8595,6 +8699,11 @@ button.qcard:hover:not(.is-sel) {
     overflow-x: auto;
     max-width: 100%;
     scrollbar-width: none;
+    /* audit (21 Dec 2026): the strip runs past a phone's width, so its right edge fades to show
+       there is more; the end padding lets the last tab scroll clear of the fade */
+    padding-inline-end: 28px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   }
   .evd__select {
     flex: 1 1 auto;

@@ -507,6 +507,7 @@ Sources: poc-fdsn (KB "EWIM: PoC FDSN ในเบราว์เซอร์") 
 **Event detail v2 (user, 13 Dec 2026)**
 
 - **Tabs.** ภาพคลื่น is the first tab and the default. Arrow keys, Home and End move between tabs.
+  - v2 (user, 21 Dec 2026: "อย่าใส่พื้นหลังที่ใหญ่ ... เพิ่มให้มันมีสีสันหน่อย"): no filled pill or blue block. The strip sits on a 1px hairline; each tab is a 26px icon disc plus its label. Each tab has its own colour, taken from what it shows: ภาพคลื่น seismic blue (the trace), ผลรายเขื่อน magnitude amber (`--c-m3`, darkened in light), PGA รายสถานี the PGA mark's magenta (`--rs-pga`), สเปกตรัม the P mark's green (`--rs-p`). At rest the disc is a 14% tint with the icon in colour. The picked tab fills its disc (white glyph in light, dark glyph in dark), sets the label bold ink, and sits on a 3px underline in its colour. Hover shows the underline at 35%. Labels stay ink, never coloured, so they hold 4.5:1. Dark uses `--c-m3` for the dams tab, not `--c-m2`, which reads as the เฝ้าระวัง yellow. On a phone the strip scrolls and its right edge fades.
 - **Head.** There is no colour band. The head and the facts strip form one white card.
   - Top: the medallion (dark 1.5px ring with a halo in the magnitude colour), the place, the date in RID blue, a time-ago pill, and depth and epicentre tags.
   - Under a hairline: magnitude type, source, event id and last update, in a four-column row.

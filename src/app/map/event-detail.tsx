@@ -31,14 +31,16 @@ import {
   type PgaDef,
   type StationRecord,
 } from "@/lib/ewim-record";
-import { Icon, LevelGlyph } from "./icons";
+import { Icon, LevelGlyph, type IconName } from "./icons";
 
 type Tab = "dams" | "wave" | "pga" | "spec";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "wave", label: "ภาพคลื่น" },
-  { id: "dams", label: "ผลรายเขื่อน" },
-  { id: "pga", label: "PGA รายสถานี" },
-  { id: "spec", label: "สเปกตรัม" },
+// Each tab carries a small icon in its own colour (user, 21 Dec 2026: "อย่าใส่พื้นหลังที่ใหญ่ ...
+// เพิ่มให้มันมีสีสันหน่อย"); the colours live in console.css under .evd__tabs [data-tab].
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "wave", label: "ภาพคลื่น", icon: "wave" },
+  { id: "dams", label: "ผลรายเขื่อน", icon: "dam" },
+  { id: "pga", label: "PGA รายสถานี", icon: "bars" },
+  { id: "spec", label: "สเปกตรัม", icon: "spectrum" },
 ];
 const DEF_TEXT: Record<PgaDef, string> = {
   max: "แนวราบที่มากกว่า (N/E)",
@@ -339,8 +341,12 @@ export function EventDetail({
               aria-selected={tab === t.id}
               tabIndex={tab === t.id ? 0 : -1}
               aria-controls="evd-panel"
+              data-tab={t.id}
               onClick={() => setTab(t.id)}
             >
+              <span className="evd__tabico" aria-hidden="true">
+                <Icon name={t.icon} />
+              </span>
               {t.label}
             </button>
           ))}

@@ -107,7 +107,6 @@
     .spanel__back,
     .evback:hover,
     .evd__seg [aria-checked="true"],
-    .evd__tabs [aria-selected="true"],
     .fbtn[aria-expanded="true"],
     .fbtn__n,
     .rtile[aria-pressed="true"],
@@ -263,11 +262,19 @@
 .console[data-theme="dark"] :is(.evd__close, .evd__btn):hover {
   background: var(--c-raise);
 }
+/* event detail tabs: the light tab colours on the dark pane, so the picked disc takes a dark glyph
+   (white on #7fb2ef or #f07ad0 would fall near 2:1) */
 .console[data-theme="dark"] .evd__tabs {
-  background: var(--c-seg);
+  --tab-dams: var(--c-m3); /* not --c-m2: that reads as the เฝ้าระวัง yellow beside it */
 }
 .console[data-theme="dark"] .evd__tabs button:not([aria-selected="true"]) {
   color: var(--c-ink-2);
+}
+.console[data-theme="dark"] .evd__tabs button:not([aria-selected="true"]):hover {
+  color: var(--c-ink);
+}
+.console[data-theme="dark"] .evd__tabs [aria-selected="true"] .evd__tabico {
+  color: var(--c-surface);
 }
 .console[data-theme="dark"] .evd svg text {
   fill: var(--c-ink-3);
