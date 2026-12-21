@@ -15745,6 +15745,9 @@ button.qcard:hover:not(.is-sel) {
   bottom: 9px;
 }
 .console .evd .rs__d > em {
+  /* above the bracket: the ::after comes later in the box and painted its rule through the name
+     (user, 21 Dec 2026: "โดนเส้นทับเทคอยู่") */
+  z-index: 1;
   bottom: 3px;
   padding: 0 4px;
   border-radius: 3px;

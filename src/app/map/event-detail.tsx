@@ -1033,12 +1033,10 @@ export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def:
                         style={{ left: `${Math.max(0, X(r.dur[axis][0]))}%`, width: `${Math.min(100, X(r.dur[axis][1])) - Math.max(0, X(r.dur[axis][0]))}%` }}
                         title={`ช่วงสั่นแรง (D5-95) แกน ${axis} ${(r.dur[axis][1] - r.dur[axis][0]).toFixed(1)} วินาที: ${r.dur[axis][0].toFixed(1)}–${r.dur[axis][1].toFixed(1)} วินาทีหลังเกิดเหตุ`}
                       >
-                        {/* named once on the top row, like "เกิดเหตุ" (user, 18 Dec 2026: the shaded band read as unexplained),
+                        {/* named on every row (user, 21 Dec 2026: "ต้องแสดงทุกกราฟเลย"; it was the top row only),
                             set into the bracket's foot line so it no longer sits on the trace (user, 21 Dec 2026:
                             "ให้แสดงอยู่ที่เส้นด้านล่างของช่วงสั่นแรง" ... "ทางขวา"), at its right end; the brief shows it too */}
-                        {ri === 0 && (
-                          <em style={{ left: `${dNameAt(r)}px`, right: "auto" }}>ช่วงสั่นแรง</em>
-                        )}
+                        <em style={{ left: `${dNameAt(r)}px`, right: "auto" }}>ช่วงสั่นแรง</em>
                       </span>
                     )}
                     {r.gap && r.gap[1] > x0 && r.gap[0] < x1 && (
