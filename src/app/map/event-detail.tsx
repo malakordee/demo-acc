@@ -916,7 +916,11 @@ export function RecordSection({
   if (!recs.length) {
     return (
       <div className={`rs${mini ? " rs--mini" : ""}`}>
-        <p className="evd__empty">ไม่มีเครื่องวัดที่บันทึกเหตุการณ์นี้ได้ชัด</p>
+        {/* says why, in plain words (user, 22 Dec 2026: "แก้เทคให้สื่อความหมายได้ด้วย") */}
+        <div className="evd__empty rs__empty" role="status">
+          <b>ไม่มีคลื่นให้แสดง</b>
+          <span>เหตุการณ์นี้อยู่ไกลหรือเล็กเกินไป แรงสั่นที่ไปถึงเขื่อนเบากว่าเสียงรบกวนของเครื่องวัดทุกเครื่อง</span>
+        </div>
       </div>
     );
   }

@@ -2517,11 +2517,8 @@ function EventBrief({
         </figcaption>
         {/* .evd puts the detail's record-section styles in reach; .evd--embed drops the panel's own box */}
         <div className="evd evd--embed">
-          {felt.length ? (
-            <RecordSection key={q.id} recs={felt} def="max" mini={{ rows: BRIEF_ROWS, axis, filter, onPick: onSelectSite }} />
-          ) : (
-            <p className="evd__empty">ไม่มีเครื่องวัดที่บันทึกเหตุการณ์นี้ได้ชัด</p>
-          )}
+          {/* with no clear record the section shows its own plain-words reason, the same as the detail's */}
+          <RecordSection key={q.id} recs={felt} def="max" mini={{ rows: BRIEF_ROWS, axis, filter, onPick: onSelectSite }} />
         </div>
       </figure>
     </section>

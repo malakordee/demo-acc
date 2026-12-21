@@ -7753,6 +7753,23 @@ button.qcard:hover:not(.is-sel) {
   width: 13px;
   height: 13px;
 }
+/* no clear record: a short headline, then the reason in one plain line */
+.rs__empty {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.rs__empty b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--c-ink-2);
+}
+.rs__empty span {
+  max-width: 46ch;
+  font-size: 13px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
 /* the one group left on cannot be switched off */
 .rs__groups [aria-disabled="true"] {
   cursor: not-allowed;
