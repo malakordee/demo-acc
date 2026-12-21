@@ -377,15 +377,28 @@ export function icoldRadiusKm(mag: number): number {
 
 /** Simple attenuation relation for the demo: PGA in g. */
 export function pgaFor(q: Quake, lat: number, lng: number, amp = 1): number {
-  const log = modelLogPga(q, lat, lng);
-  if (!q.observed?.length) return Math.pow(10, log) * amp;
-  return Math.min(1.5, Math.pow(10, log + observedResidual(q, q.observed, lat, lng)) * amp);
+  if (!q.observed?.length) return Math.pow(10, simLogPga(q, lat, lng)) * amp;
+  return Math.min(1.5, Math.pow(10, modelLogPga(q, lat, lng) + observedResidual(q, q.observed, lat, lng)) * amp);
 }
 
 function modelLogPga(q: Quake, lat: number, lng: number) {
   const epi = distanceKm(q.lat, q.lng, lat, lng);
   const R = Math.sqrt(epi * epi + q.depthKm * q.depthKm);
   return -1.72 + 0.32 * q.mag - Math.log10(Math.max(R, 3)) - 0.0017 * R;
+}
+
+/** The simulated events' model: the same near field, but the anelastic term now depends on magnitude
+ *  (user, 21 Dec 2026, after poc-fdsn showed a real M4.1 in Myanmar on only a few stations: "ปรับให้สมจริง
+ *  ขึ้นหน่อย"). A small event's shaking is high-frequency and dies out fast with distance, so an M4–5 clears
+ *  the instruments' noise only out to about 100 km; a great event's long-period energy carries across the
+ *  country. The coefficient runs from 0.0060 per km at M4 to 0.0010 at M7.5 (it was 0.0017 for every size).
+ *  The real 2025 event keeps the old model, which its measured residuals were taken against. */
+function simLogPga(q: Quake, lat: number, lng: number) {
+  const epi = distanceKm(q.lat, q.lng, lat, lng);
+  const R = Math.sqrt(epi * epi + q.depthKm * q.depthKm);
+  const k = Math.min(1, Math.max(0, (q.mag - 4) / 3.5));
+  const c = 0.009 - 0.008 * k;
+  return -1.72 + 0.32 * q.mag - Math.log10(Math.max(R, 3)) - 0.0017 * R - (c - 0.0017) * Math.max(0, R - 30);
 }
 
 /** For a real event: how far the measured shaking sits above or below the model (log10), spread from the
