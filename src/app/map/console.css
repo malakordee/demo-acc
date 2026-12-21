@@ -14437,19 +14437,21 @@ button.qcard:hover:not(.is-sel) {
   gap: 22px;
 }
 .qcard {
-  padding-right: 50px;
+  padding-right: 54px;
 }
+/* a touch bigger again (user, 21 Dec 2026: "ปรับขนาดวงกลมขนาดให้ใหญ่ขึ้นนิดนึง"): 76 to 84px, still 1px inside
+   the 86px card, so the column keeps the air the roomier pass gave it */
 .qcard__mag {
-  width: 76px;
-  height: 76px;
-  right: -38px;
+  width: 84px;
+  height: 84px;
+  right: -42px;
   border-width: 3px;
 }
 .qcard__mag b {
-  font-size: 25px;
+  font-size: 28px;
 }
 .qcard__mag small {
-  font-size: 10px;
+  font-size: 11px;
 }
 .console .qcard.is-sel .qcard__mag {
   box-shadow:
@@ -14461,15 +14463,15 @@ button.qcard:hover:not(.is-sel) {
     gap: 16px;
   }
   .qcard {
-    padding-right: 40px;
+    padding-right: 44px;
   }
   .qcard__mag {
-    width: 62px;
-    height: 62px;
-    right: -31px;
+    width: 70px;
+    height: 70px;
+    right: -35px;
   }
   .qcard__mag b {
-    font-size: 21px;
+    font-size: 23px;
   }
 }
 
