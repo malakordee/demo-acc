@@ -14830,3 +14830,118 @@ button.qcard:hover:not(.is-sel) {
   border-radius: 1px;
   background: rgb(var(--rgb-ink) / 0.42);
 }
+
+/* the brief zooms and pans like the full detail's traces (user, 21 Dec 2026: "ทำให้เลื่อนดูได้เหมือนหน้า
+   รายละเอียดทั้งหมด"): a compact copy of its zoom group in the caption line (28px buttons on the segment grey),
+   and its thin scrollbar under the time axis while zoomed in */
+.console .ebrief__waves figcaption > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .ebrief__zoom {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  height: 32px;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--c-seg);
+}
+.console .ebrief__zoom button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--c-blue);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.console .ebrief__zoom button svg {
+  width: 15px;
+  height: 15px;
+}
+.console .ebrief__zoom button:hover:not(:disabled) {
+  background: var(--c-surface);
+}
+.console .ebrief__zoom button:disabled {
+  color: var(--c-ink-3);
+  opacity: 0.45;
+  cursor: default;
+}
+.console .ebrief__zoom button:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
+}
+.console .ebrief__zoom .ebrief__zoom-all {
+  display: inline-flex;
+  gap: 4px;
+  padding: 0 8px 0 6px;
+}
+.console .ebrief__range {
+  min-width: 92px;
+  padding: 0 3px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--c-ink-2);
+}
+.console .ebrief__waves:has(.ebrief__bar) .ebrief__range {
+  color: var(--c-blue);
+}
+.console .ebrief__bar {
+  overflow-x: auto;
+  overflow-y: hidden;
+  height: 10px;
+  margin: 6px 0 0 calc(var(--eb-site, 176px) + 12px);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-ink-3) 14%, transparent);
+}
+.console .ebrief__bar::-webkit-scrollbar {
+  height: 10px;
+}
+.console .ebrief__bar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.console .ebrief__bar::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-ink-3) 75%, transparent) padding-box;
+}
+.console .ebrief__bar::-webkit-scrollbar-thumb:hover,
+.console .ebrief__bar::-webkit-scrollbar-thumb:active {
+  background-color: var(--c-blue);
+}
+.console .ebrief__bar > div {
+  height: 1px;
+}
+@container ebrief (max-width: 760px) {
+  .console .ebrief__zoom-all span,
+  .console .ebrief__key {
+    display: none;
+  }
+}
+
+/* the place in the brief's head takes up to two lines instead of gliding (21 Dec 2026) */
+.console .ebrief__title h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  text-overflow: ellipsis;
+}
+.console .ebrief__title p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

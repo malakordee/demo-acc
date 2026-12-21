@@ -107,7 +107,10 @@ const DAY = 86_400_000;
 //  · maxBounds keeps panning around the region once the opening flight has landed;
 //  · HOME is the default view: Thailand whole with the neighbours around it, slightly tilted. The map
 //    opens on the whole globe and flies in to HOME (user's call, 12 Dec 2026); "มุมมองรวมประเทศไทย" returns there.
-const HOME: [[number, number], [number, number]] = [[94, 5], [108.5, 21]];
+// centred on Thailand's own box (97.34–105.64°E, 5.61–20.46°N), so with the criteria panel closed on load the
+// country sits in the middle of the open map between the event column and the controls (user, 21 Dec 2026:
+// "ให้แผนที่ประเทศไทยอยู่ตรงกลางๆพื้นที่ว่าง"); the box was 94–108.5°E, a quarter degree west of it
+const HOME: [[number, number], [number, number]] = [[94.24, 5.04], [108.74, 21.04]];
 const HOME_CAM = { pitch: 30, bearing: -6 };
 const WATCH: [[number, number], [number, number]] = [[91.5, -2.5], [109.5, 26.5]];
 const PAN_BOX: [[number, number], [number, number]] = [[80, -12], [121, 34]];

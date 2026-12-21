@@ -2291,29 +2291,19 @@ function EventBrief({
         return { ...x, ins, tp: R / 6.2, ts: R / 3.6 };
       })
       .sort((a, b) => a.dist - b.dist);
-    // one time axis for all rows, in seconds after the origin: the window shown runs from just before
-    // the first P to the end of the last coda (far events would otherwise spend most of it on silence)
-    // when the first P comes within 6 s, the window opens 3 s before the origin so its line sits inside the
-    // trace, not on the row's edge (user, 21 Dec 2026: "เส้นเกิดเหตุหายไป")
-    const lead = Math.min(...top.map((x) => x.tp)) - 6;
-    const t0 = lead < 5 ? -3 : Math.floor(lead / 5) * 5;
+    // one time axis for all rows, in seconds after the origin. It always opens 3 s before the origin, so the
+    // origin line and its "เกิดเหตุ" are on screen for every event, far ones included (user, 21 Dec 2026:
+    // "ไม่เห็นมี ... เส้นเกิดเหตุ"; the window used to start just before the first P), and runs to the end of
+    // the last coda; zoom and the scrollbar then move about inside it, as in the full detail
+    const t0 = -3;
     const t1 = Math.ceil((Math.max(...top.map((x) => x.ts)) + 2.2 * (4 + q.mag)) / 5) * 5;
-    const span = t1 - t0;
-    // The waves scroll like a live recorder (Earthworm Wave Viewer's auto-scroll; user, 15 Dec 2026):
-    // new time enters on the right and leaves on the left, nothing is wiped and redrawn. The record is
-    // one loop of the event, P seconds from the noise before the first P to the noise after the last
-    // coda, drawn twice side by side; sliding the pair left by exactly one loop joins without a seam.
-    const tEnd = Math.ceil((Math.max(...top.map((x) => x.ts)) + 3.4 * (4 + q.mag)) / 5) * 5;
-    const P = Math.max(span + 10, tEnd - t0);
-    const N = Math.round(P * BRIEF_HZ);
-    const XS = (t: number) => ((t - t0) / (2 * P)) * 100; // % across the two-loop strip
+    const N = Math.round((t1 - t0) * BRIEF_HZ) + 1;
     const ai = BRIEF_AXES.indexOf(axis);
     const fl = FILTERS.find((f) => f.id === filter)!;
-    const BUCKETS = 700; // per loop: a min and a max each, so every peak survives at any width
     const rows = top.map((x, ri) => {
       const start = Math.max(0, x.tp - 8);
-      const src = waveform(x.ins, q, Math.ceil(t0 + P - start) + 1, BRIEF_HZ).axes[ai].values;
-      // the quiet seconds before P set the noise that fills the gaps and the loop's join
+      const src = waveform(x.ins, q, Math.ceil(t1 - start) + 1, BRIEF_HZ).axes[ai].values;
+      // the quiet seconds before P set the noise that fills the time before the record starts
       const pre = src.slice(0, Math.max(10, Math.round((x.tp - start - 1) * BRIEF_HZ)));
       const rms = Math.sqrt(pre.reduce((a, b) => a + b * b, 0) / (pre.length || 1)) || 1e-6;
       let seed = (ri + 1) * 9301 + Math.round(q.mag * 100) + 7 + gen * 7919;
@@ -2322,81 +2312,121 @@ function EventBrief({
         return seed / 2147483647 - 0.5;
       };
       const raw = new Float32Array(N);
-      const fade = N * 0.86;
       for (let i = 0; i < N; i++) {
         const j = Math.round((t0 + i / BRIEF_HZ - start) * BRIEF_HZ);
-        const noise = rnd() * rms * 3.46;
-        let val = j >= 0 && j < src.length ? src[j] : noise;
-        // the last stretch eases into noise so the end of the loop meets its start
-        if (i > fade) {
-          const wgt = 0.5 + 0.5 * Math.cos((Math.PI * (i - fade)) / (N - fade));
-          val = val * wgt + noise * (1 - wgt);
-        }
+        const val = j >= 0 && j < src.length ? src[j] : rnd() * rms * 3.46;
         // each refresh brings a fresh reading: new sensor noise over the same event
         raw[i] = val + rnd() * rms * 1.7;
       }
-      // filtered three loops end to end, keeping the middle one: no start-up transient at the join
       let v: Float32Array;
-      if (fl.lo > 0) {
-        const tri = new Float32Array(N * 3);
-        tri.set(raw, 0);
-        tri.set(raw, N);
-        tri.set(raw, 2 * N);
-        v = bandpass(tri, BRIEF_HZ, fl.lo, Math.min(fl.hi, BRIEF_HZ * 0.45)).slice(N, 2 * N);
-      } else {
+      if (fl.lo > 0) v = bandpass(raw, BRIEF_HZ, fl.lo, Math.min(fl.hi, BRIEF_HZ * 0.45));
+      else {
         const mean = raw.reduce((a, b) => a + b, 0) / N;
         v = raw.map((y) => y - mean);
       }
       let k = 0;
       for (let i = 1; i < N; i++) if (Math.abs(v[i]) > Math.abs(v[k])) k = i;
-      const m = Math.abs(v[k]) || 1;
-      const loop: [number, number][] = [];
+      return { ...x, v, lv: levelFor(x.pga), pk: t0 + k / BRIEF_HZ };
+    });
+    return { rows, t0, t1, R: icoldRadiusKm(q.mag) };
+  }, [q, live, axis, filter, gen]);
+
+  // zoom and pan, as in the full detail's traces (user, 21 Dec 2026: "ทำให้เลื่อนดูได้เหมือนหน้ารายละเอียด
+  // ทั้งหมด"): the − + buttons zoom about the middle, ‹ › and the scrollbar under the axis pan, and a sideways
+  // swipe or Shift + wheel over the traces pans too. Traces are rebuilt for the window, so zooming in shows detail.
+  const [view, setView] = useState<[number, number] | null>(null);
+  useEffect(() => setView(null), [q.id]);
+  const full = d.t1 - d.t0;
+  const x0 = view ? view[0] : d.t0;
+  const x1 = view ? view[1] : d.t1;
+  const span = x1 - x0;
+  const MIN = 5;
+  const fit = (a: number, b: number): [number, number] => {
+    const w = Math.max(MIN, Math.min(b - a, full));
+    const st = Math.min(Math.max(a, d.t0), d.t1 - w);
+    return [st, st + w];
+  };
+  const zoomBy = (f: number) => {
+    const at = x0 + span / 2;
+    const nv = fit(at - (at - x0) * f, at + (x1 - at) * f);
+    setView(nv[1] - nv[0] >= full - 1e-6 ? null : nv);
+  };
+  const panBy = (f: number) => setView(fit(x0 + span * f, x1 + span * f));
+  const X = (t: number) => ((t - x0) / span) * 100;
+  const rows = useMemo(() => {
+    const BUCKETS = 600; // a min and a max each, so every peak survives at any width
+    return d.rows.map((r) => {
+      const i0 = Math.max(0, Math.floor((x0 - d.t0) * BRIEF_HZ));
+      const i1 = Math.min(r.v.length, Math.ceil((x1 - d.t0) * BRIEF_HZ) + 1);
+      let m = 0;
+      for (let i = i0; i < i1; i++) m = Math.max(m, Math.abs(r.v[i]));
+      m = m || 1;
+      const pts: string[] = [];
       for (let b = 0; b < BUCKETS; b++) {
-        const ia = Math.floor((b * N) / BUCKETS);
-        const ib = Math.max(ia + 1, Math.floor(((b + 1) * N) / BUCKETS));
+        const ia = Math.max(0, Math.floor((x0 + (span * b) / BUCKETS - d.t0) * BRIEF_HZ));
+        const ib = Math.min(r.v.length, Math.max(ia + 1, Math.ceil((x0 + (span * (b + 1)) / BUCKETS - d.t0) * BRIEF_HZ)));
         let lo = Infinity;
         let hi = -Infinity;
         for (let i = ia; i < ib; i++) {
-          if (v[i] < lo) lo = v[i];
-          if (v[i] > hi) hi = v[i];
+          if (r.v[i] < lo) lo = r.v[i];
+          if (r.v[i] > hi) hi = r.v[i];
         }
-        loop.push([((b + 0.25) / BUCKETS) * 1000, 22 - (hi / m) * 19], [((b + 0.75) / BUCKETS) * 1000, 22 - (lo / m) * 19]);
+        if (hi === -Infinity) continue;
+        pts.push(`${(((b + 0.25) / BUCKETS) * 1000).toFixed(1)},${(22 - (hi / m) * 19).toFixed(1)}`, `${(((b + 0.75) / BUCKETS) * 1000).toFixed(1)},${(22 - (lo / m) * 19).toFixed(1)}`);
       }
-      const pts = [0, 1000]
-        .flatMap((dx) => loop.map(([px, py]) => `${(px + dx).toFixed(1)},${py.toFixed(1)}`))
-        .join(" ");
-      const pk = t0 + k / BRIEF_HZ;
-      return {
-        ...x,
-        pts,
-        lv: levelFor(x.pga),
-        marks: [0, 50].flatMap((o) => [
-          { c: "p", at: XS(x.tp) + o },
-          { c: "s", at: XS(x.ts) + o },
-          { c: "pga", at: XS(pk) + o },
-        ]),
-      };
+      const marks = [
+        { c: "p", t: r.tp },
+        { c: "s", t: r.ts },
+        { c: "pga", t: r.pk },
+      ].filter((mk) => mk.t >= x0 && mk.t <= x1);
+      return { ...r, pts: pts.join(" "), marks };
     });
-    const R = icoldRadiusKm(q.mag);
-    return {
-      rows,
-      t0,
-      span,
-      P,
-      XS,
-      R,
-      strip: (2 * P * 100) / span,
+  }, [d, x0, x1, span]);
+  // the scrollbar: a native one over a spacer as wide as the whole record at this zoom
+  const barRef = useRef<HTMLDivElement>(null);
+  const fromBar = useRef(false);
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el || fromBar.current) {
+      fromBar.current = false;
+      return;
+    }
+    const room = el.scrollWidth - el.clientWidth;
+    el.scrollLeft = full - span > 0 ? ((x0 - d.t0) / (full - span)) * room : 0;
+  }, [x0, span, full, d.t0]);
+  const onBar = () => {
+    const el = barRef.current;
+    if (!el) return;
+    const room = el.scrollWidth - el.clientWidth;
+    if (room <= 0) return;
+    const a = d.t0 + (el.scrollLeft / room) * (full - span);
+    if (Math.abs(a - x0) < 1e-3) return;
+    fromBar.current = true;
+    setView([a, a + span]);
+  };
+  const plotRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = plotRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+      if (!dx || Math.abs(dx) < Math.abs(e.shiftKey ? 0 : e.deltaY)) return;
+      const bar = barRef.current;
+      if (!bar) return;
+      e.preventDefault();
+      bar.scrollLeft += dx;
     };
-  }, [q, live, axis, filter, gen]);
-  // at most four steps, so the labels never touch on a phone
-  const step = [5, 10, 15, 20, 30, 60, 120].find((s) => d.span / s <= 4) ?? 300;
-  // axis: a labelled tick every step, four unlabelled ones between, and a faint gridline through the
-  // traces at each labelled tick
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [view !== null]);
+  // at most five labelled steps, so the labels never touch on a phone
+  const step = [1, 2, 5, 10, 15, 20, 30, 60, 120].find((s) => span / s <= 5) ?? 300;
   const ticks: { t: number; at: number }[] = [];
   const minor: number[] = [];
-  for (let t = Math.ceil(d.t0 / step) * step; t <= d.t0 + d.span; t += step) ticks.push({ t, at: d.XS(t) });
-  for (let t = Math.ceil(d.t0 / (step / 5)) * (step / 5); t <= d.t0 + d.span; t += step / 5)
-    if (Math.abs(t / step - Math.round(t / step)) > 1e-6) minor.push(d.XS(t));
+  for (let t = Math.ceil(x0 / step) * step; t <= x1 + 1e-6; t += step) ticks.push({ t, at: X(t) });
+  for (let t = Math.ceil(x0 / (step / 5)) * (step / 5); t <= x1 + 1e-6; t += step / 5)
+    if (Math.abs(t / step - Math.round(t / step)) > 1e-6) minor.push(X(t));
+  const fmtT = (t: number) => (t > 0 ? `+${Math.round(t)}` : String(Math.round(t)));
   return (
     <section
       ref={ref}
@@ -2408,12 +2438,11 @@ function EventBrief({
           {q.mag.toFixed(1)}
         </span>
         <div className="ebrief__title">
-          {/* text too long for the box glides to show the rest, as on the event cards (user, 15 Dec 2026) */}
-          <h2>
-            <Marquee text={q.place} />
-          </h2>
-          <p className="num">
-            <Marquee text={`${thaiDateTime(q.time)} · ${ago(q.time)} · ลึก ${q.depthKm} กม. · ${q.source}`} />
+          {/* the place takes up to two lines and never glides (user, 21 Dec 2026: the glide caught mid-way read
+              as a cut-off name, "ระเทศเมียนมา") */}
+          <h2 title={q.place}>{q.place}</h2>
+          <p className="num" title={`${thaiDateTime(q.time)} · ${ago(q.time)} · ลึก ${q.depthKm} กม. · ${q.source}`}>
+            {thaiDateTime(q.time)} · {ago(q.time)} · ลึก {q.depthKm} กม. · {q.source}
           </p>
         </div>
         <div className="ebrief__acts">
@@ -2452,7 +2481,7 @@ function EventBrief({
       <figure
         className="ebrief__waves"
         key={`${q.id}|${axis}|${filter}`}
-        style={{ "--strip": `${d.strip.toFixed(2)}%` } as CSSProperties}
+        style={{ "--strip": "100%" } as CSSProperties}
         onMouseEnter={() => (held.current = true)}
         onMouseLeave={() => (held.current = false)}
       >
@@ -2469,10 +2498,31 @@ function EventBrief({
             <i className="k--s" />S
             <i className="k--pga" />PGA
           </span>
+          <span className="ebrief__zoom" role="group" aria-label="ซูมกราฟตามเวลา">
+            <button type="button" onClick={() => panBy(-0.4)} disabled={x0 <= d.t0 + 1e-6} aria-label="เลื่อนไปทางซ้าย">
+              <Icon name="chevL" />
+            </button>
+            <button type="button" onClick={() => zoomBy(1.6)} disabled={!view} aria-label="ซูมออก">
+              <Icon name="minus" />
+            </button>
+            <span className="ebrief__range num" aria-live="polite">
+              {fmtT(x0)} ถึง {fmtT(x1)} วิ
+            </span>
+            <button type="button" onClick={() => zoomBy(0.5)} disabled={span <= MIN + 0.01} aria-label="ซูมเข้า">
+              <Icon name="plus" />
+            </button>
+            <button type="button" onClick={() => panBy(0.4)} disabled={x1 >= d.t1 - 1e-6} aria-label="เลื่อนไปทางขวา">
+              <Icon name="chevR" />
+            </button>
+            <button type="button" className="ebrief__zoom-all" onClick={() => setView(null)} disabled={!view} title="กลับไปทั้งช่วง">
+              <Icon name="reset" />
+              <span>รีเซ็ต</span>
+            </button>
+          </span>
         </figcaption>
-        <div className="ebrief__plot">
+        <div className="ebrief__plot" ref={plotRef}>
           <ol>
-            {d.rows.map((r, i) => (
+            {rows.map((r, i) => (
               <li key={r.s.id} style={{ "--i": i } as CSSProperties}>
                 <button
                   type="button"
@@ -2500,16 +2550,16 @@ function EventBrief({
                   <span className="ebrief__trace">
                     {/* a new key each refresh replays the left-to-right draw (user, 15 Dec 2026) */}
                     <span className="ebrief__strip" key={gen}>
-                      <svg viewBox="0 0 2000 44" preserveAspectRatio="none" aria-hidden="true">
+                      <svg viewBox="0 0 1000 44" preserveAspectRatio="none" aria-hidden="true">
                         {ticks.map(({ at }) => (
-                          <line key={at} className="ebrief__grid" x1={at * 20} x2={at * 20} y1={0} y2={44} vectorEffect="non-scaling-stroke" />
+                          <line key={at} className="ebrief__grid" x1={at * 10} x2={at * 10} y1={0} y2={44} vectorEffect="non-scaling-stroke" />
                         ))}
                         <polyline points={r.pts} vectorEffect="non-scaling-stroke" />
                       </svg>
                       {/* the origin as a full-height line on every row, as in the detail's traces (user, 21 Dec 2026) */}
-                      {d.t0 <= 0 && <i className="mk mk--o" style={{ left: `${d.XS(0)}%` }} />}
-                      {r.marks.map((mk, n) => (
-                        <i key={n} className={`mk mk--${mk.c}`} style={{ left: `${mk.at}%` }} />
+                      {x0 <= 0 && x1 >= 0 && <i className="mk mk--o" style={{ left: `${X(0)}%` }} />}
+                      {r.marks.map((mk) => (
+                        <i key={mk.c} className={`mk mk--${mk.c}`} style={{ left: `${X(mk.t)}%` }} />
                       ))}
                     </span>
                   </span>
@@ -2532,6 +2582,11 @@ function EventBrief({
           </span>
           <span className="ebrief__unit">วินาที</span>
         </div>
+        {view && (
+          <div ref={barRef} className="ebrief__bar" onScroll={onBar} aria-label="เลื่อนช่วงเวลา">
+            <div style={{ width: `${(full / span) * 100}%` }} />
+          </div>
+        )}
       </figure>
     </section>
   );
