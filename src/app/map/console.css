@@ -7274,6 +7274,11 @@ button.qcard:hover:not(.is-sel) {
    seismic blue, magnitude amber for the dams' result, the PGA mark's magenta, the P mark's green for
    the spectrum. The picked tab fills its disc and sits on a 3px underline in that colour; the label
    stays ink so it holds 4.5:1 in both themes. */
+/* the pane is opaque (user, 21 Dec 2026: "ตรงแท็บไม่ต้องเป็นโปร่งใส"): at 0.96 with no blur, the event
+   cards behind it showed through the tab row and the gaps round the cards; dark: console-dark.css */
+.console .evd {
+  background: rgb(226 234 243);
+}
 .evd__tabs {
   --tab-wave: var(--c-seis);
   --tab-dams: color-mix(in oklab, var(--c-m3) 80%, #5a2a00);

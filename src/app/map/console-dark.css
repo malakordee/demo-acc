@@ -249,6 +249,8 @@
 /* ---------- full event detail ---------- */
 .console[data-theme="dark"] .evd {
   color: var(--c-ink);
+  /* opaque (user, 21 Dec 2026: "ตรงแท็บไม่ต้องเป็นโปร่งใส"): the event list showed through the tab row */
+  background: rgb(10 22 40);
 }
 .console[data-theme="dark"] :is(.evd__card, .evd__body, .rs__ctl, .rs__key, .rs__axis, .evd table, .evd thead, .evd th) {
   background: var(--c-surface);
