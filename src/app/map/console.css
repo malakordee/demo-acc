@@ -6719,6 +6719,11 @@ button.qcard:hover .qcard__mag {
   min-height: 30px;
   font-size: 12.5px;
 }
+.console .qfilter .qpanel__foot .qfilter__reset:disabled {
+  background: transparent;
+  color: color-mix(in srgb, var(--c-ink-2) 45%, transparent);
+  cursor: default;
+}
 
 /* ================================================================
    Event card v11 (13 Dec 2026): no ICOLD tag. Place / date-time /
@@ -12222,6 +12227,58 @@ button.qcard:hover:not(.is-sel) {
 }
 .console[data-theme="dark"] .lcol .lstack__head--glass .fbtn.is-on .fbtn__n {
   color: var(--c-blue-fill);
+}
+/* clear-filter ×, joined to the set filter chip as one split pill (user, 21 Dec 2026): same fill, a
+   hairline between the two halves, the × half a square of the chip's height */
+.console .lcol .lstack__head--glass .fgroup {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+}
+.console .lcol .lstack__head--glass .fgroup.has-clear .fbtn {
+  border-radius: 10px 0 0 10px;
+}
+.console .lcol .lstack__head--glass .fclear {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 36px;
+  padding: 0 2px 0 0;
+  border: 0;
+  border-left: 1px solid rgb(255 255 255 / 0.3);
+  border-radius: 0 10px 10px 0;
+  background: var(--c-blue);
+  color: var(--c-on-blue, #fff);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.console .lcol .lstack__head--glass .fclear svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.6;
+}
+.console .lcol .lstack__head--glass .fclear:hover {
+  background: color-mix(in srgb, var(--c-blue) 82%, #000);
+}
+.console .lcol .lstack__head--glass .fclear:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
+}
+.console[data-theme="dark"] .lcol .lstack__head--glass .fclear {
+  border-left-color: rgb(255 255 255 / 0.22);
+  background: var(--c-blue-fill);
+  color: #fff;
+}
+.console[data-theme="dark"] .lcol .lstack__head--glass .fclear:hover {
+  background: var(--c-blue-fill-hover, color-mix(in srgb, var(--c-blue-fill) 85%, #fff));
+}
+.console[data-theme="dark"] .lcol .lstack__head--glass .fclear:focus-visible {
+  outline-color: var(--c-blue);
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .lcol .lstack__head--glass .fclear {
+    transition: none;
+  }
 }
 /* the cards start one rhythm step under the bar */
 .console .lcol .lstack > .lstack__scroll {

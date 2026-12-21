@@ -127,6 +127,18 @@
 .console[data-theme="dark"] .qfilter :is(.rcal__nav:disabled, .rcal__day:disabled) {
   color: color-mix(in srgb, var(--c-ink-2) 40%, transparent);
 }
+/* the light theme's #eef3f8 hover turned the arrow under the pointer into a blank white square */
+.console[data-theme="dark"] .qfilter .rcal__nav:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-ink) 10%, transparent);
+}
+/* the filter panel's "ล้างตัวกรอง" is now always there, greyed out when nothing is set: when it can act it
+   reads blue, so the two states differ at a glance */
+.console[data-theme="dark"] .qfilter .qpanel__foot .qfilter__reset:not(:disabled) {
+  color: var(--c-blue);
+}
+.console[data-theme="dark"] .qfilter .qpanel__foot .qfilter__reset:disabled {
+  color: color-mix(in srgb, var(--c-ink-2) 40%, transparent);
+}
 /* the picked span on the dark card (user, 21 Dec 2026, screenshot): the light theme's near-white band and
    hover glared under pale text; the band is now a translucent blue with light-blue numbers, both ends the
    deep fill with white, and a plain hover a faint lift */

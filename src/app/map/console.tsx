@@ -1774,19 +1774,22 @@ function EventFilterBody(props: {
         <span className="num">
           แสดง <b>{count}</b> เหตุการณ์
         </span>
-        {filtered && (
-          <button
-            className="qfilter__reset"
-            onClick={() => {
-              setRange(DEFAULT_RANGE);
-              setDays(null);
-              setCalOpen(false);
-              setMinMag(0);
-            }}
-          >
-            ล้างตัวกรอง
-          </button>
-        )}
+        {/* always in its place (user, 21 Dec 2026: it read as gone while nothing was set); greyed out
+            until there is something to clear. Same reset as the × beside the list's filter chip */}
+        <button
+          type="button"
+          className="qfilter__reset"
+          disabled={!filtered && (!order || order === "mag")}
+          onClick={() => {
+            setRange(DEFAULT_RANGE);
+            setDays(null);
+            setCalOpen(false);
+            setMinMag(0);
+            setOrder?.("mag");
+          }}
+        >
+          ล้างตัวกรอง
+        </button>
       </footer>
     </div>
   );
@@ -1877,6 +1880,9 @@ function EventStack(props: {
             <span className="sr-only"> ครั้ง</span>
           </span>
         </h2>
+        {/* a set filter gets a × joined to the chip, so going back to the default list is one click
+            without opening the panel (user, 21 Dec 2026) */}
+        <div className={`fgroup${filtered ? " has-clear" : ""}`}>
         <button
           ref={fbtnRef}
           className={`fbtn${filtered ? " is-on" : ""}`}
@@ -1893,6 +1899,24 @@ function EventStack(props: {
             {minMag > 0 && ` M${minMag}+`}
           </span>
         </button>
+        {filtered && (
+          <button
+            type="button"
+            className="fclear"
+            aria-label="ล้างตัวกรอง"
+            title="ล้างตัวกรอง"
+            onClick={() => {
+              setRange(DEFAULT_RANGE);
+              setDays(null);
+              setMinMag(0);
+              setOrder("mag");
+              fbtnRef.current?.focus();
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        )}
+        </div>
       </header>
       <div
         className="qfilter"
