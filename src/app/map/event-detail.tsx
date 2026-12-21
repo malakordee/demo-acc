@@ -1119,24 +1119,50 @@ function Spectrum({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   );
 }
 
+/** line colours by distance from the epicentre, near to far: warm to cool, deep and saturated so each line
+ *  reads apart in both themes (user, 21 Dec 2026: "สีเด่นๆ เข้มๆ สวยๆ แต่ให้มันดูออกว่าเส้นไหนเป็นอันไหน") */
+const SC_RAMP = ["#d01c3a", "#f0531f", "#f29a00", "#12a37a", "#1f74e0", "#5b34c9"];
+function rampColor(t: number) {
+  const f = Math.min(1, Math.max(0, t)) * (SC_RAMP.length - 1);
+  const i = Math.min(SC_RAMP.length - 2, Math.floor(f));
+  const k = f - i;
+  const a = [1, 3, 5].map((j) => parseInt(SC_RAMP[i].slice(j, j + 2), 16));
+  const b = [1, 3, 5].map((j) => parseInt(SC_RAMP[i + 1].slice(j, j + 2), 16));
+  return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(",")})`;
+}
+const SC_FIRST = 6;
+
 /**
- * Response spectra of every affected station on one chart, as in poc-fdsn (user, 21 Dec 2026: "แสดงเฉพาะ
+ * Response spectra of the affected stations on one chart, as in poc-fdsn (user, 21 Dec 2026: "แสดงเฉพาะ
  * สถานีที่ได้รับผลกระทบ ... คนละสถานีจะเป็นกราฟคนละเส้น ลองดูตัวอย่างใน FDSN ... แสดงผลใหญ่ไปหน่อย").
- * Each station is a quiet line; the one under the pointer (or picked with the arrow keys) turns RID blue
- * and comes to the front, and the head names it with its Sa at 0.2 and 1 s. Dashed lines mark those two
- * periods, the band past 8 s is shaded as less reliable, and the Sa axis switches between linear and log.
+ * Twenty-seven quiet lines were too many to read ("ทำไมเส้นมันเยอะจัง เขียนรายละเอียดข้างล่างด้วยว่ามีตัว
+ * ไหนบ้าง"): the chart opens on the six stations with the highest PGA, each in its own colour, and the list
+ * under it names every affected station (code, dam, distance, Sa at 0.2 s); a press there shows or hides its
+ * line, pointing at it brings its line forward. "6 อันดับแรก" and "ทั้งหมด" switch between the two sets.
+ * Dashed lines mark 0.2 and 1 s, the band past 8 s is shaded as less reliable, and the Sa axis switches
+ * between linear and log.
  */
 function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   const [scale, setScale] = useState<"lin" | "log">("lin");
   const [hot, setHot] = useState<number | null>(null);
+  const [on, setOn] = useState<Set<string>>(() => new Set(recs.slice(0, SC_FIRST).map((r) => r.ins.id)));
   const svgRef = useRef<SVGSVGElement>(null);
   const curves = useMemo(() => recs.map((r) => PERIODS.map((T) => sa(r, T, def))), [recs, def]);
+  const shown = recs.map((_, k) => k).filter((k) => on.has(recs[k].ins.id));
+  // the lines on show spread over the ramp in order of distance: the nearest red, the farthest indigo
+  const byDist = [...shown].sort((a, b) => recs[a].distKm - recs[b].distKm);
+  const color = (k: number) => {
+    const i = byDist.indexOf(k);
+    return i < 0 ? "transparent" : rampColor(byDist.length > 1 ? i / (byDist.length - 1) : 0);
+  };
   const W = 760;
   const H = 236;
   const m = { l: 54, r: 74, t: 14, b: 38 };
   const pb = H - m.b;
-  const max = Math.max(...curves.flat(), 1e-6);
-  const min = Math.max(Math.min(...curves.flat().filter((v) => v > 0)), max / 1e4);
+  // the axis fits the lines on show, or every line when none is
+  const vals = (shown.length ? shown : recs.map((_, k) => k)).flatMap((k) => curves[k]);
+  const max = Math.max(...vals, 1e-6);
+  const min = Math.max(Math.min(...vals.filter((v) => v > 0)), max / 1e4);
   // linear: a round top above the largest value; log: whole decades
   const step = (() => {
     const raw = max / 4;
@@ -1145,7 +1171,7 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   })();
   const top = Math.ceil(max / step) * step;
   const lo = Math.floor(Math.log10(min));
-  const hi = Math.ceil(Math.log10(max));
+  const hi = Math.max(lo + 1, Math.ceil(Math.log10(max)));
   const yTicks =
     scale === "lin"
       ? Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step)
@@ -1155,15 +1181,15 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
   const x = (T: number) => m.l + ((Math.log10(T) - lx0) / (lx1 - lx0)) * (W - m.l - m.r);
   const y = (v: number) =>
     scale === "lin"
-      ? pb - (v / top) * (pb - m.t)
-      : pb - ((Math.log10(Math.max(v, 10 ** lo)) - lo) / (hi - lo)) * (pb - m.t);
-  const path = (vals: number[]) => PERIODS.map((T, i) => `${i ? "L" : "M"}${x(T).toFixed(1)},${y(vals[i]).toFixed(1)}`).join("");
+      ? pb - (Math.min(v, top) / top) * (pb - m.t)
+      : pb - ((Math.log10(Math.min(Math.max(v, 10 ** lo), 10 ** hi)) - lo) / (hi - lo)) * (pb - m.t);
+  const path = (v: number[]) => PERIODS.map((T, i) => `${i ? "L" : "M"}${x(T).toFixed(1)},${y(v[i]).toFixed(1)}`).join("");
   const near = (T: number) => {
     let best = 0;
     for (let i = 1; i < PERIODS.length; i++) if (Math.abs(Math.log(PERIODS[i] / T)) < Math.abs(Math.log(PERIODS[best] / T))) best = i;
     return best;
   };
-  // the line nearest the pointer at that period, within 24px
+  // the line on show nearest the pointer at that period, within 24px
   const pick = (cx: number, cy: number) => {
     const box = svgRef.current!.getBoundingClientRect();
     const px = ((cx - box.left) / box.width) * W;
@@ -1172,28 +1198,41 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
     const i = near(10 ** (lx0 + ((px - m.l) / (W - m.l - m.r)) * (lx1 - lx0)));
     let best = -1;
     let d = 24;
-    curves.forEach((c, k) => {
-      const dd = Math.abs(y(c[i]) - py);
+    for (const k of shown) {
+      const dd = Math.abs(y(curves[k][i]) - py);
       if (dd < d) {
         d = dd;
         best = k;
       }
-    });
+    }
     setHot(best < 0 ? null : best);
   };
+  const toggle = (id: string) =>
+    setOn((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
   const r = hot !== null ? recs[hot] : null;
   const fmt = (v: number) => `${v.toFixed(5)} g`;
+  const firstSet = recs.slice(0, SC_FIRST).map((x) => x.ins.id);
+  const isFirst = on.size === firstSet.length && firstSet.every((id) => on.has(id));
+  const isAll = on.size === recs.length;
   return (
     <figure className="sc">
       <figcaption className="sc__head">
         <p className="sc__who num" aria-live="polite">
           {r ? (
             <>
+              <i className="sc__sw" style={{ background: color(hot!) }} aria-hidden="true" />
               <b>{r.ins.code}</b> {r.site.name} · {Math.round(r.distKm)} กม. · Sa 0.2 วินาที <b>{fmt(curves[hot!][near(0.2)])}</b> · Sa 1.0 วินาที{" "}
               <b>{fmt(curves[hot!][near(1)])}</b>
             </>
           ) : (
-            <span className="sc__hint">ชี้เมาส์ที่เส้นเพื่อดูสถานี · {recs.length} สถานีที่ได้รับผลกระทบ</span>
+            <span className="sc__hint">
+              แสดง {shown.length} จาก {recs.length} สถานีที่ได้รับผลกระทบ · ชี้ที่เส้นหรือชื่อด้านล่างเพื่อดูค่า
+            </span>
           )}
         </p>
         <div className="sc__scale" role="radiogroup" aria-label="แกน Sa">
@@ -1210,17 +1249,9 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
         className="sc__svg"
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        tabIndex={0}
-        aria-label={`สเปกตรัมการตอบสนอง ${recs.length} สถานี ลูกศรขึ้นลงเพื่อเลือกสถานี`}
+        aria-label={`สเปกตรัมการตอบสนอง ${shown.length} สถานี`}
         onPointerMove={(e) => pick(e.clientX, e.clientY)}
         onPointerLeave={() => setHot(null)}
-        onKeyDown={(e) => {
-          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-          e.preventDefault();
-          const n = recs.length;
-          setHot((h) => (h === null ? 0 : (h + (e.key === "ArrowDown" ? 1 : n - 1)) % n));
-        }}
-        onBlur={() => setHot(null)}
       >
         {/* past 8 s the record is too short to trust the spectrum */}
         <rect className="sc__weak" x={x(8)} y={m.t} width={x(10) - x(8)} height={pb - m.t} />
@@ -1255,19 +1286,71 @@ function SpecChart({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
         <text className="sc__note" x={W - m.r + 6} y={pb - 2}>
           ความหน่วง 5%
         </text>
-        {curves.map((c, k) => (k === hot ? null : <path key={recs[k].ins.id} className="sc__line" d={path(c)} />))}
-        {hot !== null && (
+        {shown.length === 0 && (
+          <text className="sc__axis" x={(m.l + W - m.r) / 2} y={(m.t + pb) / 2} textAnchor="middle">
+            เลือกสถานีจากรายชื่อด้านล่าง
+          </text>
+        )}
+        {shown.map((k) => (
+          <path
+            key={recs[k].ins.id}
+            className={`sc__line${hot === null ? "" : k === hot ? " is-hot" : " is-dim"}`}
+            style={{ stroke: color(k) }}
+            d={path(curves[k])}
+          />
+        ))}
+        {hot !== null && on.has(recs[hot].ins.id) && (
           <>
-            <path className="sc__line sc__line--hot" d={path(curves[hot])} />
+            <path className="sc__line is-hot" style={{ stroke: color(hot) }} d={path(curves[hot])} />
             {[0.2, 1].map((T) => (
-              <circle key={T} className="sc__dot" cx={x(PERIODS[near(T)])} cy={y(curves[hot][near(T)])} r={4} />
+              <circle key={T} className="sc__dot" style={{ stroke: color(hot) }} cx={x(PERIODS[near(T)])} cy={y(curves[hot][near(T)])} r={4} />
             ))}
           </>
         )}
       </svg>
-      <p className="sc__key">
-        <i aria-hidden="true" /> เส้นละหนึ่งสถานี · ค่าแนวราบที่มากกว่า (N หรือ E) ที่แต่ละคาบ · เส้นประที่ 0.2 และ 1 วินาที (Ss, S1)
-      </p>
+      <div className="sc__listhead">
+        <p>
+          <span className="sc__ramp" aria-hidden="true" />
+          สีตามระยะจากศูนย์กลาง ใกล้ไปไกล · รายชื่อเรียงตาม PGA · กดชื่อเพื่อเปิดหรือปิดเส้น
+        </p>
+        <div className="sc__sets" role="group" aria-label="ชุดสถานีบนกราฟ">
+          <button type="button" aria-pressed={isFirst} onClick={() => setOn(new Set(firstSet))}>
+            {SC_FIRST} อันดับแรก
+          </button>
+          <button type="button" aria-pressed={isAll} onClick={() => setOn(new Set(recs.map((x) => x.ins.id)))}>
+            ทั้งหมด
+          </button>
+          <button type="button" aria-pressed={on.size === 0} onClick={() => setOn(new Set())}>
+            ซ่อนทั้งหมด
+          </button>
+        </div>
+      </div>
+      <ul className="sc__list">
+        {recs.map((x, k) => {
+          const vis = on.has(x.ins.id);
+          return (
+            <li key={x.ins.id}>
+              <button
+                type="button"
+                className={`sc__item${vis ? " is-on" : ""}${hot === k ? " is-hot" : ""}`}
+                aria-pressed={vis}
+                onClick={() => toggle(x.ins.id)}
+                onPointerEnter={() => vis && setHot(k)}
+                onPointerLeave={() => setHot(null)}
+                onFocus={() => vis && setHot(k)}
+                onBlur={() => setHot(null)}
+              >
+                <i className="sc__sw" style={vis ? { background: color(k) } : undefined} aria-hidden="true" />
+                <b>{x.ins.code}</b>
+                <span className="sc__site">{x.site.name}</span>
+                <span className="sc__val num">
+                  {Math.round(x.distKm)} กม. · {curves[k][near(0.2)].toFixed(4)} g
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </figure>
   );
 }

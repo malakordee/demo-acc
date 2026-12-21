@@ -14947,3 +14947,147 @@ button.qcard:hover:not(.is-sel) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* spectrum lines in their own colours, and the list of every affected station under the chart (user,
+   21 Dec 2026: "ทำไมเส้นมันเยอะจัง เขียนรายละเอียดข้างล่างด้วยว่ามีตัวไหนบ้าง"). A line under the pointer
+   thickens and the others fade; the list is a grid of toggles: swatch, code, dam, distance and Sa 0.2 s */
+.console .evd .sc__line {
+  stroke-width: 1.8;
+  transition: opacity 0.15s;
+}
+.console .evd .sc__line.is-dim {
+  opacity: 0.22;
+}
+.console .evd .sc__line.is-hot {
+  stroke-width: 3;
+  opacity: 1;
+}
+.console .evd .sc__dot {
+  fill: var(--c-surface);
+  stroke-width: 2;
+}
+.console .evd .sc__sw {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgb(var(--rgb-ink) / 0.35);
+  vertical-align: middle;
+}
+.console .evd .sc__who .sc__sw {
+  margin-right: 6px;
+  box-shadow: none;
+}
+.console .evd .sc__listhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--c-line);
+}
+.console .evd .sc__listhead p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-ink-3);
+}
+.console .evd .sc__sets {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+.console .evd .sc__sets button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--c-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.console .evd .sc__sets button[aria-pressed="true"] {
+  border-color: var(--c-blue);
+  color: var(--c-blue);
+}
+.console .evd .sc__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 2px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.console .evd .sc__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--c-ink-3);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.console .evd .sc__item b {
+  flex: none;
+  font-weight: 700;
+}
+.console .evd .sc__item.is-on {
+  color: var(--c-ink);
+}
+.console .evd .sc__item.is-on b {
+  color: var(--c-blue);
+}
+.console .evd .sc__item:hover,
+.console .evd .sc__item.is-hot {
+  background: rgb(var(--rgb-ink) / 0.06);
+}
+.console .evd .sc__item:focus-visible,
+.console .evd .sc__sets button:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
+}
+.console .evd .sc__site {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .evd .sc__val {
+  flex: none;
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--c-ink-3);
+}
+.console .evd .sc__key {
+  display: none;
+}
+/* the colour key: the distance ramp, near (red) to far (indigo) */
+.console .evd .sc__ramp {
+  display: inline-block;
+  width: 64px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #d01c3a, #f0531f, #f29a00, #12a37a, #1f74e0, #5b34c9);
+  vertical-align: middle;
+}
+.console .evd .sc__listhead p {
+  display: flex;
+  align-items: center;
+}
+.console .evd .sc__line.is-dim {
+  opacity: 0.14;
+}
