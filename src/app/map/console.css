@@ -60,9 +60,10 @@
   --shadow: 0 1px 2px rgba(20, 24, 28, 0.08), 0 8px 24px rgba(20, 24, 28, 0.1);
   --glass: rgb(var(--rgb-white) / 0.92);
   --glass-strong: rgb(var(--rgb-white) / 0.97);
+  /* a closer, firmer contact shadow so the white panes lift off the pale map (user, 21 Dec 2026) */
   --glass-shadow:
-    0 12px 30px -14px rgba(20, 26, 34, 0.4),
-    0 2px 6px -2px rgba(20, 26, 34, 0.16);
+    0 14px 34px -14px rgba(16, 32, 54, 0.46),
+    0 2px 8px -2px rgba(16, 32, 54, 0.24);
   --scrim: linear-gradient(
     180deg,
     rgb(var(--rgb-white) / 0.92) 0%,

@@ -51,7 +51,8 @@ const PALETTE = {
     faultCasing: "rgba(255,255,255,0.9)",
     icold: "#1d5fa8",
     shadow: "#2a2f35",
-    highlight: "#ffffff",
+    // lit slopes in a pale steel, not white, so the relief does not bleach the map up to the panes' white
+    highlight: "#dde4ec",
     sky: "#000000",
     horizon: "#0a1626",
     fog: "#4f7fb5",
@@ -214,8 +215,10 @@ function baseStyle(theme: Theme): StyleSpecification {
     layers: [
       // the globe shows this before any tile arrives, so it starts in the theme's colour
       { id: "bg", type: "background", paint: { "background-color": "#0f2844" } },
-      // the light grey canvas, kept neutral (no blue cast) and just off white so Thailand's white reads above it
-      { id: "b-light", type: "raster", source: "b-light", layout: { visibility: "none" }, paint: { "raster-brightness-max": 0.92, "raster-brightness-min": 0.06, "raster-contrast": 0.06, "raster-saturation": -0.4 } },
+      // the light grey canvas, toned down to a cool blue-grey: at 0.92 it was near white and the white panes
+      // melted into it (user, 21 Dec 2026: "แผนที่มันดูขาวกลืนกันกับ UI"); a little of the navy "bg" shows
+      // through the raster so the grey leans steel blue, a clear step below the white cards
+      { id: "b-light", type: "raster", source: "b-light", layout: { visibility: "none" }, paint: { "raster-brightness-max": 0.8, "raster-brightness-min": 0.08, "raster-contrast": 0.1, "raster-saturation": -0.4, "raster-opacity": 0.9 } },
       { id: "b-dark", type: "raster", source: "b-dark", layout: { visibility: "none" } },
       { id: "b-streets", type: "raster", source: "b-streets", layout: { visibility: "none" } },
       { id: "b-satellite", type: "raster", source: "b-satellite", layout: { visibility: "none" } },
@@ -485,7 +488,8 @@ const SEL_BEAM: Record<MapTheme, Holo> = {
   // the light map's beam is brown (user, 21 Dec 2026: "ธีมสว่าง ... เปลี่ยนสีกรวยเป็นสีน้ำตาล"): copper where it leaves
   // the ground, deepening to earth brown at the mouth, as the light map's brown borders
   light: { soft: ["178,96,30", 0.55, "115,68,36", 0.12], core: ["236,158,78", 0.9, "150,92,48", 0.32], edge: 0.9, halo: 0.36, scan: "88,46,14", scanA: 0.85, glow: "172,94,32", spot: "#c9782a" },
-  dark: { soft: ["255,60,200", 0.52, "160,110,255", 0.13], core: ["255,215,245", 0.95, "185,150,255", 0.34], edge: 0.8, halo: 0.48, scan: "255,240,252", scanA: 0.95, glow: "255,80,215", spot: "#ff8ee0" },
+  // the dark map's beam stays the bright cyan it had (user, 21 Dec 2026: "มืดก็เป็นสีฟ้าเหมือนเดิม")
+  dark: { soft: ["40,200,255", 0.52, "120,140,255", 0.12], core: ["190,245,255", 0.9, "140,170,255", 0.32], edge: 0.7, halo: 0.4, scan: "225,252,255", scanA: 0.95, glow: "70,215,255", spot: "#a2ecff" },
 };
 // the clock the beam images read: when the current pick was made, and whether motion is off
 const holo = { start: 0, still: false };
