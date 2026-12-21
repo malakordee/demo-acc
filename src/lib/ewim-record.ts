@@ -76,13 +76,17 @@ export function eventSource(q: Quake): EventSource {
   const mech: EventSource["mech"] = q.lng < 97 || q.lat < 9 ? (m < 0.75 ? "thrust" : "strike-slip") : m < 0.72 ? "strike-slip" : m < 0.88 ? "normal" : "thrust";
   const hour = (new Date(q.time).getUTCHours() + 7) % 24;
   const asR = r();
-  return {
+  const made: EventSource = {
     strike: Math.round(r() * 180),
     mech,
     stressDrop: 0.6 + r() * 1.1,
     day: hour >= 7 && hour < 19,
     aftershock: q.mag >= 5.5 ? { t: 38 + asR * 55, mag: q.mag - 1.1 - r() * 0.9 } : null,
   };
+  // a real event keeps its real source: the 2025 M7.7 broke the Sagaing fault, right-lateral strike-slip
+  // running north–south, and its first large aftershock (M6.7) came 11 minutes later, past every record's end
+  if (q.observed) return { ...made, strike: 0, mech: "strike-slip", aftershock: null };
+  return made;
 }
 
 // 20 Hz near the event; stations past 250 km get 10 Hz (their shaking is low-frequency, and it halves the work)

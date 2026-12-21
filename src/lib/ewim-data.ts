@@ -1,6 +1,7 @@
 // Simulated EWIM demo data.
 // Site and instrument positions follow the RID strong-motion network as published on the old
-// site (ewim.rid.go.th); every reading, status and event below is generated for the demo.
+// site (ewim.rid.go.th); every reading, status and event below is generated for the demo, except the real
+// events in REAL_QUAKES, whose shaking follows PGA measured at real stations.
 import { asset } from "./base-path";
 
 export type Level = "normal" | "watch" | "alarm" | "offline";
@@ -39,6 +40,16 @@ export interface Quake {
   mag: number;
   time: number; // epoch ms
   source: "TMD" | "EMSC" | "USGS";
+  /** a real event: PGA measured at real stations, which then sets the shaking at the dams (see pgaFor) */
+  observed?: StationPga[];
+}
+
+/** a real station's peak ground acceleration for one event: the larger horizontal (N or E), in g */
+export interface StationPga {
+  code: string; // network.station
+  lat: number;
+  lng: number;
+  pga: number;
 }
 
 /** Demo clock: 11 ธ.ค. 2569 10:00 น. (Asia/Bangkok). */
@@ -299,8 +310,44 @@ function makeQuakes(): Quake[] {
     .filter((q) => !q.id.startsWith("q-") && q.time < DEMO_NOW - 7 * DAY)
     .sort((a, b) => b.mag - a.mag)
     .slice(0, 4);
-  return kept.filter((q) => q.id.startsWith("q-") || background.includes(q)).sort((a, b) => b.time - a.time);
+  // the real events join after the one-per-spot pass: the M7.7 sits 8 km from the simulated M7.6 on the
+  // same fault, and either would otherwise push the other off the map
+  return [...kept.filter((q) => q.id.startsWith("q-") || background.includes(q)), ...REAL_QUAKES].sort((a, b) => b.time - a.time);
 }
+
+// ---------- real events ----------
+// From POC FDSN (poc.ma-la-kor.com/poc-fdsn) on 21 Dec 2026 (user: "อยากเอาเหตุการณ์นั้นมาใส่เป็นข้อมูลจริงในเดโม").
+// Origin from EMSC (seismicportal.eu, 20250328_0000069); PGA from the TMD network (TM) records at EarthScope,
+// as POC FDSN's "ตาราง PGA" shows them; station positions from EarthScope's station service.
+// TM.NAYO stands at เขื่อนขุนด่านปราการชล and TM.PRAC at เขื่อนปราณบุรี. Left out: TM.CMAI and TM.SRDT (no data)
+// and TM.NONG, TM.PBKT and TM.TMDB (< 0.00001 g, at the noise floor, so no measure of the shaking).
+
+const REAL_QUAKES: Quake[] = [
+  {
+    id: "q-mandalay-2025",
+    place: "ภาคกลางประเทศเมียนมา (รอยเลื่อนสะกาย ใกล้มัณฑะเลย์)",
+    lat: 21.9915,
+    lng: 95.9346,
+    depthKm: 10,
+    mag: 7.7,
+    time: Date.UTC(2025, 2, 28, 6, 20, 54, 840), // 28 มี.ค. 2568 13:20:54 น.
+    source: "EMSC",
+    observed: [
+      { code: "TM.MHIT", lat: 19.3148, lng: 97.9632, pga: 0.09284 },
+      { code: "TM.PHRA", lat: 18.4989, lng: 100.229, pga: 0.05011 },
+      { code: "TM.CMMT", lat: 18.814, lng: 98.9444, pga: 0.0211 },
+      { code: "TM.CRAI", lat: 20.2289, lng: 100.3734, pga: 0.00325 },
+      { code: "TM.NAYO", lat: 14.3152, lng: 101.3209, pga: 0.00264 },
+      { code: "TM.CHBT", lat: 12.7441, lng: 102.3526, pga: 0.00233 },
+      { code: "TM.PRAC", lat: 12.4726, lng: 99.7929, pga: 0.00229 },
+      { code: "TM.LOEI", lat: 17.5093, lng: 101.6244, pga: 0.0022 },
+      { code: "TM.UBPT", lat: 15.2773, lng: 105.4695, pga: 0.00151 },
+      { code: "TM.SURA", lat: 9.1663, lng: 99.6295, pga: 0.00095 },
+      { code: "TM.SRIT", lat: 8.5955, lng: 99.602, pga: 0.00069 },
+      { code: "TM.PANO", lat: 17.1476, lng: 104.6122, pga: 0.00057 },
+    ],
+  },
+];
 
 export const QUAKES: Quake[] = makeQuakes();
 export const MAIN_QUAKE_ID = "q-main";
@@ -330,10 +377,33 @@ export function icoldRadiusKm(mag: number): number {
 
 /** Simple attenuation relation for the demo: PGA in g. */
 export function pgaFor(q: Quake, lat: number, lng: number, amp = 1): number {
+  const log = modelLogPga(q, lat, lng);
+  if (!q.observed?.length) return Math.pow(10, log) * amp;
+  return Math.min(1.5, Math.pow(10, log + observedResidual(q, q.observed, lat, lng)) * amp);
+}
+
+function modelLogPga(q: Quake, lat: number, lng: number) {
   const epi = distanceKm(q.lat, q.lng, lat, lng);
   const R = Math.sqrt(epi * epi + q.depthKm * q.depthKm);
-  const log = -1.72 + 0.32 * q.mag - Math.log10(Math.max(R, 3)) - 0.0017 * R;
-  return Math.pow(10, log) * amp;
+  return -1.72 + 0.32 * q.mag - Math.log10(Math.max(R, 3)) - 0.0017 * R;
+}
+
+/** For a real event: how far the measured shaking sits above or below the model (log10), spread from the
+ *  stations by inverse distance squared, so a site next to a station reads what that station read. The far
+ *  field of the M7.7 ran 10 to 50 times above the model (long-period waves through the basins). Toward the
+ *  epicentre, where no station stands, the correction fades out over 300 km and the model's near field holds. */
+function observedResidual(q: Quake, obs: StationPga[], lat: number, lng: number) {
+  let num = 0;
+  let den = 0;
+  for (const s of obs) {
+    const d = distanceKm(s.lat, s.lng, lat, lng);
+    if (d < 1) return Math.log10(s.pga) - modelLogPga(q, s.lat, s.lng);
+    const w = 1 / (d * d);
+    num += w * (Math.log10(s.pga) - modelLogPga(q, s.lat, s.lng));
+    den += w;
+  }
+  const fade = Math.min(1, distanceKm(q.lat, q.lng, lat, lng) / 300);
+  return (num / den) * fade;
 }
 
 export function levelFor(pga: number): Exclude<Level, "offline"> {
