@@ -4707,13 +4707,50 @@
   box-shadow: var(--card-shadow);
   animation: stack-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
 }
+/* no events in the window (user, 21 Dec 2026): a card in the list's own surface that says what happened,
+   what to try, and offers the way back to the default list */
 .lstack__empty {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
   margin: 0;
-  padding: 14px 16px;
+  padding: 14px 16px 12px;
   border-radius: 16px;
   background: #fff;
-  color: var(--c-ink-2);
+  color: var(--c-ink);
   box-shadow: var(--card-shadow);
+}
+.lstack__empty p {
+  margin: 0;
+}
+.lstack__empty-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+.lstack__empty-sub {
+  color: var(--c-ink-2);
+  font-size: 13px;
+}
+.console .lstack__empty-reset {
+  min-height: 32px;
+  margin: 8px 0 0 -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--c-blue);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+.console .lstack__empty-reset:hover {
+  background: var(--c-blue-soft);
+}
+.console .lstack__empty-reset:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
 }
 
 .qcards {
@@ -12306,8 +12343,17 @@ button.qcard:hover:not(.is-sel) {
    hairline between the two halves, the × half a square of the chip's height */
 .console .lcol .lstack__head--glass .fgroup {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0; /* a long span shrinks the chip (its words end in …) instead of running past the column */
   align-items: stretch;
+}
+.console .lcol .lstack__head--glass .fgroup .fbtn {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* the title keeps its words; the chip is what gives way */
+.console .lcol .lstack__head--glass .lstack__name {
+  flex-shrink: 0;
 }
 .console .lcol .lstack__head--glass .fgroup.has-clear .fbtn {
   border-radius: 10px 0 0 10px;

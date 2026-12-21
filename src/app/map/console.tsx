@@ -101,7 +101,22 @@ const fmtDayShort = new Intl.DateTimeFormat("th-TH", {
 });
 function daysText(d: Days) {
   if (d.from === d.to) return thaiDate(dayStart(d.from));
+  // a span across years names both years, or "28 มี.ค. – 1 ธ.ค. 2569" reads as one year
+  if (d.from.slice(0, 4) !== d.to.slice(0, 4))
+    return `${thaiDate(dayStart(d.from))} – ${thaiDate(dayStart(d.to))}`;
   return `${fmtDayShort.format(dayStart(d.from))} – ${thaiDate(dayStart(d.to))}`;
+}
+/** the list chip has little room: inside this year the span drops the year ("6 ต.ค.–1 ธ.ค."); the full
+ *  text stays in the chip's title and label */
+function daysChip(d: Days) {
+  const thisYear = dayKey(DEMO_NOW).slice(0, 4);
+  // outside it, each end carries a two-digit Buddhist year ("28 มี.ค. 68–1 ธ.ค. 69")
+  const yy = (k: string) =>
+    d.from.slice(0, 4) === thisYear && d.to.slice(0, 4) === thisYear
+      ? ""
+      : ` ${String((Number(k.slice(0, 4)) + 543) % 100).padStart(2, "0")}`;
+  const end = (k: string) => `${fmtDayShort.format(dayStart(k))}${yy(k)}`;
+  return d.from === d.to ? end(d.from) : `${end(d.from)}–${end(d.to)}`;
 }
 const LEVELS: Level[] = ["alarm", "watch", "normal", "offline"];
 const LEVEL_ORDER: Record<Level, number> = {
@@ -1940,7 +1955,7 @@ function EventStack(props: {
           <Icon name="filter" />
           {/* the button reads out the filter itself (window, then any magnitude floor) instead of a count */}
           <span className="fbtn__scope num" aria-hidden="true">
-            {days ? daysText(days) : RANGE_TEXT[range]}
+            {days ? daysChip(days) : RANGE_TEXT[range]}
             {minMag > 0 && ` M${minMag}+`}
           </span>
         </button>
@@ -2006,7 +2021,22 @@ function EventStack(props: {
             />
           </>
         ) : quakes.length === 0 ? (
-          <p className="lstack__empty">ไม่มีเหตุการณ์ในช่วงนี้</p>
+          <div className="lstack__empty" role="status">
+            <p className="lstack__empty-title">ไม่มีเหตุการณ์ในช่วงนี้</p>
+            <p className="lstack__empty-sub">ลองขยายช่วงเวลา หรือลดขนาดขั้นต่ำ</p>
+            <button
+              type="button"
+              className="lstack__empty-reset"
+              onClick={() => {
+                setRange(DEFAULT_RANGE);
+                setDays(null);
+                setMinMag(0);
+                setOrder("mag");
+              }}
+            >
+              ล้างตัวกรอง
+            </button>
+          </div>
         ) : (
           <ol
             className="qcards"

@@ -137,6 +137,15 @@
   box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.7);
   color: #0e1b2f;
 }
+/* the empty list card: the dark surface, not the light theme's white under pale text */
+.console[data-theme="dark"] .lstack__empty {
+  border: 1px solid var(--c-line);
+  background: var(--c-surface);
+  box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.7);
+}
+.console[data-theme="dark"] .lstack__empty-reset {
+  color: var(--c-blue);
+}
 /* the filter panel's "ล้างตัวกรอง" is now always there, greyed out when nothing is set: when it can act it
    reads blue, so the two states differ at a glance */
 .console[data-theme="dark"] .qfilter .qpanel__foot .qfilter__reset:not(:disabled) {
@@ -196,6 +205,11 @@
 }
 .console[data-theme="dark"] :is(.rtile, .fbtn, .tpanel__icon) svg {
   color: var(--c-blue);
+}
+/* …except on a filled blue chip (filter set, or its panel open), where that light blue funnel sank into
+   the fill (2.9:1): there it takes the chip's white text */
+.console[data-theme="dark"] :is(.fbtn.is-on, .fbtn[aria-expanded="true"]) svg {
+  color: currentColor;
 }
 .console[data-theme="dark"] .rtile:hover {
   background: var(--c-raise);
