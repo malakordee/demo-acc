@@ -808,6 +808,27 @@ export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def:
     return X(r.ts) > 86;
   };
 
+  // where the band's name sits on its foot line (user, 21 Dec 2026: "ให้แสดงอยู่ที่เส้นด้านล่างของช่วงสั่นแรง",
+  // "ทางขวา"): the first of these places that the PGA tag, which shares the foot of the row, leaves clear: the
+  // line's right end, just past it, just past the PGA tag, the line's left end. Returned as px from the band's
+  // left edge; widths are the rendered chips' (the name about 53 px, "PGA (แกน E)" about 67, "PGA" about 31).
+  const dNameAt = (r: StationRecord) => {
+    const px = (t: number) => (X(t) / 100) * plotW;
+    const b0 = Math.max(0, px(r.dur[axis][0]));
+    const b1 = Math.min(plotW, px(r.dur[axis][1]));
+    const L = mini ? 47 : 53;
+    let tag: [number, number] | null = null;
+    if (r.tPga >= x0 && r.tPga <= x1) {
+      const at = px(r.tPga);
+      const w = (r.pgaAxis === axis ? 31 : 67) * (mini ? 0.9 : 1);
+      tag = X(r.tPga) > 80 ? [at - 3 - w, at - 3] : [at + 3, at + 3 + w];
+    }
+    const clear = (a: number) => a >= 0 && a + L <= plotW && (!tag || a + L + 4 <= tag[0] || a >= tag[1] + 4);
+    const tries = [b1 - 6 - L, b1 + 6, ...(tag ? [tag[1] + 6] : []), b0 + 6];
+    const pick = tries.find(clear) ?? tries[0];
+    return pick - b0;
+  };
+
   const traces = useMemo(() => {
     const out = new Map<string, string>();
     for (const r of live) {
@@ -1000,9 +1021,11 @@ export function RecordSection({ recs, def, mini }: { recs: StationRecord[]; def:
                         style={{ left: `${Math.max(0, X(r.dur[axis][0]))}%`, width: `${Math.min(100, X(r.dur[axis][1])) - Math.max(0, X(r.dur[axis][0]))}%` }}
                         title={`ช่วงสั่นแรง (D5-95) แกน ${axis} ${(r.dur[axis][1] - r.dur[axis][0]).toFixed(1)} วินาที: ${r.dur[axis][0].toFixed(1)}–${r.dur[axis][1].toFixed(1)} วินาทีหลังเกิดเหตุ`}
                       >
-                        {/* named once on the top row, like "เกิดเหตุ" (user, 18 Dec 2026: the shaded band read as unexplained) */}
-                        {ri === 0 && !mini && (
-                          <em className={r.tPga - r.dur[axis][0] > 0.3 * (r.dur[axis][1] - r.dur[axis][0]) ? "is-start" : undefined}>ช่วงสั่นแรง</em>
+                        {/* named once on the top row, like "เกิดเหตุ" (user, 18 Dec 2026: the shaded band read as unexplained),
+                            set into the bracket's foot line so it no longer sits on the trace (user, 21 Dec 2026:
+                            "ให้แสดงอยู่ที่เส้นด้านล่างของช่วงสั่นแรง" ... "ทางขวา"), at its right end; the brief shows it too */}
+                        {ri === 0 && (
+                          <em style={{ left: `${dNameAt(r)}px`, right: "auto" }}>ช่วงสั่นแรง</em>
                         )}
                       </span>
                     )}

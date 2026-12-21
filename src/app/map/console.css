@@ -15736,3 +15736,40 @@ button.qcard:hover:not(.is-sel) {
   outline-offset: -2px;
   border-radius: 8px;
 }
+
+/* The band's name on its foot line (user, 21 Dec 2026: "ให้แสดงอยู่ที่เส้นด้านล่างของช่วงสั่นแรง"): the bracket
+   rises a little and the name is set into its bottom rule on a chip of the row's surface, so it reads as the
+   bracket's caption and stays off the trace. Start or end as before, away from the PGA tag. */
+.console .evd .rs__d::after {
+  bottom: 9px;
+}
+.console .evd .rs__d > em {
+  bottom: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--c-surface);
+  font-size: 10px;
+  line-height: 13px;
+}
+.console .evd .rs__row:hover .rs__d > em {
+  background: var(--c-surface);
+}
+.console .evd .rs--mini .rs__d::after {
+  bottom: 7px;
+  height: 4px;
+}
+.console .evd .rs--mini .rs__d > em {
+  bottom: 2px;
+  padding: 0 3px;
+  font-size: 9.5px;
+  line-height: 11px;
+}
+/* at the foot line's right end (user, 21 Dec 2026: "ทางขวา"); the left end only when the PGA tag holds the right */
+.console .evd .rs__d > em {
+  left: auto;
+  right: 6px;
+}
+.console .evd .rs__d > em.is-start {
+  left: 6px;
+  right: auto;
+}
