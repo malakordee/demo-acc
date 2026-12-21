@@ -615,3 +615,15 @@
 .console[data-theme="dark"] .evd .evt tr:has(.evt__lv--offline) .evt__name:not(.evt__name--code) {
   --hl: var(--f-offline);
 }
+.console[data-theme="dark"] .evd .evt tr:has(.evt__lv--normal) .evt__name--code {
+  --hl: var(--f-normal);
+}
+.console[data-theme="dark"] .evd .evt tr:has(.evt__lv--watch) .evt__name--code {
+  --hl: var(--f-watch);
+}
+.console[data-theme="dark"] .evd .evt tr:has(.evt__lv--alarm) .evt__name--code {
+  --hl: var(--f-alarm);
+}
+.console[data-theme="dark"] .evd .evt tr:has(.evt__lv--offline) .evt__name--code {
+  --hl: var(--f-offline);
+}

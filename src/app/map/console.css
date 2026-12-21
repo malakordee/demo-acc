@@ -15699,3 +15699,20 @@ button.qcard:hover:not(.is-sel) {
   background: color-mix(in srgb, var(--hl) 22%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hl) 45%, transparent);
 }
+
+/* the station code chip follows the station's level too (user, 21 Dec 2026: "PGA และสถานีเหมือนกัน"),
+   so both tables read the same way */
+.console .evd .evt tr:has(.evt__lv--normal) .evt__name--code {
+  --hl: var(--f-normal);
+}
+.console .evd .evt tr:has(.evt__lv--watch) .evt__name--code {
+  --hl: var(--f-watch);
+  background: color-mix(in srgb, var(--hl) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hl) 45%, transparent);
+}
+.console .evd .evt tr:has(.evt__lv--alarm) .evt__name--code {
+  --hl: var(--f-alarm);
+}
+.console .evd .evt tr:has(.evt__lv--offline) .evt__name--code {
+  --hl: var(--f-offline);
+}
