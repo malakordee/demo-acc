@@ -482,7 +482,9 @@ function scaleSize(size: unknown, k: number): never {
 type BeamFill = [ground: string, groundA: number, mouth: string, mouthA: number];
 type Holo = { soft: BeamFill; core: BeamFill; edge: number; halo: number; scan: string; scanA: number; glow: string; spot: string };
 const SEL_BEAM: Record<MapTheme, Holo> = {
-  light: { soft: ["225,20,160", 0.5, "130,60,230", 0.1], core: ["255,90,200", 0.9, "150,80,240", 0.3], edge: 0.85, halo: 0.38, scan: "110,0,80", scanA: 0.85, glow: "220,20,165", spot: "#ff2fb4" },
+  // the light map's beam is brown (user, 21 Dec 2026: "ธีมสว่าง ... เปลี่ยนสีกรวยเป็นสีน้ำตาล"): copper where it leaves
+  // the ground, deepening to earth brown at the mouth, as the light map's brown borders
+  light: { soft: ["178,96,30", 0.55, "115,68,36", 0.12], core: ["236,158,78", 0.9, "150,92,48", 0.32], edge: 0.9, halo: 0.36, scan: "88,46,14", scanA: 0.85, glow: "172,94,32", spot: "#c9782a" },
   dark: { soft: ["255,60,200", 0.52, "160,110,255", 0.13], core: ["255,215,245", 0.95, "185,150,255", 0.34], edge: 0.8, halo: 0.48, scan: "255,240,252", scanA: 0.95, glow: "255,80,215", spot: "#ff8ee0" },
 };
 // the clock the beam images read: when the current pick was made, and whether motion is off
