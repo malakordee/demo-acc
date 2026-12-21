@@ -60,7 +60,7 @@ import {
   type MapTheme,
 } from "./map-view";
 import { Waveform } from "./waveform";
-import { Dropdown, EventDetail, FILTERS, type FilterId } from "./event-detail";
+import { Dropdown, EventDetail, FILTERS, TIME_NAV, type FilterId } from "./event-detail";
 import { filteredAxis, recordTrace, stationRecord } from "@/lib/ewim-record";
 import "./console.css";
 import "./console-dark.css";
@@ -2491,6 +2491,9 @@ function EventBrief({
             <i className="k--pga" />PGA
             <i className="k--d" />ช่วงสั่นแรง
           </span>
+          {/* off with the detail's time navigation (TIME_NAV, 21 Dec 2026); without it the view is never zoomed,
+              so the scrollbar and the sideways swipe below stay away too */}
+          {TIME_NAV && (
           <span className="ebrief__zoom" role="group" aria-label="ซูมกราฟตามเวลา">
             <button type="button" onClick={() => panBy(-0.4)} disabled={x0 <= d.t0 + 1e-6} aria-label="เลื่อนไปทางซ้าย">
               <Icon name="chevL" />
@@ -2512,6 +2515,7 @@ function EventBrief({
               <span>รีเซ็ต</span>
             </button>
           </span>
+          )}
         </figcaption>
         <div className="ebrief__plot" ref={plotRef}>
           <ol>

@@ -613,6 +613,11 @@ export type FilterId = (typeof FILTERS)[number]["id"];
 // farther than about 470 km, whose S wave arrives after 120 s
 // -1: fit to the shaking (user, 17 Dec 2026: "Default เวลาแสดงกราฟ อยากให้รูปคลื่นดูชัดเเละสวยกว่านี้ ตอนนี้เล็กเเล้ว
 // มองทับกันไปหมด"): from just before the first P to just after the last D95 of the stations shown
+// Time navigation on the record section, off for now (user, 21 Dec 2026: "ทั้งหมดเลย เอาออกก่อน แท็บที่บวกลบ
+// แล้วก็เลื่อนช่วงเวลา แล้วก็รีเซ็ตด้วย"): the "ช่วงเวลา" menu, the zoom and pan buttons with their range and รีเซ็ต,
+// and the scrollbar under the traces (and with it the sideways swipe) are hidden, so the traces always show
+// the starting "พอดีช่วงสั่น" window. Set to true to bring them all back.
+export const TIME_NAV = false;
 const WINDOWS = [
   { id: -1, label: "พอดีช่วงสั่น" },
   { id: 120, label: "120 วินาที" },
@@ -799,6 +804,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
           options={FILTERS.map((f) => ({ value: f.id, label: f.label, hint: f.hint }))}
           onChange={setFilter}
         />
+        {TIME_NAV && (<>
         <Dropdown
           label="ช่วงเวลา"
           value={win}
@@ -829,6 +835,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
             รีเซ็ต
           </button>
         </div>
+        </>)}
       </div>
       {/* one short line (v5, 17 Dec 2026): the key, then how to zoom behind an ⓘ */}
       <div className="rs__key">
@@ -839,7 +846,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
           <i className="rs__k rs__k--d" /> ช่วงสั่นแรง
         </span>
         <i className="rs__k rs__k--gap" /> ขาดช่วง
-        <span className="rs__hint" aria-label="วิธีใช้กราฟ" role="img" title="ซูมเวลาด้วยปุ่มด้านบน · เลื่อนด้วยแถบใต้กราฟ ปัดซ้ายขวาบนทัชแพด หรือ Shift + ล้อเมาส์ · เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง">
+        <span className="rs__hint" aria-label="วิธีใช้กราฟ" role="img" title={TIME_NAV ? "ซูมเวลาด้วยปุ่มด้านบน · เลื่อนด้วยแถบใต้กราฟ ปัดซ้ายขวาบนทัชแพด หรือ Shift + ล้อเมาส์ · เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง" : "เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง"}>
           <Icon name="info" />
         </span>
         <div className="rs__groups" role="group" aria-label="กลุ่มเครื่องวัด (เขื่อน หรือโครงข่าย)">
@@ -972,6 +979,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
         })}
       </div>
       <div className="rs__axis">
+        {TIME_NAV && (
         <div
           ref={barRef}
           className="rs__bar"
@@ -982,6 +990,7 @@ function RecordSection({ recs, def }: { recs: StationRecord[]; def: PgaDef }) {
         >
           <div style={{ width: `${(full / span) * 100}%` }} />
         </div>
+        )}
         <div className="rs__ticks" aria-hidden="true">
           {ticks.map((t) => (
             <span
