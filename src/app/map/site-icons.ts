@@ -7,7 +7,7 @@
 // The fill carries the ICOLD level (sites) or the magnitude class (epicentre). The glyph is white, or dark
 // ink on the light yellow fills, where white would not read.
 import type { Map as MLMap } from "maplibre-gl";
-import { LEVEL_FILL, MAG_CLASSES, type DamSize, type Level, type Site } from "@/lib/ewim-data";
+import { INSTRUMENTS, LEVEL_FILL, MAG_CLASSES, type DamSize, type Level, type Site } from "@/lib/ewim-data";
 
 /** a dam by its size class, an instrument, an earthquake */
 export type DamKind = "large" | "medium" | "small";
@@ -105,6 +105,41 @@ export const W = 36;
 const BADGE = 32;
 const FOOT = 8; // room under the pole for the contact shadow
 
+/** The number of instruments: a disc (a pill from two digits, growing to the right) in the level's colour. */
+const COUNT_R = 6.8;
+function drawCount(g: CanvasRenderingContext2D, cx: number, cy: number, label: string, fill: string, ring: string, ink: string) {
+  const more = (label.length - 1) * 5.5;
+  g.save();
+  g.beginPath();
+  g.roundRect(cx - COUNT_R, cy - COUNT_R, COUNT_R * 2 + more, COUNT_R * 2, COUNT_R);
+  g.shadowColor = "rgba(6, 16, 28, 0.5)";
+  g.shadowBlur = 3;
+  g.shadowOffsetY = 1;
+  g.lineWidth = 3;
+  g.strokeStyle = ring;
+  g.stroke();
+  g.shadowColor = "transparent";
+  g.fillStyle = fill;
+  g.fill();
+  g.fillStyle = ink;
+  g.font = "700 11px Sarabun, system-ui, sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "alphabetic";
+  g.fillText(label, cx + more / 2, cy + 3.8);
+  g.restore();
+}
+/** the same number for a merged pin, as an image of its own: it adds up its dams' instruments */
+function countChip(n: number, fill: string, ring: string, ink: string): ImageData {
+  const px = 2, label = String(n), H = COUNT_R * 2 + 5, wd = Math.ceil(H + (label.length - 1) * 5.5);
+  const c = document.createElement("canvas");
+  c.width = wd * px;
+  c.height = Math.ceil(H) * px;
+  const g = c.getContext("2d")!;
+  g.scale(px, px);
+  drawCount(g, H / 2, H / 2, label, fill, ring, ink);
+  return g.getImageData(0, 0, c.width, c.height);
+}
+
 function draw(
   kind: SymbolKind,
   fill: string,
@@ -117,10 +152,8 @@ function draw(
   // the contact shadow on the ground; off for the picked badge, which rises off the map and would carry its
   // shadow up with it (user, 21 Dec 2026: "เงาของสัญลักษณ์ที่มันลอยขึ้นลงอยู่เอาออกด้วย")
   ground = true,
-  // the station's own symbol, triangle and seismogram, on the pin's lower right: this dam carries instruments (user, 22 Dec 2026: "เขื่อนไหนที่มี
-  // เครื่องวัดติดอยู่ก็เพิ่มให้เป็นสัญลักษณ์โชว์นิดนึง"); the same symbol the fan brings
-  // out on hover. Large enough to carry its wave (same day: "อยากให้สัญลักษณ์บอกด้วยว่ามีเซ็นเซอร์ติดอยู่")
-  mark = false,
+  // how many instruments the dam has, on its pin (user, 22 Dec 2026: "เอาสามเหลี่ยมออก ... ให้มีตัวเลขที่สีเป็นไปตามเกณฑ์")
+  count: number | null = null,
 ): ImageData {
   const px = 2;
   const neck = pole > 0 ? pole : 0;
@@ -226,26 +259,8 @@ function draw(
     g.strokeStyle = glyphInk;
     g.stroke(glyph);
   }
-  if (mark) {
-    // lower right, where the drop narrows, just under the size grid; the top right belongs to the count chip
-    const tri = new Path2D(SHAPE.sensor);
-    g.translate(14.3, 13.8);
-    g.scale(0.66, 0.66);
-    g.save();
-    g.shadowColor = "rgba(6, 16, 28, 0.5)";
-    g.shadowBlur = 3;
-    g.shadowOffsetY = 1;
-    g.lineWidth = 4.6;
-    g.strokeStyle = ring;
-    g.stroke(tri);
-    g.restore();
-    g.fillStyle = fill;
-    g.fill(tri);
-    g.lineCap = "round";
-    g.lineWidth = 2.5;
-    g.strokeStyle = ink;
-    g.stroke(new Path2D(GLYPH.sensor));
-  }
+  // lower right, clear of the size grid
+  if (count !== null) drawCount(g, 26, 24.5, String(count), fill, ring, ink);
   g.restore();
   return g.getImageData(0, 0, c.width, c.height);
 }
@@ -305,6 +320,9 @@ export const RID_BLUE = "#1f6fc0";
 /** by MIS size value: 3 large, 2 medium, 1 small */
 export const RID_PINS: Record<number, string> = { 1: "sym-rid-small", 2: "sym-rid-medium", 3: "sym-rid-large" };
 
+/** the most instruments on one dam: a pin image is drawn for every number up to it */
+const MAX_PER_DAM = Math.max(...Object.values(INSTRUMENTS.reduce<Record<string, number>>((n, i) => ({ ...n, [i.siteId]: (n[i.siteId] ?? 0) + 1 }), {})));
+
 /** Register every symbol for one theme (idempotent). */
 export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
   MAG_CLASSES.forEach((m, i) => {
@@ -319,11 +337,23 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
         if (!map.hasImage(id))
           // offline is a solid grey badge like the other levels (user, 17 Dec 2026: "ทำไมออฟไลน์ ไม่เป็นพื้นหลังเทา"):
           // the hollow version tried the same day melted into the light map
-          map.addImage(id, draw(kind, col[lv], col.ring, h, lv === "watch" ? WATCH_INK : "#ffffff", false, true, kind !== "sensor"), { pixelRatio: 2 });
+          map.addImage(id, draw(kind, col[lv], col.ring, h, lv === "watch" ? WATCH_INK : "#ffffff", false, true), { pixelRatio: 2 });
         // the risen copy of a picked badge: no pole, no contact shadow
         if (i === 0 && !map.hasImage(`${id}-lift`))
-          map.addImage(`${id}-lift`, draw(kind, col[lv], col.ring, 0, lv === "watch" ? WATCH_INK : "#ffffff", false, false, kind !== "sensor"), { pixelRatio: 2 });
+          map.addImage(`${id}-lift`, draw(kind, col[lv], col.ring, 0, lv === "watch" ? WATCH_INK : "#ffffff", false, false), { pixelRatio: 2 });
+        // a dam on its own: the same badge with its number of instruments (id + "-n2")
+        if (i === 0 && kind !== "sensor")
+          for (let n = 1; n <= MAX_PER_DAM; n++)
+            for (const lift of [false, true]) {
+              const nid = `${id}-n${n}${lift ? "-lift" : ""}`;
+              if (!map.hasImage(nid)) map.addImage(nid, draw(kind, col[lv], col.ring, 0, lv === "watch" ? WATCH_INK : "#ffffff", false, !lift, n), { pixelRatio: 2 });
+            }
       });
+  for (const lv of LEVELS)
+    for (let n = 2; n <= INSTRUMENTS.length; n++) {
+      const id = `cnt-${theme}-${lv}-${n}`;
+      if (!map.hasImage(id)) map.addImage(id, countChip(n, col[lv], col.ring, lv === "watch" ? WATCH_INK : "#ffffff"), { pixelRatio: 2 });
+    }
   // the selected epicentre takes its magnitude class colour (index = class)
   MAG_CLASSES.forEach((m, i) => {
     const q = symbolId(theme, "quake", "sel", i);
@@ -341,7 +371,7 @@ const keyUrls = new Map<SymbolKind | "rid", string>();
 export function symbolImageUrl(kind: SymbolKind | "rid"): string {
   const hit = keyUrls.get(kind);
   if (hit) return hit;
-  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("large", RID_BLUE, "#ffffff", 0) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0, "#ffffff", false, true, kind !== "sensor");
+  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("large", RID_BLUE, "#ffffff", 0) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0, "#ffffff", false, true, kind === "sensor" ? null : 2);
   const c = document.createElement("canvas");
   c.width = img.width;
   c.height = img.height;

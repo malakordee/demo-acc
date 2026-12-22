@@ -152,7 +152,6 @@ const clusterIcon = (theme: Theme) =>
   ["concat", `sym-${theme}-`,
     ["match", ["%", ["get", "worst"], 10], 0, "small", 1, "medium", 2, "large", "sensor"], "-",
     ["match", ["floor", ["/", ["get", "worst"], 10]], 3, "alarm", 2, "watch", 1, "normal", "offline"], "-0"] as unknown as string;
-const COUNT_MAX = 30;
 /** The other RID dams (user, 22 Dec 2026): context, not readings. The dam's drop in water blue, never a status
  *  colour, so a dam without an instrument never looks measured. Merged into numbered discs zoomed out. */
 const RID_LAYERS = ["rid-cluster", "rid-cluster-count", "rid-pin"] as const;
@@ -162,8 +161,11 @@ const RID_ZOOM: [number, number][] = [[4, 0.7], [7, 1], [10, 1.15]];
 const RID_SIZE_TEXT: Record<number, string> = { 1: "ขนาดเล็ก", 2: "ขนาดกลาง", 3: "ขนาดใหญ่" };
 type RidDam = { name: string; size: number; province: string; district?: string; year?: number; height?: number; cap?: number; twin?: string };
 /** the merged badge's number: the sites it holds, or with statuses filtered the instruments, as the status bar counts */
-const clusterCount = (filtered: boolean) =>
-  ["concat", "cnt-", ["to-string", ["min", filtered ? ["get", "nsum"] : ["get", "point_count"], COUNT_MAX]]] as unknown as string;
+/** A merged badge's number is the instruments of all it holds, in its worst level's colour, so every number on the
+ *  measured pins means one thing at every zoom and the map adds up to the status bar (user, 22 Dec 2026: "กลัวจะไปซ้ำ
+ *  กับการซูมออก"); how many dams it holds is in its tooltip. */
+const clusterCount = (theme: Theme) =>
+  ["concat", `cnt-${theme}-`, ["match", ["floor", ["/", ["get", "worst"], 10]], 3, "alarm", 2, "watch", 1, "normal", "offline"], "-", ["get", "nsum"]] as unknown as string;
 const REVEAL: [string, PaintKey][] = [
   ...[0, 1, 2, 3, 4, 5, 6].map((i) => [`lbl-${i}`, "text-opacity"] as [string, PaintKey]),
   ["quake-dot", "circle-opacity"],
@@ -684,30 +686,6 @@ function selBeam(theme: MapTheme) {
   };
 }
 /** a small navy disc with a white number: how many instruments a badge stands for */
-function countChip(k: number, more = false): ImageData {
-  // two digits (merged badges, 17 Dec 2026) stretch the disc into a pill of the same height
-  const label = more ? `${k}+` : String(k);
-  const px = 2, S = 17, Wd = label.length > 1 ? S + (label.length - 1) * 6 : S;
-  const c = document.createElement("canvas");
-  c.width = Wd * px;
-  c.height = S * px;
-  const g = c.getContext("2d")!;
-  g.scale(px, px);
-  g.fillStyle = "#13263d";
-  g.strokeStyle = "#ffffff";
-  g.lineWidth = 1.5;
-  g.beginPath();
-  const r = S / 2 - 1;
-  g.roundRect(1, 1, Wd - 2, S - 2, r);
-  g.fill();
-  g.stroke();
-  g.fillStyle = "#ffffff";
-  g.font = "700 11px Sarabun, system-ui, sans-serif";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(label, Wd / 2, S / 2 + 0.5);
-  return g.getImageData(0, 0, Wd * px, S * px);
-}
 const FOCUS_RINGS = 2;
 const FOCUS_MS = 1400; // one pulse
 const FOCUS_PULSES = 3; // then the rings settle
@@ -817,14 +795,14 @@ function quakeSizeAt(mag: number) {
 }
 const QUAKE_SIZE = ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.9, QUAKE_SIZE_BY_MAG], 9, ["*", 1.1, QUAKE_SIZE_BY_MAG]] as unknown as number;
 const siteIcon = (theme: Theme, poles: boolean) => {
-  const img = (pole: unknown) => ["concat", `sym-${theme}-`, ["get", "cls"], "-", ["get", "level"], "-", pole];
+  const img = (pole: unknown) => ["concat", `sym-${theme}-`, ["get", "cls"], "-", ["get", "level"], "-", pole, "-n", ["get", "n"]];
   // poles are off for now: badges only (keep poleBucket data for when they return)
   void poles;
   void POLE_ZOOM;
   return img("0") as unknown as string;
 };
 // the picked badge as it rises: the same badge with no contact shadow (site-icons.ts), so no shadow floats with it
-const liftIcon = (theme: Theme) => ["concat", `sym-${theme}-`, ["get", "cls"], "-", ["get", "level"], "-0-lift"] as unknown as string;
+const liftIcon = (theme: Theme) => ["concat", `sym-${theme}-`, ["get", "cls"], "-", ["get", "level"], "-0-n", ["get", "n"], "-lift"] as unknown as string;
 
 function readingFC(rs: Reading[]) {
   return {
@@ -1452,9 +1430,7 @@ export function MapView(props: {
       // Within the layer the worst ICOLD level is placed first (symbol-sort-key -rank), so when badges
       // collide zoomed out, red and orange keep their spot and green gives way.
       for (const id of [...SITE_ICON_LAYERS].reverse()) map.moveLayer(id, "quake-epi");
-      // the number of instruments a badge stands for, on its top-right corner (only while statuses are filtered)
-      for (let k = 2; k <= COUNT_MAX; k++) if (!map.hasImage(`cnt-${k}`)) map.addImage(`cnt-${k}`, countChip(k, k === COUNT_MAX), { pixelRatio: 2 });
-      // a merged badge: the worst member's symbol, its number on the same corner chip
+      // a merged badge: the worst member's symbol, the number of its instruments where a lone badge has it
       map.addLayer({
         id: "site-cluster",
         type: "symbol",
@@ -1478,27 +1454,10 @@ export function MapView(props: {
         maxzoom: SITE_ZOOM,
         filter: ["has", "point_count"],
         layout: {
-          "icon-image": clusterCount(!!latest.current.levelFiltered),
+          "icon-image": clusterCount(latest.current.theme),
           "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
-          "icon-anchor": "center",
-          "icon-offset": [15, -33],
-          "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
-          "icon-pitch-alignment": "viewport",
-        },
-      }, "quake-epi");
-      map.addLayer({
-        id: "site-count",
-        type: "symbol",
-        source: "sites-c",
-        maxzoom: SITE_ZOOM,
-        filter: ["all", NOT_CLUSTER, [">", ["get", "n"], 1]] as never,
-        layout: {
-          visibility: latest.current.levelFiltered ? "visible" : "none",
-          "icon-image": ["concat", "cnt-", ["to-string", ["min", ["get", "n"], 9]]] as unknown as string,
-          "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
-          "icon-anchor": "center",
-          "icon-offset": [15, -33],
+          "icon-anchor": "left",
+          "icon-offset": [0.7, -11.5],
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
           "icon-pitch-alignment": "viewport",
@@ -2091,9 +2050,12 @@ export function MapView(props: {
     }
     map.setPaintProperty("ins-dot", "circle-color", ["match", ["get", "level"], "alarm", p.alarm, "watch", p.watch, "offline", "rgba(0,0,0,0)", p.normal]);
     map.setPaintProperty("ins-dot", "circle-stroke-color", ["match", ["get", "level"], "offline", p.offline, p.stroke]);
+    // idempotent; a page left open through a code change asks for new image names it never drew, and its pins vanish
+    addSymbols(map, theme, SYMBOL_COLOURS[theme]);
     for (const id of SITE_ICON_LAYERS) map.setLayoutProperty(id, "icon-image", siteIcon(theme, latest.current.layers.columns));
     map.setLayoutProperty("sel-lift-sites", "icon-image", liftIcon(theme));
     map.setLayoutProperty("site-cluster", "icon-image", clusterIcon(theme));
+    map.setLayoutProperty("site-cluster-count", "icon-image", clusterCount(theme));
     map.setLayoutProperty("quake-epi", "icon-image", quakeIcon(theme));
     map.setLayoutProperty("quake-mark", "icon-image", quakeIcon(theme));
     for (const src of ["sites", "readings"]) {
@@ -2176,10 +2138,6 @@ export function MapView(props: {
     (map.getSource("sites") as GeoJSONSource).setData(sites);
     (map.getSource("sites-c") as GeoJSONSource).setData(sites);
     (map.getSource("columns") as GeoJSONSource).setData(columnFC(readings));
-    // filtered, a badge that stands for more than one instrument carries their number, and a merged badge
-    // the instruments of all it holds, so the map adds up to the count in the status bar
-    map.setLayoutProperty("site-cluster-count", "icon-image", clusterCount(!!props.levelFiltered));
-    map.setLayoutProperty("site-count", "visibility", props.levelFiltered ? "visible" : "none");
   }, [ready, readings, props.levelFiltered]);
 
   // focus on the points of one status: dim the map, glow under each point, frame them all
