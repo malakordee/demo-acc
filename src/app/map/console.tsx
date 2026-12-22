@@ -136,14 +136,14 @@ const HEAT: { id: HeatMode; label: string }[] = [
   { id: "off", label: "ปิด" },
 ];
 const TOGGLES: {
-  key: keyof Omit<LayerState, "heat" | "terrain" | "globe" | "faultsHidden">;
+  key: keyof Omit<LayerState, "heat" | "terrain" | "globe" | "faultsHidden" | "ridHidden">;
   label: string;
   hint: string;
 }[] = [
-  { key: "faults", label: "รอยเลื่อนมีพลัง", hint: "16 กลุ่ม · กรมทรัพยากรธรณี 2562" },
-  { key: "icold", label: "รัศมี ICOLD", hint: "รอบเหตุการณ์ที่เลือก" },
   // the count is what scripts/build-rid-dams.ts wrote: the MIS list less the dams already on the map
   { key: "ridDams", label: "เขื่อนอื่นของกรมชลประทาน", hint: "1,358 แห่ง ไม่มีเครื่องวัด · RID MIS" },
+  { key: "faults", label: "รอยเลื่อนมีพลัง", hint: "16 กลุ่ม · กรมทรัพยากรธรณี 2562" },
+  { key: "icold", label: "รัศมี ICOLD", hint: "รอบเหตุการณ์ที่เลือก" },
   {
     key: "focus",
     label: "เงานอกพื้นที่ติดตาม",
@@ -173,7 +173,9 @@ export function Console() {
     terrain: true,
     globe: true,
     focus: true,
-    ridDams: false,
+    // large and medium on, small off (user, 22 Dec 2026: "default เป็นเลือกใหญ่และกลางเอาไว้")
+    ridDams: true,
+    ridHidden: [1],
   });
   // the tool panel starts closed: the criteria panel no longer opens on first load (user, 21 Dec 2026)
   const [tool, setTool] = useState<ToolId | null>(null);
@@ -1096,7 +1098,19 @@ function ToolPanel(props: {
                       setLayers((l) => ({ ...l, [t.key]: !l[t.key] }))
                     }
                   />
-                  {t.key === "ridDams" && layers.ridDams && <RidKey />}
+                  {t.key === "ridDams" && layers.ridDams && (
+                    <RidKey
+                      hidden={layers.ridHidden}
+                      onToggle={(size) =>
+                        setLayers((l) => ({
+                          ...l,
+                          ridHidden: l.ridHidden.includes(size)
+                            ? l.ridHidden.filter((x) => x !== size)
+                            : [...l.ridHidden, size],
+                        }))
+                      }
+                    />
+                  )}
                   {t.key === "faults" && layers.faults && (
                     <FaultKey
                       hidden={layers.faultsHidden}
@@ -1217,21 +1231,35 @@ function MapSymbol({ kind }: { kind: SymbolKind }) {
   );
 }
 
-/** The other RID dams' dots by size class, and the numbered disc that merges them zoomed out. */
-function RidKey() {
+/** The other RID dams by RID's own size class (project_size_name in MIS): size value, name, how many, dot px.
+ *  The counts are what scripts/build-rid-dams.ts wrote. */
+const RID_SIZES = [
+  [3, "ใหญ่", 18, 14],
+  [2, "กลาง", 433, 11],
+  [1, "เล็ก", 907, 8],
+] as const;
+/** Size filter and key in one: each chip carries its dot as on the map and switches that size off and on. */
+function RidKey({ hidden, onToggle }: { hidden: number[]; onToggle(size: number): void }) {
   return (
-    <ul className="rid-key" aria-label="สัญลักษณ์เขื่อนอื่นของกรมชลประทาน">
-      {([["ใหญ่", 16], ["กลาง", 12], ["เล็ก", 9]] as const).map(([t, d]) => (
-        <li key={t}>
-          <i aria-hidden="true" style={{ width: d, height: d }} />
-          {t}
-        </li>
-      ))}
-      <li>
+    <div className="rid-key" role="group" aria-label="กรองเขื่อนตามขนาด">
+      <div className="rid-key__chips">
+        {RID_SIZES.map(([size, name, n, d]) => (
+          <button key={size} type="button" className="rid-key__chip" aria-pressed={!hidden.includes(size)} onClick={() => onToggle(size)}>
+            <span className="rid-key__dot" aria-hidden="true">
+              <i style={{ width: d, height: d }} />
+            </span>
+            <span>
+              {name}
+              <small className="num">{n.toLocaleString("th-TH")} แห่ง</small>
+            </span>
+          </button>
+        ))}
+      </div>
+      <p className="rid-key__note">
         <i className="rid-key__n num" aria-hidden="true">12</i>
-        หลายแห่งใกล้กัน
-      </li>
-    </ul>
+        จำนวนเขื่อนที่อยู่ใกล้กัน ซูมเข้าเพื่อแยก
+      </p>
+    </div>
   );
 }
 

@@ -25,6 +25,8 @@ export interface LayerState {
   focus: boolean;
   /** every other RID dam and reservoir (RID MIS), the ones with no instrument in this system */
   ridDams: boolean;
+  /** their RID size classes switched off in the filter: 1 เล็ก, 2 กลาง, 3 ใหญ่ */
+  ridHidden: number[];
 }
 export interface MapApi {
   zoomIn(): void;
@@ -174,6 +176,11 @@ const REVEAL: [string, PaintKey][] = [
   ...SITE_ICON_LAYERS.map((id) => [id, "icon-opacity"] as [string, PaintKey]),
   ["site-cluster", "icon-opacity"],
   ["site-cluster-count", "icon-opacity"],
+  ["rid-cluster", "circle-opacity"],
+  ["rid-cluster", "circle-stroke-opacity"],
+  ["rid-cluster-count", "text-opacity"],
+  ["rid-dot", "circle-opacity"],
+  ["rid-dot", "circle-stroke-opacity"],
   ["faults", "line-opacity"],
   ["faults-casing", "line-opacity"],
   ["icold-fill", "fill-opacity"],
@@ -2119,15 +2126,28 @@ export function MapView(props: {
     map.setProjection({ type: layers.globe ? "globe" : "mercator" });
   }, [ready, layers]);
 
-  // the other RID dams: fetched once, on the first switch-on
-  const ridLoaded = useRef(false);
+  // the other RID dams: fetched once, on the first switch-on. The size filter goes into the source's data, not a
+  // layer filter, so the merged discs count only the sizes on show
+  const [ridAll, setRidAll] = useState<GeoJSON.FeatureCollection | null>(null);
+  useEffect(() => {
+    if (!ready || !layers.ridDams || ridAll) return;
+    const stop = new AbortController();
+    fetch(asset("/data/rid-dams.geojson"), { signal: stop.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`rid-dams: ${r.status}`))))
+      .then(setRidAll)
+      .catch((e) => {
+        if (!stop.signal.aborted) console.warn(e);
+      });
+    return () => stop.abort();
+  }, [ready, layers.ridDams, ridAll]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !ridAll) return;
+    (map.getSource("rid-dams") as GeoJSONSource).setData({ ...ridAll, features: ridAll.features.filter((f) => !layers.ridHidden.includes(f.properties?.size)) });
+  }, [ready, ridAll, layers.ridHidden]);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    if (layers.ridDams && !ridLoaded.current) {
-      ridLoaded.current = true;
-      (map.getSource("rid-dams") as GeoJSONSource).setData(asset("/data/rid-dams.geojson"));
-    }
     for (const id of RID_LAYERS) map.setLayoutProperty(id, "visibility", layers.ridDams ? "visible" : "none");
     const c = RID_COLOUR[theme];
     for (const id of ["rid-cluster", "rid-dot"]) {
