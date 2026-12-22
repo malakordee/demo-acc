@@ -228,6 +228,8 @@ export function Console() {
   }, []);
   // wide event detail over the map (sections 1–7 of the poc-fdsn + EWIM merge, user 13 Dec 2026)
   const [evOpen, setEvOpen] = useState(false);
+  // the list of every instrument, opened from the navbar (user, 22 Dec 2026)
+  const [insOpen, setInsOpen] = useState(false);
   // a press on the map controls' mouse button brings the mouse hint back out
   const [hintReq, setHintReq] = useState(0);
   // the detail needs the map's right side for the event, so the tool panel steps aside
@@ -281,6 +283,8 @@ export function Console() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // the instrument list is a native modal: its Esc closes it alone, not the pane behind it as well
+      if (insOpen) return;
       const typing =
         e.target instanceof HTMLElement &&
         e.target.closest("input, select, textarea");
@@ -299,7 +303,7 @@ export function Console() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [evOpen, sheet, tool, siteId, toggleFullscreen]);
+  }, [evOpen, sheet, tool, siteId, insOpen, toggleFullscreen]);
 
   // with an event selected, every badge and count shows what that event did; with none, the 24 h peak.
   // (An all-green map with nothing selected was tried and dropped, 15 Dec 2026: it read as "checked and
@@ -555,6 +559,8 @@ export function Console() {
           scopeText={scopeText}
           reducedMotion={reducedMotion}
           onPick={selectSite}
+          listOpen={insOpen}
+          onOpenList={() => setInsOpen(true)}
         />
         <div className="nav__end">
           <div className="themeseg" role="group" aria-label="ธีมแผนที่">
@@ -769,6 +775,15 @@ export function Console() {
           </section>
         </div>
       )}
+
+      {insOpen && (
+        <InstrumentList
+          readings={allReadings}
+          scopeText={scopeText}
+          onClose={() => setInsOpen(false)}
+          onSelectSite={selectSite}
+        />
+      )}
     </div>
   );
 }
@@ -853,6 +868,8 @@ function NavHub(props: {
   scopeText: string;
   reducedMotion: boolean;
   onPick(id: string): void;
+  listOpen: boolean;
+  onOpenList(): void;
 }) {
   const [searching, setSearching] = useState(false);
   return (
@@ -869,12 +886,16 @@ function StatsBar({
   setHidden,
   scopeText,
   reducedMotion,
+  listOpen,
+  onOpenList,
 }: {
   readings: Reading[];
   hidden: Set<Level>;
   setHidden(fn: (h: Set<Level>) => Set<Level>): void;
   scopeText: string;
   reducedMotion: boolean;
+  listOpen: boolean;
+  onOpenList(): void;
 }) {
   const stats = useMemo(() => {
     const c = {} as Record<Level, { ins: number; sites: Set<string> }>;
@@ -889,10 +910,20 @@ function StatsBar({
   const solo = soloLevel(hidden);
   return (
     <>
-    {/* names what the chips count (user, 15 Dec 2026: "เขียนว่า เครื่องวัด ด้วย") */}
-    <span className="hstats__cap" aria-hidden="true">
-      เครื่องวัด
-    </span>
+    {/* names what the chips count and opens the list of them all (user, 22 Dec 2026: the เครื่องวัด caption became
+        this button) */}
+    <button
+      type="button"
+      className="hstats__open"
+      aria-haspopup="dialog"
+      aria-expanded={listOpen}
+      aria-label="รายการเครื่องวัด"
+      title={`เปิดรายการเครื่องวัดทั้งหมด ${INSTRUMENTS.length} เครื่อง`}
+      onClick={onOpenList}
+    >
+      <Icon name="table" />
+      <span className="hstats__cap">รายการเครื่องวัด</span>
+    </button>
     <div
       className={`hstats${solo ? " has-solo" : ""}`}
       role="group"
@@ -942,6 +973,112 @@ function StatsBar({
       })}
     </div>
     </>
+  );
+}
+
+/** Every instrument in one large modal (user, 22 Dec 2026), in the order of their codes, which keeps those of one
+ *  dam together. It lists all of them whatever status the bar shows alone on the map; PGA and level are the ones
+ *  the bar counts. Instruments' own coordinates are left out: the source list has only the dams'. */
+function InstrumentList({
+  readings,
+  scopeText,
+  onClose,
+  onSelectSite,
+}: {
+  readings: Reading[];
+  scopeText: string;
+  onClose(): void;
+  onSelectSite(id: string, ins?: string): void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  // a native modal: the page behind goes inert, Tab stays inside, Esc closes, focus returns to the button
+  useEffect(() => {
+    if (ref.current && !ref.current.open) ref.current.showModal();
+  }, []);
+  // the backdrop closes it only when the press began there, not when a text selection ends on it
+  const onBackdrop = useRef(false);
+  const open = (r: Reading) => {
+    ref.current?.close();
+    onSelectSite(r.instrument.siteId, r.instrument.id);
+  };
+  return (
+    <dialog
+      ref={ref}
+      className="insl"
+      aria-labelledby="insl-title"
+      onClose={onClose}
+      onPointerDown={(e) => (onBackdrop.current = e.target === e.currentTarget)}
+      onClick={(e) => {
+        if (onBackdrop.current && e.target === e.currentTarget) e.currentTarget.close();
+      }}
+    >
+      <div className="insl__box">
+        <header className="insl__head">
+          <div>
+            <h2 id="insl-title">รายการเครื่องวัด</h2>
+            <p className="num">
+              ทั้งหมด {readings.length} เครื่อง · {LARGE_COUNT} เขื่อน {RESERVOIR_COUNT} อ่างเก็บน้ำ
+            </p>
+          </div>
+          <button type="button" className="insl__close" aria-label="ปิด" onClick={() => ref.current?.close()}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <div className="insl__scroll">
+          <table className="insl__tbl">
+            <caption className="sr-only">เครื่องวัดทั้งหมด ค่า PGA {scopeText}</caption>
+            <thead>
+              <tr>
+                <th scope="col">รหัส</th>
+                <th scope="col">ติดตั้งที่</th>
+                <th scope="col">ตำแหน่ง</th>
+                <th scope="col">จังหวัด</th>
+                <th scope="col">สำนักงาน</th>
+                <th scope="col" className="r">
+                  PGA สูงสุด
+                </th>
+                <th scope="col">สถานะ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {readings.map((r) => {
+                const s = SITE_BY_ID.get(r.instrument.siteId)!;
+                return (
+                  <tr key={r.instrument.id} onClick={() => open(r)}>
+                    <td className="insl__code">
+                      <button
+                        type="button"
+                        aria-label={`${r.instrument.code} เปิด${s.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          open(r);
+                        }}
+                      >
+                        {r.instrument.code}
+                      </button>
+                    </td>
+                    <td className="insl__site">{s.name}</td>
+                    <td className="insl__pos">{r.instrument.position}</td>
+                    <td className="insl__prov">{s.province}</td>
+                    <td className="insl__office">{s.office}</td>
+                    <td className="insl__pga r num">
+                      {r.level === "offline" ? <span className="muted">ไม่มีข้อมูล</span> : fmtG(r.pga)}
+                    </td>
+                    <td className="insl__lv">
+                      <span className={`evt__lv evt__lv--${r.level}`}>
+                        <LevelGlyph level={r.level} size={11} />
+                        {LEVEL_TEXT[r.level]}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="insl__foot">ค่า PGA {scopeText} · ค่าและสถานะเป็นข้อมูลจำลอง</p>
+      </div>
+    </dialog>
   );
 }
 

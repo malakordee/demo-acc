@@ -11102,35 +11102,83 @@ button.qcard:hover:not(.is-sel) {
 .console .hstats__lv[aria-pressed="false"]:hover {
   background: rgb(var(--rgb-shade) / 0.06);
 }
-/* the caption before the track (user, 15 Dec 2026: "เขียนว่า เครื่องวัด ด้วย"); it folds with the
-   chip labels while the search is in use, and on phones, where the chips run as their own strip */
-.console .hstats__cap {
+/* the button before the chips (user, 22 Dec 2026: the เครื่องวัด caption became "รายการเครื่องวัด", which opens the
+   list): the soft blue pill of the console's small actions. Its word folds with the chip labels while the search
+   is in use and where the capsule is short of room; the table icon always stays */
+.console .hstats__open {
+  display: inline-flex;
   flex: none;
-  max-width: 6em;
-  margin: 0 4px 0 6px;
-  overflow: hidden;
-  color: var(--c-ink-2);
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 38px;
+  height: 38px;
+  margin: 0 2px 0 4px;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--c-blue-soft);
+  color: var(--c-blue);
+  font: inherit;
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    gap 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    padding 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.console .hstats__open svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.console .hstats__open:is(:hover, [aria-expanded="true"]) {
+  background: rgb(var(--rgb-blue) / 0.2);
+}
+.console .hstats__open:active {
+  background: rgb(var(--rgb-blue) / 0.28);
+}
+.console .hstats__open:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
+}
+.console .hstats__cap {
+  max-width: 9em;
+  overflow: hidden;
   transition:
     max-width 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    margin 0.35s cubic-bezier(0.16, 1, 0.3, 1),
     opacity 0.2s;
+}
+.console .navhub.is-searching .hstats__open {
+  gap: 0;
+  padding: 0 10px;
 }
 .console .navhub.is-searching .hstats__cap {
   max-width: 0;
-  margin: 0;
   opacity: 0;
 }
 @media (max-width: 760px) {
+  .console .hstats__open {
+    gap: 0;
+    margin-right: 0;
+    padding: 0 10px;
+  }
   .console .hstats__cap {
     display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .console .hstats__open,
   .console .hstats__cap {
     transition: none;
+  }
+}
+/* every chip spells its word out from 1601px, and with the button's that takes 835px */
+@media (min-width: 1601px) {
+  .console .navhub {
+    width: min(100%, 850px);
   }
 }
 /* "ทั้งหมด" keeps its word at every width: a bare number would not say what it counts. */
@@ -11199,11 +11247,15 @@ button.qcard:hover:not(.is-sel) {
   .console .hstats__cap {
     display: none;
   }
+  .console .hstats__open {
+    margin-right: 0;
+    padding: 0 10px;
+  }
   .console .hstats__lv {
     padding: 0 8px;
   }
   .console .nav .navhub .search {
-    min-width: 150px;
+    min-width: 122px;
   }
 }
 .console .nav .navhub .search input {
@@ -15799,7 +15851,7 @@ button.qcard:hover:not(.is-sel) {
   --key: var(--rs-pga);
 }
 /* level: the glyph carries the shape, the word its colour (text tokens, 4.5:1) */
-.console .evd .evt__lv {
+.console :is(.evd, .insl) .evt__lv {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -15807,16 +15859,16 @@ button.qcard:hover:not(.is-sel) {
   font-weight: 700;
   white-space: nowrap;
 }
-.console .evd .evt__lv--normal {
+.console :is(.evd, .insl) .evt__lv--normal {
   color: var(--c-normal);
 }
-.console .evd .evt__lv--watch {
+.console :is(.evd, .insl) .evt__lv--watch {
   color: var(--c-watch);
 }
-.console .evd .evt__lv--alarm {
+.console :is(.evd, .insl) .evt__lv--alarm {
   color: var(--c-alarm);
 }
-.console .evd .evt__lv--offline {
+.console :is(.evd, .insl) .evt__lv--offline {
   color: var(--c-offline);
 }
 /* ICOLD radius: a blue ring for in, plain muted words for out */
@@ -16402,5 +16454,258 @@ button.qcard:hover:not(.is-sel) {
     font-size: 12px;
     white-space: normal;
     word-break: keep-all;
+  }
+}
+
+/* ================================================================
+   The instrument list (user, 22 Dec 2026): a large modal opened from the navbar's รายการเครื่องวัด
+   ================================================================ */
+.console .insl {
+  width: min(1080px, calc(100vw - 48px));
+  max-width: none;
+  height: min(820px, calc(100dvh - 48px));
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: var(--c-surface);
+  box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.5);
+  color: var(--c-ink);
+}
+.console .insl[open] {
+  animation: panel-pop 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.console .insl::backdrop {
+  background: rgb(6 14 24 / 0.45);
+  animation: rm-fade 0.2s ease-out both;
+}
+.console .insl__box {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.console .insl__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 16px 14px 24px;
+}
+.console .insl__head h2 {
+  margin: 0;
+  color: var(--c-ink);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.console .insl__head p {
+  margin: 2px 0 0;
+  color: var(--c-ink-2);
+  font-size: 14px;
+}
+/* the detail pane's close disc, at a finger's size */
+.console .insl__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1.5px solid rgb(var(--rgb-navy) / 0.22);
+  border-radius: 50%;
+  background: var(--c-surface);
+  color: var(--c-navy);
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.console .insl__close svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.6;
+}
+.console .insl__close:hover {
+  border-color: var(--c-navy);
+  background: var(--c-navy);
+  color: var(--c-surface);
+}
+.console .insl__close:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
+}
+.console .insl__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--rgb-ink) / 0.35) transparent;
+}
+.console .insl__scroll:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: -2px;
+}
+.console .insl__tbl {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+.console .insl__tbl th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 12px;
+  border-bottom: 1.5px solid rgb(var(--rgb-blue) / 0.22);
+  background: var(--c-surface);
+  color: var(--c-ink-3);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.console .insl__tbl td {
+  padding: 11px 12px;
+  border-bottom: 1px solid rgb(var(--rgb-ink) / 0.07);
+  color: var(--c-ink-2);
+}
+.console .insl__tbl :is(th, td):first-child {
+  padding-left: 24px;
+}
+.console .insl__tbl :is(th, td):last-child {
+  padding-right: 24px;
+}
+.console .insl__tbl .r {
+  text-align: right;
+}
+.console .insl__tbl tbody tr {
+  cursor: pointer;
+}
+.console .insl__tbl tbody tr:hover td {
+  background: rgb(var(--rgb-blue) / 0.06);
+}
+.console .insl__code button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-blue);
+  font: inherit;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.console .insl__tbl tr:hover .insl__code button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.console .insl__code button:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--c-blue);
+  outline-offset: 3px;
+}
+.console .insl__tbl .insl__site {
+  color: var(--c-ink);
+  font-weight: 600;
+}
+.console .insl__tbl .insl__pga {
+  color: var(--c-ink);
+  white-space: nowrap;
+}
+.console .insl__tbl .insl__pga .muted {
+  color: var(--c-ink-3);
+}
+.console .insl__foot {
+  flex: none;
+  margin: 0;
+  padding: 10px 24px;
+  border-top: 1px solid var(--c-line);
+  color: var(--c-ink-3);
+  font-size: 13px;
+}
+/* narrower than the seven columns: the office goes first */
+@media (max-width: 900px) {
+  .console .insl__tbl :is(th:nth-child(5), .insl__office) {
+    display: none;
+  }
+}
+/* phones: a sheet from the bottom edge; each row is the code and the level over the dam, with the position,
+   province and reading under it */
+@media (max-width: 760px) {
+  .console .insl {
+    width: 100%;
+    height: 92dvh;
+    margin: auto 0 0;
+    border-radius: 16px 16px 0 0;
+  }
+  .console .insl__head {
+    padding: 12px 12px 12px 16px;
+    border-bottom: 1px solid var(--c-line);
+  }
+  .console .insl__tbl,
+  .console .insl__tbl tbody {
+    display: block;
+  }
+  .console .insl__tbl thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .console .insl__tbl tbody tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "code code code lv"
+      "site site site site"
+      "pos prov . pga";
+    gap: 2px 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid rgb(var(--rgb-ink) / 0.09);
+  }
+  .console .insl__tbl tbody tr:hover {
+    background: rgb(var(--rgb-blue) / 0.06);
+  }
+  .console .insl__tbl tbody td:nth-child(n),
+  .console .insl__tbl tbody tr:hover td:nth-child(n) {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .console .insl__code {
+    grid-area: code;
+  }
+  .console .insl__lv {
+    grid-area: lv;
+  }
+  .console .insl__site {
+    grid-area: site;
+    font-size: 15px;
+  }
+  .console .insl__pos {
+    grid-area: pos;
+  }
+  .console .insl__prov {
+    grid-area: prov;
+  }
+  .console .insl__prov::before {
+    content: "จ.";
+  }
+  .console .insl__pga {
+    grid-area: pga;
+  }
+  .console .insl__foot {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .insl[open] {
+    animation: rm-fade 0.25s ease-out both !important;
   }
 }
