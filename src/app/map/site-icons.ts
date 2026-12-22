@@ -117,8 +117,9 @@ function draw(
   // the contact shadow on the ground; off for the picked badge, which rises off the map and would carry its
   // shadow up with it (user, 21 Dec 2026: "เงาของสัญลักษณ์ที่มันลอยขึ้นลงอยู่เอาออกด้วย")
   ground = true,
-  // a small station triangle on the badge's corner: this dam carries instruments (user, 22 Dec 2026: "เขื่อนไหนที่มี
-  // เครื่องวัดติดอยู่ก็เพิ่มให้เป็นสัญลักษณ์โชว์นิดนึง"); the same shape and colour as those the fan brings out on hover
+  // the station's own symbol, triangle and seismogram, on the pin's lower right: this dam carries instruments (user, 22 Dec 2026: "เขื่อนไหนที่มี
+  // เครื่องวัดติดอยู่ก็เพิ่มให้เป็นสัญลักษณ์โชว์นิดนึง"); the same symbol the fan brings
+  // out on hover. Large enough to carry its wave (same day: "อยากให้สัญลักษณ์บอกด้วยว่ามีเซ็นเซอร์ติดอยู่")
   mark = false,
 ): ImageData {
   const px = 2;
@@ -226,20 +227,24 @@ function draw(
     g.stroke(glyph);
   }
   if (mark) {
-    // lower right, where the drop narrows; the top right belongs to the count chip
+    // lower right, where the drop narrows, just under the size grid; the top right belongs to the count chip
     const tri = new Path2D(SHAPE.sensor);
-    g.translate(17.8, 15.6);
-    g.scale(0.5, 0.5);
+    g.translate(14.3, 13.8);
+    g.scale(0.66, 0.66);
     g.save();
     g.shadowColor = "rgba(6, 16, 28, 0.5)";
     g.shadowBlur = 3;
     g.shadowOffsetY = 1;
-    g.lineWidth = 6;
+    g.lineWidth = 4.6;
     g.strokeStyle = ring;
     g.stroke(tri);
     g.restore();
     g.fillStyle = fill;
     g.fill(tri);
+    g.lineCap = "round";
+    g.lineWidth = 2.5;
+    g.strokeStyle = ink;
+    g.stroke(new Path2D(GLYPH.sensor));
   }
   g.restore();
   return g.getImageData(0, 0, c.width, c.height);
