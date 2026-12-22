@@ -1643,7 +1643,7 @@ function SpecChart({ felt, weak, def }: { felt: StationRecord[]; weak: StationRe
               >
                 <i className="sc__sw" style={vis ? { background: color(k) } : undefined} aria-hidden="true" />
                 <b>{x.ins.code}</b>
-                <span className="sc__site">{x.site.name}</span>
+                <span className="sc__site" title={x.site.name}>{x.site.name}</span>
                 <span className="sc__val num">
                   {Math.round(x.distKm)} กม. · {isWeak(k) ? `S/N ${x.snr.toFixed(1)}` : `${curves[k][near(0.2)].toFixed(4)} g`}
                 </span>

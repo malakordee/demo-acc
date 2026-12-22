@@ -120,7 +120,7 @@ function facts(m: ReportModel) {
   }
   if (top && top.pga !== null) {
     narrative.push(
-      `เครื่องวัดแรงสั่นสะเทือนบันทึกเหตุการณ์ได้ชัดเจน ${m.felt} จาก ${m.instruments} เครื่อง ค่าความเร่งสูงสุดของพื้นดิน (PGA) ที่เขื่อนสูงสุดคือ ${fmtG(top.pga)} ที่เขื่อน/อ่างเก็บน้ำ${top.name} จังหวัด${top.province} ห่างจากศูนย์กลาง ${Math.round(top.dist)} กิโลเมตร อยู่ในระดับ${LEVEL_TEXT[top.level]} (${LEVEL_RULE[top.level]})` +
+      `เครื่องวัดแรงสั่นสะเทือนบันทึกเหตุการณ์ได้ชัดเจน ${m.felt} จาก ${m.instruments} เครื่อง ค่าความเร่งสูงสุดของพื้นดิน (PGA) ที่เขื่อนสูงสุดคือ ${fmtG(top.pga)} ที่${top.name} จังหวัด${top.province} ห่างจากศูนย์กลาง ${Math.round(top.dist)} กิโลเมตร อยู่ในระดับ${LEVEL_TEXT[top.level]} (${LEVEL_RULE[top.level]})` +
         (watch + alarm === 0 ? " ไม่มีเขื่อนใดมีค่าเกินเกณฑ์เฝ้าระวัง" : ` มีเขื่อนระดับเฝ้าระวัง ${watch} แห่ง และระดับเตือนภัย ${alarm} แห่ง`),
     );
   } else {

@@ -16,9 +16,9 @@ export type SiteClass = Exclude<SymbolKind, "quake">;
 
 export const SYMBOL_TEXT: Record<SymbolKind, string> = {
   quake: "จุดศูนย์กลางแผ่นดินไหว",
-  large: "เขื่อน/อ่างเก็บน้ำขนาดใหญ่",
-  medium: "เขื่อน/อ่างเก็บน้ำขนาดกลาง",
-  small: "เขื่อน/อ่างเก็บน้ำขนาดเล็ก",
+  large: "เขื่อนขนาดใหญ่",
+  medium: "อ่างเก็บน้ำขนาดกลาง",
+  small: "อ่างเก็บน้ำขนาดเล็ก",
   sensor: "สถานีตรวจวัดแผ่นดินไหว",
 };
 

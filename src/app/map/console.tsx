@@ -29,6 +29,7 @@ import {
   QUAKES,
   SITES,
   SITE_BY_ID,
+  damWord,
   ago,
   distanceKm,
   fmtG,
@@ -3126,12 +3127,12 @@ function SiteSearch({
   useEffect(() => onActive?.(focused || q.trim() !== ""), [focused, q, onActive]);
   const [active, setActive] = useState(0);
   const results = useMemo(() => {
-    // names carry no type word (MIS), so one typed before the name is left out
+    // found by the MIS name, so a type word typed before it is left out
     const s = q.trim().replace(/^(เขื่อน|อ่างเก็บน้ำ|อ่าง)\s*(?=.)/, "");
     if (!s) return [];
     return SITES.filter(
       (x) =>
-        x.name.includes(s) ||
+        x.misName.includes(s) ||
         x.province.includes(s) ||
         INSTRUMENTS.some(
           (i) => i.siteId === x.id && i.code.toLowerCase() === s.toLowerCase(),
@@ -3475,14 +3476,14 @@ function SitePanel({
         <div className="tpanel__ttl">
           <h2 id="spanel-title">{site.name}</h2>
           <p>
-            เขื่อน/อ่างเก็บน้ำขนาด{site.size} ·
+            ขนาด{site.size} ·
             จ.{site.province}
           </p>
         </div>
         <button
           className="tpanel__close"
           onClick={onBack}
-          aria-label="ปิดรายละเอียดเขื่อน"
+          aria-label={`ปิดรายละเอียด${damWord(site.size)}`}
         >
           <Icon name="close" />
         </button>
@@ -3491,7 +3492,7 @@ function SitePanel({
       <button className="spanel__back" onClick={onBack}>
         <Icon name="back" /> กลับไปเหตุการณ์ขนาด {contextQuake.mag.toFixed(1)}
       </button>
-      <TCard title="ข้อมูลเขื่อน">
+      <TCard title={`ข้อมูล${damWord(site.size)}`}>
         <div className={`spanel__state lv-${overall}`}>
           <span>สถานะรวม</span>
           <LevelChip level={overall} />

@@ -14371,7 +14371,7 @@ button.qcard:hover:not(.is-sel) {
   white-space: nowrap;
 }
 .console .evd .evd__head--v5 .evd__facts--inline .evd__link {
-  max-width: 104px;
+  max-width: 140px;
 }
 /* not enough room for one row: the facts take a second one, under the text */
 @container (max-width: 900px) {

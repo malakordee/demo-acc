@@ -6,7 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
-import { ago, assessedPga, heatDams, type HeatFrom, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, fmtG, icoldRadiusKm, readings as eventReadings, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
+import { ago, assessedPga, damName, damWord, heatDams, type HeatFrom, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, fmtG, icoldRadiusKm, readings as eventReadings, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
 import { W as IMG_W, GLYPH, SHAPE, RID_PINS, RID_PLAIN, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
@@ -166,8 +166,8 @@ const RID_REACH = 12;
 /** how much larger it is under the pointer */
 const RID_HOT = 1.3;
 const ridSize = (k2: number) => ["interpolate", ["linear"], ["zoom"], ...RID_ZOOM.flatMap(([z, k]) => [z, ["match", ["get", "size"], 3, RID_SCALE[3] * k * k2, 2, RID_SCALE[2] * k * k2, RID_SCALE[1] * k * k2]])];
-const RID_SIZE_TEXT: Record<number, string> = { 1: "ขนาดเล็ก", 2: "ขนาดกลาง", 3: "ขนาดใหญ่" };
-type RidDam = { name: string; size: number; province: string; district?: string; year?: number; height?: number; cap?: number; twin?: string };
+const RID_SIZE = { 1: "เล็ก", 2: "กลาง", 3: "ใหญ่" } as const;
+type RidDam = { name: string; size: 1 | 2 | 3; province: string; district?: string; year?: number; height?: number; cap?: number; twin?: string };
 const REVEAL: [string, PaintKey][] = [
   ...[0, 1, 2, 3, 4, 5, 6].map((i) => [`lbl-${i}`, "text-opacity"] as [string, PaintKey]),
   ["quake-dot", "circle-opacity"],
@@ -1875,12 +1875,12 @@ export function MapView(props: {
             const pr = f.properties as RidDam;
             const at = `${pr.district ? `อ.${pr.district} ` : ""}จ.${pr.province}`;
             const facts = [pr.height != null && `สูง ${pr.height} ม.`, pr.cap != null && `ความจุ ${pr.cap.toLocaleString("th-TH", { maximumFractionDigits: 3 })} ล้าน ลบ.ม.`].filter(Boolean).join(" · ");
-            show(`rid:${f.id ?? ""}${pr.name}:${pointOf(f, e)}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, pr.twin ? `${pr.name} / ${pr.twin}` : pr.name, [`เขื่อน/อ่างเก็บน้ำ${RID_SIZE_TEXT[pr.size]}`, at, ...(pr.twin || !facts ? [] : [facts]), ...(pr.twin || pr.year == null ? [] : [`สร้างเสร็จ พ.ศ. ${pr.year}`]), "ไม่มีเครื่องวัดในระบบนี้"]), ridBox(pr.size));
+            show(`rid:${f.id ?? ""}${pr.name}:${pointOf(f, e)}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, damName(pr.name, RID_SIZE[pr.size]) + (pr.twin ? ` / ${pr.twin}` : ""), [`ขนาด${RID_SIZE[pr.size]}`, at, ...(pr.twin || !facts ? [] : [facts]), ...(pr.twin || pr.year == null ? [] : [`สร้างเสร็จ พ.ศ. ${pr.year}`]), "ไม่มีเครื่องวัดในระบบนี้"]), ridBox(pr.size));
           } else {
             const pr = f.properties as { siteId: string; cls: keyof typeof SYMBOL_TEXT; level: keyof typeof LEVEL_TEXT; pga: number; n: number; pole: number; src?: string };
             const site = SITE_BY_ID.get(pr.siteId);
             const val = pr.level === "offline" ? "ไม่มีข้อมูล" : `PGA สูงสุด ${fmtG(pr.pga)}`;
-            show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`ขนาด${site?.size ?? ""} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], "กดเพื่อดูรายละเอียดเขื่อน", srcFor(pr.level, pr.src)), lid === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0));
+            show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`ขนาด${site?.size ?? ""} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], `กดเพื่อดูรายละเอียด${site ? damWord(site.size) : "เขื่อน"}`, srcFor(pr.level, pr.src)), lid === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0));
             if (pr.cls !== "sensor" && pr.siteId !== pinSite) openFan(pr.siteId, pointOf(f, e));
           }
           return;

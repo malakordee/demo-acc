@@ -21,7 +21,10 @@ export interface Instrument {
 
 export interface Site {
   id: string;
+  /** as shown: เขื่อน or อ่างเก็บน้ำ by its size, then the name (damName) */
   name: string;
+  /** the name alone, as MIS has it */
+  misName: string;
   province: string;
   office: string; // สำนักงานชลประทานที่
   lat: number;
@@ -67,6 +70,12 @@ const DAY = 24 * HOUR;
 // list to within 100 m, and ห้วยแก้ว, whose ACC coordinate points at a namesake in the northeast, takes MIS's.
 // The ACC list has no instrument codes, so its running number is the code (ACC-01 … ACC-61). MIS gives no units:
 // height reads as metres and capacity as million m³.
+
+/** What a dam is called, by its MIS size: ใหญ่ is a เขื่อน, กลาง and เล็ก an อ่างเก็บน้ำ (user, 22 Dec 2026: "ถ้าเป็นขนาดใหญ่
+ *  ให้เขียนว่าเป็นเขื่อนทั้งหมด"). Only what is shown; the MIS names below stay as they are. */
+export const damWord = (size: DamSize) => (size === "ใหญ่" ? "เขื่อน" : "อ่างเก็บน้ำ");
+/** the word and the name; a type word already leading the name gives way to it */
+export const damName = (name: string, size: DamSize) => damWord(size) + name.replace(/^(เขื่อน|อ่างเก็บน้ำ|อ่าง)\s*(?=.)/, "");
 
 type DamRow = [name: string, province: string, office: number, size: DamSize, lat: number, lng: number, heightM: number | null, capacity: number | null, year: number | null, instruments: [no: number, position: string][]];
 
@@ -131,8 +140,7 @@ export const INSTRUMENTS: Instrument[] = [];
 for (const [name, province, office, size, lat, lng, heightM, capacity, year, ins] of DAMS) {
   const code = (no: number) => `ACC-${String(no).padStart(2, "0")}`;
   const id = code(ins[0][0]).toLowerCase();
-  // the name as MIS has it, with no "เขื่อน" or "อ่างเก็บน้ำ" put before it (user, 22 Dec 2026: "เอาใส่ตามที่ข้อมูล MIS")
-  SITES.push({ id, name, province, office: `สชป.${office}`, lat, lng, size, heightM: heightM ?? undefined, capacity: capacity ?? undefined, year: year ?? undefined });
+  SITES.push({ id, name: damName(name, size), misName: name, province, office: `สชป.${office}`, lat, lng, size, heightM: heightM ?? undefined, capacity: capacity ?? undefined, year: year ?? undefined });
   ins.forEach(([no, position], i) => {
     // the list has no position per instrument: those of one dam are spread a few hundred metres apart
     const dLat = (i - (ins.length - 1) / 2) * 0.0035;
