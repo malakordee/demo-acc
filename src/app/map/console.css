@@ -16253,7 +16253,7 @@ button.qcard:hover:not(.is-sel) {
 .console .skey__sizes .is-on {
   fill: var(--c-ink);
 }
-/* the dam with a number: its image is 50x46 for the drop's 36x40 (COUNT_PAD in site-icons.ts), so it is drawn larger
+/* the dam with its dots: its image is 50x46 for the drop's 36x40 (COUNT_PAD in site-icons.ts), so it is drawn larger
    and shifted to stand level with the blue drop under it */
 .console .symdock .skey__sw .sym--img.sym--large {
   left: -8.5px;
