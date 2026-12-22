@@ -236,8 +236,13 @@ const BIG: { id?: string; place: string; lat: number; lng: number; depthKm: numb
   { place: "ภาคเหนือของประเทศเวียดนาม", lat: 21.55, lng: 103.2, depthKm: 12, mag: 3.9, daysAgo: 17.5, source: "EMSC" },
   // written to be the mockup's one alarm (user, 17 Dec 2026): a shallow M5.5 on the พะเยา fault beside
   // อ่างเก็บน้ำแม่ต๋ำ, whose EWIM instrument read over 0.2 g. The ACC set has none there: since 22 Dec
-  // 2026 the nearest measured dam is แม่สอง, 65 km off, 0.016 g at its base, and nothing on the map is on alarm
+  // 2026 the nearest measured dam is แม่สอง, 65 km off, 0.016 g at its base; the alarm is now q-sukhothai's
   { id: "q-maetam", place: "อ.เมืองพะเยา จ.พะเยา", lat: 19.015, lng: 99.95, depthKm: 3, mag: 5.5, daysAgo: 0.21, source: "TMD" },
+  // one event that shows the whole heatmap scale at once (user, 22 Dec 2026: "เพิ่มเหตุการณ์ mock up ที่มันเห็น heat map
+  // ชัดเจนที", "เอาไปอยู่จุดที่มันมีเครื่องวัดเยอะๆเลย"): among the สุโขทัย–ลำปาง–ตาก dams, 6 measured ones within 100 km and
+  // 3 within 50. แม่กองค่าย reads 0.30 g, the mockup's one alarm; แม่มอก 0.11 g and four more are on watch. Placed for the
+  // instruments, not a fault: the nearest mapped trace is some 45 km off
+  { id: "q-sukhothai", place: "อ.บ้านด่านลานหอย จ.สุโขทัย", lat: 17.09, lng: 99.41, depthKm: 8, mag: 6.7, daysAgo: 1.3, source: "TMD" },
 ];
 
 function makeQuakes(): Quake[] {
@@ -285,8 +290,8 @@ function makeQuakes(): Quake[] {
     if (!kept.some((k) => distanceKm(k.lat, k.lng, q.lat, q.lng) < SPOT_KM)) kept.push(q);
   // fewer events (user, 17 Dec 2026: "ข้อมูล mockup 30 วัน ยังเยอะอยู่ ปรับให้เท่า 7 วัน แล้ว 7 วันให้น้อยลงไปอีก"):
   // every featured case still standing (BIG, q-main; ids "q-…") stays, and of the generated background only
-  // its four largest events older than 7 days do. 30 days then lists 14 (what 7 days used to) and 7 days only
-  // the 5 cases in and next to Thailand.
+  // its four largest events older than 7 days do. 30 days then lists 15 (14 is what 7 days used to) and 7 days only
+  // the 6 cases in and next to Thailand.
   const background = kept
     .filter((q) => !q.id.startsWith("q-") && q.time < DEMO_NOW - 7 * DAY)
     .sort((a, b) => b.mag - a.mag)
