@@ -3119,7 +3119,7 @@ function SiteSearch({
         <ul className="search__list" id="search-list" role="listbox">
           {results.length === 0 && (
             <li className="search__empty">
-              ไม่พบ “{q}” ลองพิมพ์ชื่ออ่างเก็บน้ำหรือจังหวัด
+              ไม่พบ “{q}” ลองพิมพ์ชื่อเขื่อนหรือจังหวัด
             </li>
           )}
           {results.map((s, i) => (
@@ -3415,7 +3415,7 @@ function SitePanel({
         <div className="tpanel__ttl">
           <h2 id="spanel-title">{site.name}</h2>
           <p>
-            เขื่อน / อ่างเก็บน้ำขนาด{site.size} ·
+            เขื่อนขนาด{site.size} ·
             จ.{site.province}
           </p>
         </div>
@@ -3772,16 +3772,16 @@ function SymbolKey() {
         </div>
         <AgeFade size={20} />
       </section>
-      {/* one pin for every dam (MIS does not tell a dam from a reservoir); its colour says whether it is measured */}
+      {/* one badge for every dam (MIS does not tell a dam from a reservoir); its colour says whether it is measured */}
       <section className="skey__sec">
-        <h4>เขื่อน / อ่างเก็บน้ำ</h4>
+        <h4>เขื่อน</h4>
         <div className="skey__row">
           <span className="skey__sw">
-            <MapSymbol kind="reservoir" />
+            <MapSymbol kind="dam" />
           </span>
           <span className="skey__two">
             <b>มีเครื่องวัด</b>
-            <span className="skey__dim">มีสามเหลี่ยมที่หมุด</span>
+            <span className="skey__dim">มีสามเหลี่ยมที่มุม</span>
             <span className="skey__dim">สีตามระดับผลกระทบ</span>
           </span>
         </div>

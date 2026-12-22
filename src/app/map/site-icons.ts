@@ -59,10 +59,10 @@ export function poleBucket(pga: number, level: Level): number {
   return 5;
 }
 
-/** Every site wears the one pin (22 Dec 2026): RID MIS files all of them as "เขื่อน / อ่างเก็บน้ำ" and does not tell a
- *  dam from a reservoir, and there are no network stations in the ACC set. */
+/** Every site wears the dam badge (user, 22 Dec 2026: "ทำไมเขื่อนแล้วถึงเป็นรูปหยดน้ำ"): RID MIS files all of them as
+ *  "เขื่อน / อ่างเก็บน้ำ" and does not tell a dam from a reservoir, and the ACC set has no network stations. */
 export function siteClass(_s: Site): SiteClass {
-  return "reservoir";
+  return "dam";
 }
 
 export interface SymbolColours {
@@ -106,7 +106,7 @@ function draw(
   // the contact shadow on the ground; off for the picked badge, which rises off the map and would carry its
   // shadow up with it (user, 21 Dec 2026: "เงาของสัญลักษณ์ที่มันลอยขึ้นลงอยู่เอาออกด้วย")
   ground = true,
-  // a small station triangle at the pin's foot: this dam carries instruments (user, 22 Dec 2026: "เขื่อนไหนที่มี
+  // a small station triangle on the badge's corner: this dam carries instruments (user, 22 Dec 2026: "เขื่อนไหนที่มี
   // เครื่องวัดติดอยู่ก็เพิ่มให้เป็นสัญลักษณ์โชว์นิดนึง"); the same shape and colour as those the fan brings out on hover
   mark = false,
 ): ImageData {
@@ -207,10 +207,10 @@ function draw(
   g.stroke(glyph);
   if (solid) g.fill(solid);
   if (mark) {
-    // lower right, where the drop narrows; the top right belongs to the count chip
+    // on the lower right corner; the top right belongs to the count chip
     const tri = new Path2D(SHAPE.sensor);
-    g.translate(17.2, 14.6);
-    g.scale(0.52, 0.52);
+    g.translate(18.6, 17.4);
+    g.scale(0.48, 0.48);
     g.save();
     g.shadowColor = "rgba(6, 16, 28, 0.5)";
     g.shadowBlur = 3;
@@ -275,8 +275,9 @@ function quakeDot(colour: string): ImageData {
 
 /**
  * The other RID dams, with no instrument here (user, 22 Dec 2026: "สัญลักษณ์เขื่อนทำเป็นสัญลักษณ์เหมือนเดิม"): the
- * reservoir's own pin, in water blue. Never green: green is a level measured by an instrument. RID MIS files
- * every row as "เขื่อน / อ่างเก็บน้ำ", so all of them wear the one pin.
+ * dam's own badge, in water blue. Never green: green is a level measured by an instrument. RID MIS files
+ * every row as "เขื่อน / อ่างเก็บน้ำ", so all of them wear the one badge (a drop pin for an hour, until
+ * the user pointed out that a drop says reservoir).
  */
 export const RID_BLUE = "#1f6fc0";
 export const RID_PIN = "sym-rid";
@@ -286,7 +287,7 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
   MAG_CLASSES.forEach((m, i) => {
     if (!map.hasImage(quakeDotId(i))) map.addImage(quakeDotId(i), quakeDot(m.colour), { pixelRatio: 2 });
   });
-  if (!map.hasImage(RID_PIN)) map.addImage(RID_PIN, draw("reservoir", RID_BLUE, "#ffffff", 0), { pixelRatio: 2 });
+  if (!map.hasImage(RID_PIN)) map.addImage(RID_PIN, draw("dam", RID_BLUE, "#ffffff", 0), { pixelRatio: 2 });
   for (const kind of ["dam", "reservoir", "sensor"] as const)
     for (const lv of LEVELS)
       POLE.forEach((h, i) => {
@@ -316,7 +317,7 @@ const keyUrls = new Map<SymbolKind | "rid", string>();
 export function symbolImageUrl(kind: SymbolKind | "rid"): string {
   const hit = keyUrls.get(kind);
   if (hit) return hit;
-  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("reservoir", RID_BLUE, "#ffffff", 0) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0, "#ffffff", false, true, kind !== "sensor");
+  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("dam", RID_BLUE, "#ffffff", 0) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0, "#ffffff", false, true, kind !== "sensor");
   const c = document.createElement("canvas");
   c.width = img.width;
   c.height = img.height;
