@@ -558,13 +558,13 @@ export const LEVEL_FILL: Record<Level, string> = {
 };
 
 /**
- * Shaking field: estimated PGA (g) on a log scale, [value, colour, alpha].
- * Nothing is painted below 0.0017 g (USGS ShakeMap "not felt"); weak shaking is a faint green that
- * fades in; yellow lands on the ICOLD watch line (0.02 g) and red on the alarm line (0.2 g), so the
- * field reads with the same thresholds as the stations.
+ * Shaking surface: estimated PGA (g) on a log scale, [value, colour, alpha].
+ * Below 0.0017 g (USGS ShakeMap "not felt") it stays the faintest green, so the colour covers all of
+ * Thailand (22 Dec 2026; until then nothing was painted there); yellow lands on the ICOLD watch line (0.02 g)
+ * and red on the alarm line (0.2 g), so the surface reads with the same thresholds as the stations.
  */
 export const SHAKE_STOPS: [number, string, number][] = [
-  [0.0017, "#6cc46a", 0],
+  [0.0017, "#6cc46a", 0.22],
   [0.006, "#6cc46a", 0.55],
   [0.02, "#f0d23a", 1],
   [0.07, "#f08a2c", 1],

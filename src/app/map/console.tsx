@@ -924,7 +924,7 @@ const shakePos = (g: number) => {
 };
 const SHAKE_GRADIENT = `linear-gradient(90deg, ${SHAKE_STOPS.map(([v, c, a]) => `color-mix(in srgb, ${c} ${Math.round(a * 100)}%, transparent) ${shakePos(v).toFixed(1)}%`).join(", ")})`;
 
-/** Colour key of the shaking field (log scale, 0.0017–0.3 g; nothing painted below). */
+/** Colour key of the shaking surface (log scale, 0.0017–0.3 g; below that, its faintest green). */
 function ShakeKey() {
   return (
     <figure className="shake-key">
@@ -945,9 +945,9 @@ function ShakeKey() {
         ))}
       </div>
       <figcaption>
-        ความเร่งสูงสุดของพื้นดิน (g) ประมาณจากขนาด ความลึก
-        และระยะจากจุดศูนย์กลางของเหตุการณ์ที่เลือก ต่ำกว่า 0.0017 g (ไม่รู้สึก) ไม่ระบายสี ·
-        แสดงเฉพาะในประเทศไทย · ค่าจำลอง
+        ความเร่งสูงสุดของพื้นดิน (g) จากเหตุการณ์ที่เลือก
+        สีระหว่างเขื่อนเป็นค่าประมาณจาก PGA ที่เขื่อนที่มีเครื่องวัด
+        เขียวจางสุดคือต่ำกว่า 0.0017 g (ไม่รู้สึก) · แสดงเฉพาะในประเทศไทย · ค่าจำลอง
       </figcaption>
     </figure>
   );

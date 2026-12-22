@@ -6,7 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
-import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
+import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, fmtG, icoldRadiusKm, readings as eventReadings, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
 import { W as IMG_W, GLYPH, SHAPE, RID_BLUE, RID_PINS, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
@@ -381,100 +381,113 @@ const SYMBOL_COLOURS: Record<Theme, SymbolColours> = {
 const MAG_COLOUR = ["step", ["get", "mag"], MAG_CLASSES[0].colour, ...MAG_CLASSES.slice(1).flatMap((m) => [m.min, m.colour])] as unknown as string;
 const AGE_OPACITY = ["interpolate", ["linear"], ["get", "age"], QUAKE_FADE.fromDay * DAY, 1, QUAKE_FADE.toDay * DAY, QUAKE_FADE.min] as unknown as number;
 
-// ---------- shaking field ----------
-// Estimated PGA around the selected event. Thailand (whose dams are assessed) gets the field at full
-// strength, and so does every neighbour, so an epicentre across the border shows as clearly as one in
-// Thailand (user, 13 Dec 2026). Rows are spaced in Web-Mercator y so the image lines up
-// exactly with the map.
-// The image box is centred on the epicentre and reaches SHAKE_KM every way, past where even the
-// largest event fades below "felt" (~560 km for M8.2), so the field is never cut by a box edge
-// and stays round (user, 13 Dec 2026: a fixed box squashed events near its north edge).
-const SHAKE_KM = 760;
-const SHAKE_OUTSIDE = 1;
+// ---------- shaking surface ----------
+// A colour over the whole of Thailand, estimated between the dams from the PGA each measured in the selected
+// event (user, 22 Dec 2026: "ใช้จุดศูนย์กลางเป็นเขื่อนแทน", then "ให้สีแผ่ไปทั่วพื้นแผนที่ประเทศไทยเลย"; before that,
+// one field spread from the epicentre). Only dams with a live instrument are data, all of them whatever the
+// level filter hides, so the surface never shifts with the filter. It stops at Thailand's outline.
 type Corners = [[number, number], [number, number], [number, number], [number, number]];
-const SHAKE_CORNERS: Corners = [[94, 23.5], [107, 23.5], [107, 4.5], [94, 4.5]];
-function shakeBox(q: Quake): [number, number, number, number] {
-  const dLat = SHAKE_KM / 111.2;
-  const dLng = SHAKE_KM / (111.2 * Math.cos((q.lat * Math.PI) / 180));
-  return [q.lng - dLng, Math.max(-80, q.lat - dLat), q.lng + dLng, Math.min(80, q.lat + dLat)];
-}
-function shakeCorners(q: Quake): Corners {
-  const [w, s, e, n] = shakeBox(q);
-  return [[w, n], [e, n], [e, s], [w, s]];
-}
+const THAI_RINGS = (FOCUS.thailand.geometry as GeoJSON.MultiPolygon).coordinates.flat();
+const SHAKE_BOX = (() => {
+  const lng = THAI_RINGS.flatMap((r) => r.map((c) => c[0])), lat = THAI_RINGS.flatMap((r) => r.map((c) => c[1]));
+  return { w: Math.min(...lng), e: Math.max(...lng), s: Math.min(...lat), n: Math.max(...lat) };
+})();
+const SHAKE_CORNERS: Corners = [[SHAKE_BOX.w, SHAKE_BOX.n], [SHAKE_BOX.e, SHAKE_BOX.n], [SHAKE_BOX.e, SHAKE_BOX.s], [SHAKE_BOX.w, SHAKE_BOX.s]];
+const SHAKE_W = 1100; // px of the image, about 0.8 km each: the outline's sharpness
+const SHAKE_CELL = 5; // px per computed cell, about 4 km: the colour is smooth, so it is computed coarse
+const SHAKE_SOFT_KM = 15; // rounds the surface off at each dam, which would otherwise come to a point
 const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
 const BLANK_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const SHAKE_RGB = SHAKE_STOPS.map(([v, c, a]) => {
   const n = parseInt(c.slice(1), 16);
   return [Math.log10(v), (n >> 16) & 255, (n >> 8) & 255, n & 255, a * 255] as const;
 });
-function shakeRgba(pga: number): [number, number, number, number] {
-  const v = Math.log10(Math.max(pga, 1e-7));
-  // below the first stop (not felt) nothing is painted; the first stop is itself transparent, so
-  // the field fades in instead of ending in a hard edge
-  if (v <= SHAKE_RGB[0][0]) return [0, 0, 0, 0];
+/** Colour of a log10 PGA. Below the first stop (not felt) it stays that stop's faint green. */
+function shakeRgba(v: number): readonly number[] {
+  if (v <= SHAKE_RGB[0][0]) return SHAKE_RGB[0].slice(1);
   for (let i = 1; i < SHAKE_RGB.length; i++) {
     const a = SHAKE_RGB[i - 1], b = SHAKE_RGB[i];
     if (v <= b[0]) {
       const t = (v - a[0]) / (b[0] - a[0]);
-      return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t];
+      return [1, 2, 3, 4].map((k) => a[k] + (b[k] - a[k]) * t);
     }
   }
-  const last = SHAKE_RGB[SHAKE_RGB.length - 1];
-  return [last[1], last[2], last[3], last[4]];
+  return SHAKE_RGB[SHAKE_RGB.length - 1].slice(1);
 }
-function shakeImage(q: Quake): string {
-  const [w, s, e, n] = shakeBox(q);
+const kmXY = (lng: number, lat: number) => [lng * 111.2 * Math.cos((lat * Math.PI) / 180), lat * 111.2] as const;
+/** log10 PGA anywhere, from the dams': a radial basis fit (multiquadric) that passes through every dam's own
+ *  value. Inverse distance was not used: it draws a ring around each dam. Held within the dams' lowest and
+ *  highest, so no place ever reads worse than the worst measured. */
+function shakeSurface(dams: { lng: number; lat: number; pga: number }[]) {
+  const pts = dams.map((d) => ({ xy: kmXY(d.lng, d.lat), v: Math.log10(d.pga) }));
+  const n = pts.length;
+  const phi = (dx: number, dy: number) => Math.sqrt(dx * dx + dy * dy + SHAKE_SOFT_KM * SHAKE_SOFT_KM);
+  // [phi 1; 1 0] [weights; mean] = [values; 0], by elimination with pivoting
+  const m = pts.map((p, i) => [...pts.map((q) => phi(p.xy[0] - q.xy[0], p.xy[1] - q.xy[1])), 1, pts[i].v]);
+  m.push([...pts.map(() => 1), 0, 0]);
+  for (let c = 0; c <= n; c++) {
+    let top = c;
+    for (let r = c + 1; r <= n; r++) if (Math.abs(m[r][c]) > Math.abs(m[top][c])) top = r;
+    [m[c], m[top]] = [m[top], m[c]];
+    for (let r = 0; r <= n; r++) {
+      if (r === c) continue;
+      const f = m[r][c] / m[c][c];
+      if (f) for (let k = c; k <= n + 1; k++) m[r][k] -= f * m[c][k];
+    }
+  }
+  const k = m.map((row, i) => row[n + 1] / row[i]);
+  const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v));
+  return (lng: number, lat: number) => {
+    const [x, y] = kmXY(lng, lat);
+    let v = k[n];
+    for (let i = 0; i < n; i++) v += k[i] * phi(x - pts[i].xy[0], y - pts[i].xy[1]);
+    return Math.max(lo, Math.min(hi, v));
+  };
+}
+const shakeUrls = new Map<string, Promise<string>>(); // one image per event, kept: going back to an event is instant
+function shakeImage(q: Quake): Promise<string> {
+  const had = shakeUrls.get(q.id);
+  if (had) return had;
+  const dams = siteFC(eventReadings(DAY, q)).features
+    .filter((f) => f.properties.level !== "offline")
+    .map((f) => ({ lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], pga: f.properties.pga }));
+  const at = shakeSurface(dams);
+  const { w, e, s, n } = SHAKE_BOX;
+  // rows are spaced in Web-Mercator y so the image lines up exactly with the map
   const y0 = mercY(n), y1 = mercY(s);
-  const W = 420;
+  const W = SHAKE_W;
   const H = Math.round((W * (y0 - y1)) / (((e - w) * Math.PI) / 180));
   const field = document.createElement("canvas");
-  field.width = W;
-  field.height = H;
+  field.width = Math.ceil(W / SHAKE_CELL);
+  field.height = Math.ceil(H / SHAKE_CELL);
   const fg = field.getContext("2d")!;
-  const img = fg.createImageData(W, H);
-  for (let y = 0; y < H; y++) {
-    const lat = (Math.atan(Math.sinh(y0 - ((y + 0.5) / H) * (y0 - y1))) * 180) / Math.PI;
-    for (let x = 0; x < W; x++) {
-      const lng = w + ((x + 0.5) / W) * (e - w);
-      const c = shakeRgba(pgaFor(q, lat, lng));
-      const k = (y * W + x) * 4;
-      // a round safety fade over the last 12% of SHAKE_KM, so nothing ever ends in a straight cut
-      const t = Math.max(0, Math.min(1, (SHAKE_KM - distanceKm(q.lat, q.lng, lat, lng)) / (SHAKE_KM * 0.12)));
-      const edge = t * t * (3 - 2 * t);
-      img.data[k] = c[0];
-      img.data[k + 1] = c[1];
-      img.data[k + 2] = c[2];
-      img.data[k + 3] = c[3] * edge;
-    }
+  const img = fg.createImageData(field.width, field.height);
+  for (let y = 0; y < field.height; y++) {
+    const lat = (Math.atan(Math.sinh(y0 - (((y + 0.5) * SHAKE_CELL) / H) * (y0 - y1))) * 180) / Math.PI;
+    for (let x = 0; x < field.width; x++)
+      img.data.set(shakeRgba(at(w + (((x + 0.5) * SHAKE_CELL) / W) * (e - w), lat)), (y * field.width + x) * 4);
   }
   fg.putImageData(img, 0, 0);
-  // keep it inside Thailand's outline
   const out = document.createElement("canvas");
   out.width = W;
   out.height = H;
   const g = out.getContext("2d")!;
   const path = new Path2D();
-  for (const poly of (FOCUS.thailand.geometry as GeoJSON.MultiPolygon).coordinates)
-    for (const ring of poly) {
-      ring.forEach(([lng, lat], i) => {
-        const px = ((lng - w) / (e - w)) * W;
-        const py = ((y0 - mercY(lat)) / (y0 - y1)) * H;
-        if (i) path.lineTo(px, py);
-        else path.moveTo(px, py);
-      });
-      path.closePath();
-    }
-  g.imageSmoothingEnabled = true;
-  g.globalAlpha = SHAKE_OUTSIDE;
-  g.drawImage(field, 0, 0);
-  g.save();
+  for (const ring of THAI_RINGS) {
+    ring.forEach(([lng, lat], i) => {
+      const px = ((lng - w) / (e - w)) * W, py = ((y0 - mercY(lat)) / (y0 - y1)) * H;
+      if (i) path.lineTo(px, py);
+      else path.moveTo(px, py);
+    });
+    path.closePath();
+  }
   g.clip(path, "evenodd");
-  g.clearRect(0, 0, W, H);
-  g.globalAlpha = 1;
-  g.drawImage(field, 0, 0);
-  g.restore();
-  return out.toDataURL("image/png");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(field, 0, 0, field.width * SHAKE_CELL, field.height * SHAKE_CELL);
+  // encoded off the main thread, so picking an event never stalls the flight
+  const url = new Promise<string>((done) => out.toBlob((b) => done(b ? URL.createObjectURL(b) : BLANK_PNG)));
+  shakeUrls.set(q.id, url);
+  return url;
 }
 const LEVEL_RANK: Record<Level, number> = { offline: 0, normal: 1, watch: 2, alarm: 3 };
 const TERRAIN_ZOOM = 8; // 3D terrain from here in
@@ -2267,14 +2280,24 @@ export function MapView(props: {
     return () => markers.forEach((m) => m.remove());
   }, [ready, selectedQuake, showAllQuakes, quakes]);
 
-  // shaking field of the selected event
+  // shaking surface of the selected event
   const shakeOn = layers.heat === "shake";
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    const show = shakeOn && !!selectedQuake;
-    if (show) (map.getSource("shake") as unknown as { updateImage(o: { url: string; coordinates: Corners }): void }).updateImage({ url: shakeImage(selectedQuake), coordinates: shakeCorners(selectedQuake) });
-    map.setLayoutProperty("shake", "visibility", show ? "visible" : "none");
+    if (!shakeOn || !selectedQuake) {
+      map.setLayoutProperty("shake", "visibility", "none");
+      return;
+    }
+    let live = true;
+    shakeImage(selectedQuake).then((url) => {
+      if (!live || mapRef.current !== map) return;
+      (map.getSource("shake") as unknown as { updateImage(o: { url: string; coordinates: Corners }): void }).updateImage({ url, coordinates: SHAKE_CORNERS });
+      map.setLayoutProperty("shake", "visibility", "visible");
+    });
+    return () => {
+      live = false;
+    };
   }, [ready, shakeOn, selectedQuake]);
 
   // the picked dam's instruments, fanned out under it; rebuilt in place when the readings or theme change
