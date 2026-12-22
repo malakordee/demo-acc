@@ -2566,10 +2566,11 @@ function EventBrief({
     };
   }, []);
   // the rows the event detail's record section opens with, drawn by that same section at a smaller scale
-  // (user, 21 Dec 2026: "คือเอารายละเอียดกราฟของที่ทั้งหมดอะมาแสดงที่หน้าแรก แค่ให้สเกลมันเล็กลง"): the instruments that
-  // recorded the event clear of the noise, nearest first, with the detail's window, traces, P/S/PGA marks and band.
+  // (user, 21 Dec 2026: "คือเอารายละเอียดกราฟของที่ทั้งหมดอะมาแสดงที่หน้าแรก แค่ให้สเกลมันเล็กลง"): the nearest
+  // instruments with a record, weak signals included as in the detail (user, 22 Dec 2026: "ตรวจสอบเหตุการณ์ทุกอันด้วยที่
+  // อยู่หน้าแรก ... ยังมี 2 สถานีอยู่เลย"; it kept to the affected ones); offline ones have no trace to spend a row on, with the detail's window, traces, P/S/PGA marks and band.
   // The brief used to pick the three most shaken dams and draw them itself, so rows, window and marks never matched.
-  const felt = useMemo(() => eventRecords(q).filter((r) => r.axes && !r.weak), [q]);
+  const recs = useMemo(() => eventRecords(q).filter((r) => r.axes), [q]);
   return (
     <section
       ref={ref}
@@ -2629,7 +2630,7 @@ function EventBrief({
         <figcaption>
           <span>
             คลื่นแกน {axis}
-            {felt.length > 0 && ` · ${Math.min(BRIEF_ROWS, felt.length)} เครื่องวัดแรกของหน้ารายละเอียด · เรียงจากใกล้ไปไกล`}
+            {recs.length > 0 && ` · ${Math.min(BRIEF_ROWS, recs.length)} เครื่องวัดที่ใกล้ที่สุด · เรียงจากใกล้ไปไกล`}
           </span>
           <span className="ebrief__live num" title="ชี้ค้างที่กราฟเพื่อหยุดรีเฟรช">
             <i key={gen} className="ebrief__pulse" aria-hidden="true" />
@@ -2646,7 +2647,7 @@ function EventBrief({
         {/* .evd puts the detail's record-section styles in reach; .evd--embed drops the panel's own box */}
         <div className="evd evd--embed">
           {/* with no clear record the section shows its own plain-words reason, the same as the detail's */}
-          <RecordSection key={q.id} recs={felt} def="max" mini={{ rows: BRIEF_ROWS, axis, filter, onPick: onSelectSite }} />
+          <RecordSection key={q.id} recs={recs} def="max" mini={{ rows: BRIEF_ROWS, axis, filter, onPick: onSelectSite }} />
         </div>
       </figure>
     </section>

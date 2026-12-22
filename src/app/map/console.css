@@ -15965,10 +15965,10 @@ button.qcard:hover:not(.is-sel) {
   min-height: 50px;
 }
 .console .evd .rs--mini .rs__row {
-  grid-template-columns: 150px minmax(0, 1fr);
+  grid-template-columns: 164px minmax(0, 1fr);
 }
 .console .evd .rs--mini .rs__axis {
-  padding-left: 150px;
+  padding-left: 164px;
 }
 .console .evd .rs--mini .rs__lab {
   gap: 0;
@@ -15998,6 +15998,15 @@ button.qcard:hover:not(.is-sel) {
 .console .evd .rs--mini .rs__l3 .rs__weak {
   font-size: 10px;
   line-height: 1.3;
+}
+/* a weak station's tag stays on the distance line, so every row keeps one height: no ⓘ (the title says why), and
+   a gap is left to its hatching on the trace */
+.console .evd .rs--mini .rs__l3 {
+  flex-wrap: nowrap;
+}
+.console .evd .rs--mini .rs__l3 .rs__weaktag svg,
+.console .evd .rs--mini .rs__row.is-weak .rs__gaptag {
+  display: none;
 }
 .console .evd .rs--mini .rs__plot svg {
   inset: 4px 0;

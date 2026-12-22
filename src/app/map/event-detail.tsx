@@ -795,7 +795,8 @@ export function RecordSection({
   const fitTo = clear.length ? clear : live;
   const reach = fitTo.length ? Math.max(60, fitTo[0].distKm * 1.6) : 0;
   const near = fitTo.filter((r, i) => i === 0 || r.distKm <= reach).slice(0, 6);
-  const fitX0 = near.length ? Math.floor(Math.min(...near.map((r) => r.tp)) - 4) : -20;
+  // it still starts before the nearest station's P, clear or not, since that one is the top row
+  const fitX0 = near.length ? Math.floor(Math.min(live[0].tp, ...near.map((r) => r.tp)) - 4) : -20;
   // the end of strong shaking on the shown axis: the last sample above 15% of the trace peak
   const shakeEnd = (r: StationRecord) => {
     const v = r.axes![axis];
@@ -945,7 +946,8 @@ export function RecordSection({
 
   const traces = useMemo(() => {
     const out = new Map<string, string>();
-    for (const r of live) {
+    // the brief draws only its first rows
+    for (const r of mini ? live.slice(0, mini.rows) : live) {
       // the shared filter path the brief on the map takes too; it keeps the low pass under Nyquist for
       // the far stations sampled at 10 Hz, and caches each record's filtered axis
       const fl = FILTERS.find((x) => x.id === filter)!;
@@ -975,7 +977,7 @@ export function RecordSection({
       out.set(r.ins.id, pts.join(" "));
     }
     return out;
-  }, [live, axis, filter, x0, x1]);
+  }, [live, axis, filter, x0, x1, mini?.rows]);
 
   // no instrument caught this event clearly: no traces, so no axis, filter, group chips or time scale
   // either, only the plain reason (the blank chart once asked the reader to pick a group that did not exist)
@@ -1135,7 +1137,7 @@ export function RecordSection({
                   {r.axes && r.weak && (
                     <span
                       className="rs__weak rs__weaktag"
-                      tabIndex={0}
+                      tabIndex={mini ? undefined : 0}
                       title={`สัญญาณอ่อน: S/N ${r.snr.toFixed(1)} ต่ำกว่า 3 คลื่นที่เห็นอาจเป็นสัญญาณรบกวนมากกว่าแรงสั่นจริง`}
                     >
                       สัญญาณอ่อน
