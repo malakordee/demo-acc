@@ -155,6 +155,9 @@ const VERDICT_TEXT: Record<Level, string> = {
   offline: "ไม่มีข้อมูล",
 };
 
+// the two offices under the rule at the foot of every page, as in RID's earthquake_report.pdf (user, 22 Dec 2026)
+const FOOTER_UNITS = ["สำนักบริหารจัดการน้ำและอุทกวิทยา", "สำนักสำรวจด้านวิศวกรรมและธรณีวิทยา"];
+
 // ---------------------------------------------------------------- map
 
 type Lines = { type: string; coordinates: number[][][] | number[][][][] };
@@ -430,8 +433,9 @@ function reportHtml(m: ReportModel, f: Facts, svg: string, logo: string, font: {
   return `<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>${esc(fileName(f))}</title>
 <style>
 ${font.css}
-@page{size:A4;margin:16mm 18mm 18mm;
-  @bottom-right{content:"หน้า " counter(page) " / " counter(pages);font:10pt ${font.family};color:#4b5563}}
+@page{size:A4;margin:16mm 18mm 24mm;
+  @bottom-left{content:"${FOOTER_UNITS.join("\\A ")}";white-space:pre;width:120mm;margin-top:3mm;border-top:.8pt solid #111827;padding-top:1.5mm;vertical-align:top;font:9.5pt/1.55 ${font.family};color:#374151}
+  @bottom-right{content:"\\A หน้า " counter(page) " จาก " counter(pages);white-space:pre;margin-top:3mm;border-top:.8pt solid #111827;padding-top:1.5mm;vertical-align:top;font:9.5pt/1.55 ${font.family};color:#374151}}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 html{font-family:${font.family};font-size:11pt;line-height:1.5;color:#111827}
 body{margin:0}
@@ -449,7 +453,7 @@ h2 span{display:inline-block;min-width:7mm}
 table{width:100%;border-collapse:collapse}
 .kv th{width:30%;text-align:left;font-weight:600;color:#374151;padding:1.3mm 2.5mm;border-bottom:.5pt solid #d1d5db;vertical-align:top;background:#f3f6f9}
 .kv td{padding:1.3mm 2.5mm;border-bottom:.5pt solid #d1d5db;font-weight:600}
-.kv{border-top:1pt solid #0b2a4a}
+.kv{border-top:1pt solid #0b2a4a;break-inside:avoid}
 .verdict{display:grid;grid-template-columns:auto 1fr;gap:4mm;align-items:center;margin:0 0 3mm;padding:3mm 4mm;border:1pt solid #0b2a4a;border-radius:2mm}
 .verdict .big{font-size:15pt;font-weight:800}
 .verdict p{margin:0;font-size:11pt}
@@ -687,9 +691,16 @@ export async function exportWord(m: ReportModel) {
           default: new d.Footer({
             children: [
               new d.Paragraph({
+                border: { top: { style: d.BorderStyle.SINGLE, size: 6, color: "111827", space: 4 } },
+                spacing: { after: 0 },
+                children: [run(FOOTER_UNITS[0], { size: 9, color: "374151" })],
+              }),
+              new d.Paragraph({
                 tabStops: [{ type: d.TabStopType.RIGHT, position: 9746 }],
+                spacing: { after: 0 },
                 children: [
-                  new d.TextRun({ children: ["\tหน้า ", d.PageNumber.CURRENT, " / ", d.PageNumber.TOTAL_PAGES], font: { ascii: FONT, hAnsi: FONT, cs: FONT, eastAsia: FONT }, size: 17, sizeComplexScript: 17, color: "4B5563" }),
+                  run(FOOTER_UNITS[1], { size: 9, color: "374151" }),
+                  new d.TextRun({ children: ["\tหน้า ", d.PageNumber.CURRENT, " จาก ", d.PageNumber.TOTAL_PAGES], font: { ascii: FONT, hAnsi: FONT, cs: FONT, eastAsia: FONT }, size: 18, sizeComplexScript: 18, color: "374151" }),
                 ],
               }),
             ],
