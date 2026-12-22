@@ -150,6 +150,9 @@ for (const [name, province, office, size, lat, lng, heightM, capacity, year, ins
 
 export const SITE_BY_ID = new Map(SITES.map((s) => [s.id, s]));
 export const DAM_COUNT = SITES.length;
+/** of them, how many are called เขื่อน and how many อ่างเก็บน้ำ (damWord) */
+export const LARGE_COUNT = SITES.filter((s) => s.size === "ใหญ่").length;
+export const RESERVOIR_COUNT = DAM_COUNT - LARGE_COUNT;
 
 // ---------- active faults ----------
 // The real traces: กรมทรัพยากรธรณี 2562, 590 lines in 16 zones, from EWIM's th_plate.geojson (via demo-fdsn),

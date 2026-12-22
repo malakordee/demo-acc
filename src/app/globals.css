@@ -200,6 +200,13 @@ body {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+/* the latest quake on a row of its own under the counts */
+.welcome__facts > .event {
+  flex: 1 0 100%;
+  justify-content: inherit;
+  padding: 0;
+  border-left: 0;
+}
 .welcome__facts .event dd {
   display: inline-flex;
   align-items: center;

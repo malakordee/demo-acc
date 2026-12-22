@@ -30,6 +30,8 @@ import {
   SITES,
   SITE_BY_ID,
   damWord,
+  LARGE_COUNT,
+  RESERVOIR_COUNT,
   ago,
   distanceKm,
   fmtG,
@@ -147,7 +149,7 @@ const TOGGLES: {
   hint: string;
 }[] = [
   // the count is what scripts/build-rid-dams.ts wrote: the MIS list less the dams already on the map
-  { key: "ridDams", label: "เขื่อนอื่นของกรมชลประทาน", hint: "1,351 แห่ง ไม่มีเครื่องวัด · RID MIS" },
+  { key: "ridDams", label: "เขื่อนและอ่างเก็บน้ำอื่น", hint: "ไม่มีเครื่องวัด · ข้อมูล RID MIS" },
   { key: "faults", label: "รอยเลื่อนมีพลัง", hint: "16 กลุ่ม · กรมทรัพยากรธรณี 2562" },
   { key: "icold", label: "รัศมี ICOLD", hint: "รอบเหตุการณ์ที่เลือก" },
   {
@@ -896,7 +898,7 @@ function StatsBar({
         data-lv="all"
         aria-pressed={!solo}
         aria-label={`ทั้งหมด ${INSTRUMENTS.length} เครื่อง`}
-        title={`เครื่องวัดทั้งหมด ${INSTRUMENTS.length} เครื่อง · ${DAM_COUNT} เขื่อน · กดเพื่อแสดงทุกสถานะ`}
+        title={`เครื่องวัดทั้งหมด ${INSTRUMENTS.length} เครื่อง · ${LARGE_COUNT} เขื่อน ${RESERVOIR_COUNT} อ่างเก็บน้ำ · กดเพื่อแสดงทุกสถานะ`}
         onClick={() => setHidden(() => new Set())}
       >
         <span className="hstats__lbl">ทั้งหมด</span>
@@ -1129,8 +1131,8 @@ function ToolPanel(props: {
                     </div>
                     <p className="num">
                       {layers.heatFrom === "base"
-                        ? `ค่าที่ฐาน ${HEAT_DAMS.base} เขื่อน อีก ${HEAT_DAMS.all - HEAT_DAMS.base} เขื่อนไม่มีข้อมูลที่ฐาน ใช้ค่าสูงสุดแทน`
-                        : `ค่าสูงสุดของแต่ละเขื่อน ${HEAT_DAMS.all} เขื่อน`}
+                        ? `ค่าที่ฐาน ${HEAT_DAMS.base} แห่ง อีก ${HEAT_DAMS.all - HEAT_DAMS.base} แห่งไม่มีข้อมูลที่ฐาน ใช้ค่าสูงสุดแทน`
+                        : `ค่าสูงสุดของแต่ละแห่ง ${HEAT_DAMS.all} แห่ง`}
                     </p>
                   </div>
                   <ShakeKey />
@@ -1312,14 +1314,14 @@ function SizeGrid({ side }: { side: number }) {
  *  switching its size off and on. The grid alone names the size, in no colour of its own (user: "ไม่ต้องเอาสีมาใส่"). */
 function RidKey({ hidden, onToggle }: { hidden: number[]; onToggle(size: number): void }) {
   return (
-    <div className="rid-key" role="group" aria-label="กรองเขื่อนตามขนาด">
+    <div className="rid-key" role="group" aria-label="กรองเขื่อนและอ่างเก็บน้ำตามขนาด">
       <div className="rid-key__chips">
         {RID_SIZES.map(([size, name, n, side]) => (
           <button key={size} type="button" className="rid-key__chip" aria-pressed={!hidden.includes(size)} onClick={() => onToggle(size)}>
             <span className="rid-key__disc">
               <SizeGrid side={side} />
             </span>
-            ขนาด{name}
+            {damWord(name)}ขนาด{name}
             <small className="num">{n.toLocaleString("th-TH")} แห่ง</small>
           </button>
         ))}
@@ -2280,7 +2282,7 @@ function GaugeStack({
               <span className="gcard__body">
                 <strong>เครื่องวัดทั้งหมด</strong>
                 <small className="num">
-                  {DAM_COUNT} เขื่อน/อ่างเก็บน้ำ
+                  {LARGE_COUNT} เขื่อน · {RESERVOIR_COUNT} อ่างเก็บน้ำ
                 </small>
               </span>
               <span className="gcard__n">
@@ -3833,9 +3835,9 @@ function SymbolKey() {
         </div>
         <AgeFade size={20} />
       </section>
-      {/* one drop for every dam (MIS does not tell a dam from a reservoir): its colour says whether it is measured, its grid how large it is */}
+      {/* one drop for all, เขื่อน or อ่างเก็บน้ำ (that goes by its size, named below): its colour says whether it is measured, its grid how large it is */}
       <section className="skey__sec">
-        <h4>เขื่อน / อ่างเก็บน้ำ</h4>
+        <h4>เครื่องวัด</h4>
         <div className="skey__row">
           <span className="skey__sw">
             <MapSymbol kind="large" />
@@ -3854,13 +3856,14 @@ function SymbolKey() {
         </div>
       </section>
       <section className="skey__sec">
-        {/* says what ใหญ่ กลาง เล็ก are (user, 22 Dec 2026: "เขียนบอกดีๆด้วยว่าขนาดของเขื่อนหรือว่าอะไร") */}
-        <h4 id="skey-sizes">ขนาดเขื่อน / อ่างเก็บน้ำ</h4>
+        {/* each size with its own word (user, 22 Dec 2026: "เขียนบอกดีๆด้วยว่าขนาดของเขื่อนหรือว่าอะไร", then
+            "แยกกันให้ชัดเจนตามขนาดไปเลย") */}
+        <h4 id="skey-sizes">ขนาดตามช่องในหมุด</h4>
         <ul className="skey__sizes" aria-labelledby="skey-sizes">
           {RID_SIZES.map(([size, name, , side]) => (
             <li key={size}>
               <SizeGrid side={side} />
-              {name}
+              {damWord(name)}ขนาด{name}
             </li>
           ))}
         </ul>

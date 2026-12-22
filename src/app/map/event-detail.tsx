@@ -105,7 +105,7 @@ function AffectedScope({
   only,
   onOnly,
 }: {
-  unit: "เครื่อง" | "เขื่อน";
+  unit: "เครื่อง" | "แห่ง";
   total: number;
   felt: number;
   only: boolean;
@@ -117,13 +117,13 @@ function AffectedScope({
       <p
         className="num"
         title={
-          unit === "เขื่อน"
+          unit === "แห่ง"
             ? "นับเขื่อนที่มีเครื่องวัดจับแรงสั่นได้ชัด (สัญญาณมากกว่าเสียงรบกวน 3 เท่าขึ้นไป หรือ S/N ≥ 3) หรือที่อยู่ในรัศมีตรวจตามเกณฑ์ ICOLD"
             : "นับเครื่องที่จับแรงสั่นได้ชัด คือสัญญาณมากกว่าเสียงรบกวนของเครื่อง 3 เท่าขึ้นไป (S/N ≥ 3)"
         }
       >
         <b>ได้รับผลกระทบ {felt}</b> จาก {total} {unit}
-        {unit === "เขื่อน"
+        {unit === "แห่ง"
           ? " · นับเขื่อนที่วัดแรงสั่นได้ชัด หรืออยู่ในระยะที่ต้องตรวจ"
           : felt === 0
             ? " · ไม่มีเครื่องไหนจับแรงสั่นได้ชัดกว่าเสียงรบกวน"
@@ -331,8 +331,8 @@ export function EventDetail({
             <Icon name="dam" />
             เขื่อนในรัศมี
           </dt>
-          <dd className="num" title={`จาก ${dams.length} เขื่อนที่ได้รับผลกระทบ`}>
-            <b>{inRadius}</b> / {dams.length} เขื่อน
+          <dd className="num" title={`จาก ${dams.length} แห่งที่ได้รับผลกระทบ`}>
+            <b>{inRadius}</b> / {dams.length} แห่ง
           </dd>
         </div>
         <div data-level="watch" data-zero={watch === 0} title="PGA 0.02–0.2 g">
@@ -341,7 +341,7 @@ export function EventDetail({
             เฝ้าระวัง
           </dt>
           <dd>
-            <b className="num">{watch}</b> เขื่อน
+            <b className="num">{watch}</b> แห่ง
           </dd>
         </div>
         <div data-level="alarm" data-zero={alarm === 0} title="PGA เกิน 0.2 g">
@@ -350,7 +350,7 @@ export function EventDetail({
             เตือนภัย
           </dt>
           <dd>
-            <b className="num">{alarm}</b> เขื่อน
+            <b className="num">{alarm}</b> แห่ง
           </dd>
         </div>
         <div className="evd__fact-pga" data-k="pga" style={top?.pga != null ? ({ "--sw": shakeColor(top.pga) } as React.CSSProperties) : undefined}>
@@ -467,7 +467,7 @@ export function EventDetail({
         ) : (
           <>
             {tab === "dams" ? (
-              <AffectedScope unit="เขื่อน" total={damsTotal} felt={dams.length} only={onlyFelt} onOnly={setOnlyFelt} />
+              <AffectedScope unit="แห่ง" total={damsTotal} felt={dams.length} only={onlyFelt} onOnly={setOnlyFelt} />
             ) : (
               <AffectedScope unit="เครื่อง" total={recs.length} felt={felt.length} only={onlyFelt} onOnly={setOnlyFelt} />
             )}
@@ -509,7 +509,7 @@ function DamTable({
     <>
       <div className="evd__sub">
         <p className="num">
-          {shown.length} เขื่อน · {shown[0]?.affected && shown.some((d) => !d.affected) ? "ที่ได้รับผลกระทบอยู่บนสุด แล้วเรียงตาม PGA" : "เรียงตาม PGA สูงสุด"}
+          {shown.length} แห่ง · {shown[0]?.affected && shown.some((d) => !d.affected) ? "ที่ได้รับผลกระทบอยู่บนสุด แล้วเรียงตาม PGA" : "เรียงตาม PGA สูงสุด"}
           {/* "กดแถวเพื่อเปิดเขื่อน" is gone (user, 22 Dec 2026: confusing to read); the rows still open the dam */}
         </p>
         <label className="evd__check">
@@ -525,7 +525,7 @@ function DamTable({
         <table className="evt">
           <thead>
             <tr>
-              <th>เขื่อน</th>
+              <th>ชื่อ</th>
               <th className="r">ระยะ</th>
               <th className="r">รัศมี</th>
               <th>ในรัศมี</th>

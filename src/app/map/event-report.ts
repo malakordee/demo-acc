@@ -506,7 +506,7 @@ figcaption b{color:#111827}
 <p class="cap"><b>ตารางที่ 1</b> เขื่อนที่มีค่าวัดชัดหรืออยู่ในรัศมี ICOLD เรียงตาม PGA · PGA ${esc(m.pgaDef)} ณ ฐานเขื่อน หน่วย g · แถวสีอ่อนคือเขื่อนในรัศมี</p>
 ${
   m.dams.length
-    ? `<table class="grid"><thead><tr><th class="c">ลำดับ</th><th>เขื่อน / อ่างเก็บน้ำ</th><th>จังหวัด</th><th class="r">ระยะ (กม.)</th><th class="c">รัศมี</th><th class="r">PGA (g)</th><th>ระดับ</th><th class="c">เครื่องวัด</th></tr></thead><tbody>${damRows}</tbody></table>`
+    ? `<table class="grid"><thead><tr><th class="c">ลำดับ</th><th>ชื่อ</th><th>จังหวัด</th><th class="r">ระยะ (กม.)</th><th class="c">รัศมี</th><th class="r">PGA (g)</th><th>ระดับ</th><th class="c">เครื่องวัด</th></tr></thead><tbody>${damRows}</tbody></table>`
     : `<p>ไม่มีเขื่อนที่มีค่าวัดชัดหรืออยู่ในรัศมี ICOLD</p>`
 }
 
@@ -731,7 +731,7 @@ export async function exportWord(m: ReportModel) {
           para([run("ตารางที่ 1 ", { bold: true, size: 9 }), run(`เขื่อนที่มีค่าวัดชัดหรืออยู่ในรัศมี ICOLD เรียงตาม PGA · PGA ${m.pgaDef} ณ ฐานเขื่อน หน่วย g · แถวสีอ่อนคือเขื่อนในรัศมี`, { size: 9, color: "4B5563" })]),
           m.dams.length
             ? gridTable(
-                ["ลำดับ", "เขื่อน / อ่างเก็บน้ำ", "จังหวัด", "กม.", "รัศมี", "PGA (g)", "ระดับ", "เครื่องวัด"],
+                ["ลำดับ", "ชื่อ", "จังหวัด", "กม.", "รัศมี", "PGA (g)", "ระดับ", "เครื่องวัด"],
                 m.dams.map((x, i) => [String(i + 1), x.name, x.province, String(Math.round(x.dist)), x.inRadius ? "ใน" : "นอก", x.pga === null ? "–" : x.pga.toFixed(4), LEVEL_TEXT[x.level], `${x.live}/${x.total}`]),
                 [8, 30, 14, 10, 8, 10, 11, 9],
                 (i) => (m.dams[i].inRadius ? "FDF1EF" : undefined),

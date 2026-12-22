@@ -16205,8 +16205,8 @@ button.qcard:hover:not(.is-sel) {
 }
 /* the size grid on the dams' pins, named in the symbol key */
 .console .skey__sizes {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  gap: 8px;
   margin: 10px 0 0;
   padding: 10px 2px 0;
   border-top: 1px solid var(--c-line-2);
