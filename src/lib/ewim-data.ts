@@ -584,6 +584,25 @@ export const SHAKE_TICKS: [number, string, string][] = [
   [0.2, "0.2", "เตือนภัย"],
 ];
 
+/** Which reading of each dam the heatmap takes (user, 22 Dec 2026: "ถ้ากดเปิดให้มีตัวเลือกเพิ่มว่าจะให้ใช้ค่าจากฐานเขื่อน
+ *  หรือว่าจุดที่มีค่า PGA สูงสุด"): its base instrument, or whichever live instrument on it read highest. */
+export type HeatFrom = "base" | "max";
+/** Each dam's measured PGA for the heatmap. Only what was measured: at the base, a dam without a live base
+ *  instrument is left out rather than estimated from its crest. */
+export function heatDams(rs: Reading[], from: HeatFrom): { siteId: string; pga: number }[] {
+  const by = new Map<string, number>();
+  for (const r of rs) {
+    if (r.level === "offline" || (from === "base" && !isBaseInstrument(r.instrument))) continue;
+    by.set(r.instrument.siteId, Math.max(by.get(r.instrument.siteId) ?? 0, r.pga));
+  }
+  return [...by].map(([siteId, pga]) => ({ siteId, pga }));
+}
+/** how many dams each choice draws from: the live instruments decide, not the event */
+export const HEAT_DAMS: Record<HeatFrom, number> = {
+  base: new Set(INSTRUMENTS.filter((i) => !i.offline && isBaseInstrument(i)).map((i) => i.siteId)).size,
+  max: new Set(INSTRUMENTS.filter((i) => !i.offline).map((i) => i.siteId)).size,
+};
+
 /** A site's level from its instruments' readings, judged at the foundation (see assessedPga). */
 export function siteLevelOf(rs: Reading[]): Level {
   const a = assessedPga(rs.filter((r) => r.level !== "offline"), (r) => r.instrument, (r) => r.pga);

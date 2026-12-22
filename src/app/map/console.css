@@ -16118,6 +16118,22 @@ button.qcard:hover:not(.is-sel) {
 /* ================================================================
    The other RID dams (user, 22 Dec 2026): blue pins, their key and their tip
    ================================================================ */
+/* under the heatmap's switch, only while it is on: which reading of each dam it takes */
+.console .heat-from {
+  margin: 12px 0 4px;
+}
+.console .heat-from > span {
+  display: block;
+  margin: 0 2px 6px;
+  color: var(--c-ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.console .heat-from > p {
+  margin: 7px 2px 0;
+  color: var(--c-ink-2);
+  font-size: 12.5px;
+}
 .console .rid-key {
   margin: 8px 0 12px;
 }

@@ -6,7 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
-import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, fmtG, icoldRadiusKm, readings as eventReadings, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
+import { ago, assessedPga, heatDams, type HeatFrom, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, fmtG, icoldRadiusKm, readings as eventReadings, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
 import { W as IMG_W, GLYPH, SHAPE, RID_BLUE, RID_PINS, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
@@ -25,6 +25,8 @@ export interface LayerState {
   focus: boolean;
   /** every other RID dam and reservoir (RID MIS), the ones with no instrument in this system */
   ridDams: boolean;
+  /** which reading of each dam the heatmap takes */
+  heatFrom: HeatFrom;
   /** their RID size classes switched off in the filter: 1 เล็ก, 2 กลาง, 3 ใหญ่ */
   ridHidden: number[];
 }
@@ -438,13 +440,15 @@ function shakeSurface(dams: { lng: number; lat: number; pga: number }[]) {
     };
   };
 }
-const shakeUrls = new Map<string, Promise<string>>(); // one image per event, kept: going back to an event is instant
-function shakeImage(q: Quake): Promise<string> {
-  const had = shakeUrls.get(q.id);
+const shakeUrls = new Map<string, Promise<string>>(); // one image per event and choice of reading, kept: going back to an event is instant
+function shakeImage(q: Quake, from: HeatFrom): Promise<string> {
+  const key = `${q.id}:${from}`;
+  const had = shakeUrls.get(key);
   if (had) return had;
-  const dams = siteFC(eventReadings(DAY, q)).features
-    .filter((f) => f.properties.level !== "offline")
-    .map((f) => ({ lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], pga: f.properties.pga }));
+  const dams = heatDams(eventReadings(DAY, q), from).flatMap(({ siteId, pga }) => {
+    const s = SITE_BY_ID.get(siteId);
+    return s ? [{ lng: s.lng, lat: s.lat, pga }] : [];
+  });
   const at = shakeSurface(dams);
   const { w, e, s, n } = SHAKE_BOX;
   // rows are spaced in Web-Mercator y so the image lines up exactly with the map
@@ -480,7 +484,7 @@ function shakeImage(q: Quake): Promise<string> {
   g.drawImage(field, 0, 0, field.width * SHAKE_CELL, field.height * SHAKE_CELL);
   // encoded off the main thread, so picking an event never stalls the flight
   const url = new Promise<string>((done) => out.toBlob((b) => done(b ? URL.createObjectURL(b) : BLANK_PNG)));
-  shakeUrls.set(q.id, url);
+  shakeUrls.set(key, url);
   return url;
 }
 const LEVEL_RANK: Record<Level, number> = { offline: 0, normal: 1, watch: 2, alarm: 3 };
@@ -2284,7 +2288,7 @@ export function MapView(props: {
       return;
     }
     let live = true;
-    shakeImage(selectedQuake).then((url) => {
+    shakeImage(selectedQuake, layers.heatFrom).then((url) => {
       if (!live || mapRef.current !== map) return;
       (map.getSource("shake") as unknown as { updateImage(o: { url: string; coordinates: Corners }): void }).updateImage({ url, coordinates: SHAKE_CORNERS });
       map.setLayoutProperty("shake", "visibility", "visible");
@@ -2292,7 +2296,7 @@ export function MapView(props: {
     return () => {
       live = false;
     };
-  }, [ready, shakeOn, selectedQuake]);
+  }, [ready, shakeOn, selectedQuake, layers.heatFrom]);
 
   // the picked dam's instruments, fanned out under it; rebuilt in place when the readings or theme change
   const pinIn = useRef({ readings, theme });

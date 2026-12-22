@@ -42,6 +42,8 @@ import {
   worstLevel,
   assessedPga,
   siteLevelOf,
+  HEAT_DAMS,
+  type HeatFrom,
   type Instrument,
   type Level,
   type Quake,
@@ -134,8 +136,12 @@ const HEAT: { id: HeatMode; label: string }[] = [
   { id: "shake", label: "ความรุนแรงการสั่น" },
   { id: "off", label: "ปิด" },
 ];
+const HEAT_FROM: { id: HeatFrom; label: string }[] = [
+  { id: "base", label: "ฐานเขื่อน" },
+  { id: "max", label: "จุดที่ PGA สูงสุด" },
+];
 const TOGGLES: {
-  key: keyof Omit<LayerState, "heat" | "terrain" | "globe" | "faultsHidden" | "ridHidden">;
+  key: keyof Omit<LayerState, "heat" | "terrain" | "globe" | "faultsHidden" | "ridHidden" | "heatFrom">;
   label: string;
   hint: string;
 }[] = [
@@ -165,6 +171,7 @@ export function Console() {
   const [basemap, setBasemap] = useState<BasemapId>("plain");
   const [layers, setLayers] = useState<LayerState>({
     heat: "shake",
+    heatFrom: "base",
     faults: true,
     faultsHidden: [],
     icold: true,
@@ -946,7 +953,7 @@ function ShakeKey() {
       </div>
       <figcaption>
         ความเร่งสูงสุดของพื้นดิน (g) จากเหตุการณ์ที่เลือก
-        สีระหว่างเขื่อนเป็นค่าประมาณจาก PGA ที่เขื่อนที่มีเครื่องวัด
+        สีระหว่างเขื่อนเป็นค่าประมาณจาก PGA ที่วัดได้ที่เขื่อน
         น้ำเงินคือไม่เกิน 0.0017 g (ไม่รู้สึก) · แสดงเฉพาะในประเทศไทย · ค่าจำลอง
       </figcaption>
     </figure>
@@ -1084,7 +1091,31 @@ function ToolPanel(props: {
                   </button>
                 ))}
               </div>
-              {layers.heat === "shake" && <ShakeKey />}
+              {layers.heat === "shake" && (
+                <>
+                  <div className="heat-from">
+                    <span id="heat-from">ใช้ค่าจาก</span>
+                    <div className="bmseg bmseg--2" role="radiogroup" aria-labelledby="heat-from">
+                      {HEAT_FROM.map((h) => (
+                        <button
+                          key={h.id}
+                          role="radio"
+                          aria-checked={layers.heatFrom === h.id}
+                          onClick={() => setLayers((l) => ({ ...l, heatFrom: h.id }))}
+                        >
+                          {h.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="num">
+                      {layers.heatFrom === "base"
+                        ? `ใช้ ${HEAT_DAMS.base} จาก ${DAM_COUNT} เขื่อน เฉพาะที่มีเครื่องที่ฐานและมีข้อมูล`
+                        : `ใช้ ${HEAT_DAMS.max} จาก ${DAM_COUNT} เขื่อน ค่าสูงสุดของแต่ละเขื่อน`}
+                    </p>
+                  </div>
+                  <ShakeKey />
+                </>
+              )}
             </TCard>
             <TCard title="ข้อมูลบนแผนที่">
               {TOGGLES.filter((t) => t.key !== "focus").map((t) => (
