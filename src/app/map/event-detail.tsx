@@ -509,7 +509,8 @@ function DamTable({
     <>
       <div className="evd__sub">
         <p className="num">
-          {shown.length} เขื่อน · {shown[0]?.affected && shown.some((d) => !d.affected) ? "ที่ได้รับผลกระทบอยู่บนสุด แล้วเรียงตาม PGA" : "เรียงตาม PGA สูงสุด"} · กดแถวเพื่อเปิดเขื่อน
+          {shown.length} เขื่อน · {shown[0]?.affected && shown.some((d) => !d.affected) ? "ที่ได้รับผลกระทบอยู่บนสุด แล้วเรียงตาม PGA" : "เรียงตาม PGA สูงสุด"}
+          {/* "กดแถวเพื่อเปิดเขื่อน" is gone (user, 22 Dec 2026: confusing to read); the rows still open the dam */}
         </p>
         <label className="evd__check">
           <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />
