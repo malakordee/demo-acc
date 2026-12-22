@@ -43,8 +43,12 @@ export default function Welcome() {
             <dd>{s.instruments}</dd>
           </div>
           <div>
-            <dt>เขื่อน/อ่างเก็บน้ำ</dt>
+            <dt>เขื่อน</dt>
             <dd>{s.dams}</dd>
+          </div>
+          <div>
+            <dt>อ่างเก็บน้ำ</dt>
+            <dd>{s.reservoirs}</dd>
           </div>
           <div className="event">
             <dt>แผ่นดินไหวล่าสุด · {s.latest.place}</dt>

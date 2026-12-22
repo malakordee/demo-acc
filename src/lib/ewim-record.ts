@@ -110,7 +110,7 @@ function hash(s: string) {
 
 /** Instrument noise floor in g (same rule as the 24 h readings). */
 export function noiseFloor(ins: Instrument) {
-  return 0.0004 + (ins.code.charCodeAt(ins.code.length - 1) % 7) * 0.00011;
+  return 0.0004 + (ins.id.charCodeAt(ins.id.length - 1) % 7) * 0.00011;
 }
 
 function record(ins: Instrument, q: Quake): StationRecord {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createPortal, flushSync } from "react-dom";
 import {
   Fragment,
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -17,7 +18,6 @@ import {
   DAM_COUNT,
   FAULT_ZONES,
   DEMO_NOW,
-  NETWORK_STATION_COUNT,
   INSTRUMENTS,
   LEVEL_RULE,
   LEVEL_TEXT,
@@ -30,6 +30,9 @@ import {
   QUAKES,
   SITES,
   SITE_BY_ID,
+  damWord,
+  LARGE_COUNT,
+  RESERVOIR_COUNT,
   ago,
   distanceKm,
   fmtG,
@@ -43,6 +46,8 @@ import {
   worstLevel,
   assessedPga,
   siteLevelOf,
+  HEAT_DAMS,
+  type HeatFrom,
   type Instrument,
   type Level,
   type Quake,
@@ -60,7 +65,7 @@ import {
   type MapTheme,
 } from "./map-view";
 import { Waveform } from "./waveform";
-import { Dropdown, EventDetail, FILTERS, RecordSection, type FilterId } from "./event-detail";
+import { Dropdown, EventDetail, FILTERS, PgaBar, RecordSection, type FilterId } from "./event-detail";
 import { eventRecords, recordTrace } from "@/lib/ewim-record";
 import "./console.css";
 import "./console-dark.css";
@@ -135,11 +140,17 @@ const HEAT: { id: HeatMode; label: string }[] = [
   { id: "shake", label: "ความรุนแรงการสั่น" },
   { id: "off", label: "ปิด" },
 ];
+const HEAT_FROM: { id: HeatFrom; label: string }[] = [
+  { id: "base", label: "ฐานเขื่อน" },
+  { id: "max", label: "จุดที่ PGA สูงสุด" },
+];
 const TOGGLES: {
-  key: keyof Omit<LayerState, "heat" | "terrain" | "globe" | "faultsHidden">;
+  key: keyof Omit<LayerState, "heat" | "terrain" | "globe" | "faultsHidden" | "ridHidden" | "heatFrom">;
   label: string;
   hint: string;
 }[] = [
+  // the count is what scripts/build-rid-dams.ts wrote: the MIS list less the dams already on the map
+  { key: "ridDams", label: "เขื่อนและอ่างเก็บน้ำอื่น", hint: "ไม่มีเครื่องวัด · ข้อมูล RID MIS" },
   { key: "faults", label: "รอยเลื่อนมีพลัง", hint: "16 กลุ่ม · กรมทรัพยากรธรณี 2562" },
   { key: "icold", label: "รัศมี ICOLD", hint: "รอบเหตุการณ์ที่เลือก" },
   {
@@ -164,6 +175,7 @@ export function Console() {
   const [basemap, setBasemap] = useState<BasemapId>("plain");
   const [layers, setLayers] = useState<LayerState>({
     heat: "shake",
+    heatFrom: "base",
     faults: true,
     faultsHidden: [],
     icold: true,
@@ -171,6 +183,9 @@ export function Console() {
     terrain: true,
     globe: true,
     focus: true,
+    // large and medium on, small off (user, 22 Dec 2026: "default เป็นเลือกใหญ่และกลางเอาไว้")
+    ridDams: true,
+    ridHidden: [1],
   });
   // the tool panel starts closed: the criteria panel no longer opens on first load (user, 21 Dec 2026)
   const [tool, setTool] = useState<ToolId | null>(null);
@@ -213,6 +228,8 @@ export function Console() {
   }, []);
   // wide event detail over the map (sections 1–7 of the poc-fdsn + EWIM merge, user 13 Dec 2026)
   const [evOpen, setEvOpen] = useState(false);
+  // the list of every instrument, opened from the navbar (user, 22 Dec 2026)
+  const [insOpen, setInsOpen] = useState(false);
   // a press on the map controls' mouse button brings the mouse hint back out
   const [hintReq, setHintReq] = useState(0);
   // the detail needs the map's right side for the event, so the tool panel steps aside
@@ -266,6 +283,8 @@ export function Console() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // the instrument list is a native modal: its Esc closes it alone, not the pane behind it as well
+      if (insOpen) return;
       const typing =
         e.target instanceof HTMLElement &&
         e.target.closest("input, select, textarea");
@@ -284,7 +303,7 @@ export function Console() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [evOpen, sheet, tool, siteId, toggleFullscreen]);
+  }, [evOpen, sheet, tool, siteId, insOpen, toggleFullscreen]);
 
   // with an event selected, every badge and count shows what that event did; with none, the 24 h peak.
   // (An all-green map with nothing selected was tried and dropped, 15 Dec 2026: it read as "checked and
@@ -347,6 +366,7 @@ export function Console() {
     setPickedId(null);
     setQuakeId(null);
     setEvOpen(false);
+    setBriefFolded(false);
     // once the brief has gone and the map holds the padding without it (two frames: the render, then the
     // map's own padding update), so the fit uses the whole open map
     requestAnimationFrame(() => requestAnimationFrame(() => api.current?.resetView()));
@@ -391,6 +411,7 @@ export function Console() {
         host.style.removeProperty("--hub-dx");
         host.style.removeProperty("--eb-axis");
         host.style.removeProperty("--eb-half");
+        host.style.removeProperty("--eb-at");
         host.style.removeProperty("--eb-fl");
         host.style.removeProperty("--eb-fw");
         host.removeAttribute("data-filter-clash");
@@ -402,6 +423,7 @@ export function Console() {
       // between the event column and the pane, or the map controls, allows on both sides of it
       const colR = col.offsetLeft + col.offsetWidth;
       const ctl = host.querySelector<HTMLElement>(".mapctl");
+      const key = Number(host.dataset.symkey) || Infinity;
       const right = pane
         ? pane.offsetLeft
         : ctl
@@ -421,7 +443,19 @@ export function Console() {
       host.style.setProperty("--eb-axis", `${at}px`);
       // how far the brief may reach either side of that line and keep 20px clear of the column and of the
       // pane or controls; CSS caps it at 940px wide
-      host.style.setProperty("--eb-half", `${Math.max(0, Math.round(Math.min(at - colR, right - at) - 20))}px`);
+      let mid = at;
+      let reach = Math.min(at - colR, right - at) - 20;
+      // with a tool pane or the symbol key open on the right it moves a little left, off the shared line, so it and
+      // its ✕ (which overhangs the corner) stand clear (user, 22 Dec 2026: "เปิดเมนูทางขวาไปด้วย ให้ขยับกล่องไปทางซ้าย
+      // อีกนิดนึง"); it goes back when that closes
+      if (pane || key < Infinity) {
+        const from = colR + 20;
+        const to = Math.min(right, key) - 36;
+        reach = Math.min(470, (to - from) / 2);
+        mid = to - reach;
+      }
+      host.style.setProperty("--eb-at", `${Math.round(mid)}px`);
+      host.style.setProperty("--eb-half", `${Math.max(0, Math.round(reach))}px`);
       // where the brief goes while the event list's filter is open (user, 22 Dec 2026: "เวลาเปิดกดฟิลเตอร์ข้างบน
       // ... ให้กล่องรายละเอียดอันนี้หลบไปทางขวา"): 20px clear of the popover, up to the map controls. It may run in
       // under the right-hand pane, which then ends above it ("ถ้ามีเมนูขวาเปิดอยู่ก็ให้หลบย่อขึ้นไปข้างบน").
@@ -441,16 +475,24 @@ export function Console() {
     sync();
     const ro = new ResizeObserver(sync);
     ro.observe(host);
-    return () => ro.disconnect();
+    window.addEventListener("ewim:symkey", sync);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("ewim:symkey", sync);
+    };
   }, [vw, tool, left, siteId, evOpen, briefOpen]);
   // the brief reports its real height, so a selected event is framed in the middle of the map that is
   // left between the navbar and the brief (user, 15 Dec 2026: the epicentre sat too low)
   const [briefH, setBriefH] = useState(320);
+  // the brief folded down to a strip on the screen's bottom edge (user, 22 Dec 2026: "ให้สามารถกดแล้วพับลงไปด้านล่างได้").
+  // It stays folded while other events are picked, since it was folded to see the map; closing the event ends that, so
+  // the next one opens in full
+  const [briefFolded, setBriefFolded] = useState(false);
   // keep the camera's framing clear of the floating parts
   const padding = useMemo(
     () =>
       vw <= 760
-        ? { top: 120, left: 0, right: 0, bottom: 300 }
+        ? { top: 120, left: 0, right: 0, bottom: briefOpen && briefFolded ? briefH + 10 + 16 : 300 }
         : {
             top: 84,
             left: evOpen
@@ -465,7 +507,7 @@ export function Console() {
             // the status bar moved into the navbar; only the event brief sits over the bottom now
             bottom: briefOpen ? briefH + 24 + 16 : 40,
           },
-    [vw, tool, left, siteId, evOpen, briefOpen, briefH],
+    [vw, tool, left, siteId, evOpen, briefOpen, briefH, briefFolded],
   );
 
   return (
@@ -517,6 +559,8 @@ export function Console() {
           scopeText={scopeText}
           reducedMotion={reducedMotion}
           onPick={selectSite}
+          listOpen={insOpen}
+          onOpenList={() => setInsOpen(true)}
         />
         <div className="nav__end">
           <div className="themeseg" role="group" aria-label="ธีมแผนที่">
@@ -537,7 +581,7 @@ export function Console() {
         </div>
       </header>
 
-      <MapHint away={briefOpen || evOpen || !!siteId} hidden={evOpen} reopen={hintReq} />
+      <MapHint away={briefOpen || evOpen || !!siteId} hidden={evOpen} reopen={hintReq} briefFolded={briefFolded} />
 
       <div className="lcol" inert={evOpen}>
         {/* the เหตุการณ์ / เครื่องวัด tab bar is off for now (user, 16 Dec 2026: "เอาเครื่องวัดออกก่อน"):
@@ -595,6 +639,8 @@ export function Console() {
       {briefOpen && quake && (
         <EventBrief
           onHeight={setBriefH}
+          folded={briefFolded}
+          onFold={setBriefFolded}
           q={quake}
           reducedMotion={reducedMotion}
           onOpen={() => setEvOpen(true)}
@@ -620,7 +666,8 @@ export function Console() {
             }}
           >
             <Icon name={t.icon} />
-            <span>{t.label}</span>
+            {/* two lines, broken between its two words */}
+            <span>{t.id === "layers" ? <>แสดงผล<br />แผนที่</> : t.label}</span>
           </button>
         ))}
       </nav>
@@ -728,6 +775,15 @@ export function Console() {
           </section>
         </div>
       )}
+
+      {insOpen && (
+        <InstrumentList
+          readings={allReadings}
+          scopeText={scopeText}
+          onClose={() => setInsOpen(false)}
+          onSelectSite={selectSite}
+        />
+      )}
     </div>
   );
 }
@@ -812,6 +868,8 @@ function NavHub(props: {
   scopeText: string;
   reducedMotion: boolean;
   onPick(id: string): void;
+  listOpen: boolean;
+  onOpenList(): void;
 }) {
   const [searching, setSearching] = useState(false);
   return (
@@ -828,12 +886,16 @@ function StatsBar({
   setHidden,
   scopeText,
   reducedMotion,
+  listOpen,
+  onOpenList,
 }: {
   readings: Reading[];
   hidden: Set<Level>;
   setHidden(fn: (h: Set<Level>) => Set<Level>): void;
   scopeText: string;
   reducedMotion: boolean;
+  listOpen: boolean;
+  onOpenList(): void;
 }) {
   const stats = useMemo(() => {
     const c = {} as Record<Level, { ins: number; sites: Set<string> }>;
@@ -848,10 +910,20 @@ function StatsBar({
   const solo = soloLevel(hidden);
   return (
     <>
-    {/* names what the chips count (user, 15 Dec 2026: "เขียนว่า เครื่องวัด ด้วย") */}
-    <span className="hstats__cap" aria-hidden="true">
-      เครื่องวัด
-    </span>
+    {/* names what the chips count and opens the list of them all (user, 22 Dec 2026: the เครื่องวัด caption became
+        this button) */}
+    <button
+      type="button"
+      className="hstats__open"
+      aria-haspopup="dialog"
+      aria-expanded={listOpen}
+      aria-label="รายการเครื่องวัด"
+      title={`เปิดรายการเครื่องวัดทั้งหมด ${INSTRUMENTS.length} เครื่อง`}
+      onClick={onOpenList}
+    >
+      <Icon name="table" />
+      <span className="hstats__cap">รายการเครื่องวัด</span>
+    </button>
     <div
       className={`hstats${solo ? " has-solo" : ""}`}
       role="group"
@@ -865,7 +937,7 @@ function StatsBar({
         data-lv="all"
         aria-pressed={!solo}
         aria-label={`ทั้งหมด ${INSTRUMENTS.length} เครื่อง`}
-        title={`เครื่องวัดทั้งหมด ${INSTRUMENTS.length} เครื่อง · ${DAM_COUNT} เขื่อน · ${NETWORK_STATION_COUNT} สถานี · กดเพื่อแสดงทุกสถานะ`}
+        title={`เครื่องวัดทั้งหมด ${INSTRUMENTS.length} เครื่อง · ${LARGE_COUNT} เขื่อน ${RESERVOIR_COUNT} อ่างเก็บน้ำ · กดเพื่อแสดงทุกสถานะ`}
         onClick={() => setHidden(() => new Set())}
       >
         <span className="hstats__lbl">ทั้งหมด</span>
@@ -904,12 +976,347 @@ function StatsBar({
   );
 }
 
+type InsKey = "list" | "code" | "site" | "pos" | "prov" | "office" | "pga" | "level";
+type InsSort = { key: InsKey; dir: "asc" | "desc" };
+const INS_COLS: { key: InsKey; label: string }[] = [
+  { key: "code", label: "รหัสสถานี" },
+  { key: "site", label: "ติดตั้งที่" },
+  { key: "pos", label: "ตำแหน่ง" },
+  { key: "prov", label: "จังหวัด" },
+  { key: "office", label: "สำนักงาน" },
+  { key: "pga", label: "PGA สูงสุด" },
+  { key: "level", label: "สถานะ" },
+];
+/** the order the list opens in, the source list's own, which keeps the instruments of one dam together: no column
+ *  head stands for it, so on phones it is a choice of the order menu */
+const INS_ORDERS = [{ key: "list" as InsKey, label: "ลำดับ" }, ...INS_COLS];
+const thai = new Intl.Collator("th", { numeric: true });
+/** what a column sorts by; null = nothing to compare, which stays last in both directions */
+function insValue(r: Reading, key: InsKey): string | number | null {
+  const s = SITE_BY_ID.get(r.instrument.siteId)!;
+  switch (key) {
+    case "list":
+      return r.instrument.id;
+    case "code":
+      return r.instrument.code;
+    case "site":
+      return s.name;
+    case "pos":
+      return r.instrument.position;
+    case "prov":
+      return s.province;
+    case "office":
+      return s.office;
+    case "pga":
+      return r.level === "offline" ? null : r.pga;
+    case "level":
+      // by severity; an offline instrument has none
+      return r.level === "offline" ? null : -LEVEL_ORDER[r.level];
+  }
+}
+function sortReadings(rs: Reading[], { key, dir }: InsSort) {
+  const sign = dir === "asc" ? 1 : -1;
+  return [...rs].sort((a, b) => {
+    const x = insValue(a, key);
+    const y = insValue(b, key);
+    if (x === null || y === null) {
+      if (x !== y) return x === null ? 1 : -1;
+    } else {
+      const d = typeof x === "number" ? x - (y as number) : thai.compare(x, y as string);
+      if (d) return d * sign;
+    }
+    return thai.compare(a.instrument.id, b.instrument.id);
+  });
+}
+const ALL = "all";
+const opts = (values: string[], label = (v: string) => v) => [
+  { value: ALL, label: "ทั้งหมด" },
+  ...values.map((v) => ({ value: v, label: label(v) })),
+];
+/** the filters' choices, only what the instruments really have */
+const INS_PROVS = opts([...new Set(SITES.map((s) => s.province))].sort(thai.compare));
+const INS_OFFICES = opts([...new Set(SITES.map((s) => s.office))].sort(thai.compare));
+const INS_LEVELS = opts(LEVELS, (l) => LEVEL_TEXT[l as Level]);
+/** crest or base: the list's finer names (ฐานยันเขื่อน, สันเขื่อน ช่องปิดเขาต่ำ) all begin with one of the two */
+const INS_POS = [
+  { value: ALL, label: "ทั้งหมด" },
+  { value: "สัน", label: "สันเขื่อน" },
+  { value: "ฐาน", label: "ฐานเขื่อน" },
+];
+/** the dam in section with the instrument's place drawn on it: its crest or its base */
+function PosGlyph({ position }: { position: string }) {
+  return (
+    <svg className="insl__posg" viewBox="0 0 20 14" aria-hidden="true">
+      <path d="M7 2.5h6l5 9H2z" />
+      <path className="is-at" d={position.startsWith("สัน") ? "M6.5 2.5h7" : "M2 11.5h16"} />
+    </svg>
+  );
+}
+const NO_INS_FILTER = { q: "", level: ALL, pos: ALL, prov: ALL, office: ALL };
+
+/** Every instrument in one large modal (user, 22 Dec 2026), each by its station code. It lists all of them whatever status the bar shows alone on the map; PGA and level are the ones
+ *  the bar counts. Instruments' own coordinates are left out: the source list has only the dams'. */
+function InstrumentList({
+  readings,
+  scopeText,
+  onClose,
+  onSelectSite,
+}: {
+  readings: Reading[];
+  scopeText: string;
+  onClose(): void;
+  onSelectSite(id: string, ins?: string): void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const [f, setF] = useState(NO_INS_FILTER);
+  const [sort, setSort] = useState<InsSort>({ key: "list", dir: "asc" });
+  const filtered = Object.values(f).some((v) => v.trim() !== "" && v !== ALL);
+  const { rows, counts } = useMemo(() => {
+    const q = f.q.trim().toLowerCase();
+    const n: Record<Level, number> = { normal: 0, watch: 0, alarm: 0, offline: 0 };
+    const rows = sortReadings(
+      readings.filter((r) => {
+        const s = SITE_BY_ID.get(r.instrument.siteId)!;
+        const rest =
+          (!q || [r.instrument.code, s.name].some((v) => v.toLowerCase().includes(q))) &&
+          (f.pos === ALL || r.instrument.position.startsWith(f.pos)) &&
+          (f.prov === ALL || s.province === f.prov) &&
+          (f.office === ALL || s.office === f.office);
+        // counted before the status filter, so each status keeps its number while one is picked
+        if (rest) n[r.level]++;
+        return rest && (f.level === ALL || r.level === f.level);
+      }),
+      sort,
+    );
+    return { rows, counts: n };
+  }, [readings, f, sort]);
+  // a new order or a new filter starts from its first row
+  useEffect(() => {
+    scroll.current?.scrollTo({ top: 0 });
+  }, [f, sort]);
+  // PGA and status open on their strongest, the rest on their first; the same column again turns it round
+  const firstDir = (key: InsKey) => (key === "pga" || key === "level" ? "desc" : "asc");
+  const sortBy = (key: InsKey) =>
+    setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: firstDir(key) }));
+  const clear = () => {
+    setF(NO_INS_FILTER);
+    search.current?.focus();
+  };
+  // a native modal: the page behind goes inert, Tab stays inside, Esc closes, focus returns to the button
+  useEffect(() => {
+    if (ref.current && !ref.current.open) ref.current.showModal();
+  }, []);
+  // the backdrop closes it only when the press began there, not when a text selection ends on it
+  const onBackdrop = useRef(false);
+  const open = (r: Reading) => {
+    ref.current?.close();
+    onSelectSite(r.instrument.siteId, r.instrument.id);
+  };
+  return (
+    <dialog
+      ref={ref}
+      className="insl"
+      aria-labelledby="insl-title"
+      onClose={onClose}
+      onPointerDown={(e) => (onBackdrop.current = e.target === e.currentTarget)}
+      onClick={(e) => {
+        if (onBackdrop.current && e.target === e.currentTarget) e.currentTarget.close();
+      }}
+    >
+      <div className="insl__box">
+        <header className="insl__head">
+          <span className="insl__mark" aria-hidden="true">
+            <Icon name="wave" />
+          </span>
+          <div>
+            <h2 id="insl-title">รายการเครื่องวัด</h2>
+            <p className="num">
+              <span>
+                <Icon name="dam" className="insl__kind insl__kind--dam" />
+                {LARGE_COUNT} เขื่อน
+              </span>
+              <span>
+                <Icon name="water" className="insl__kind insl__kind--water" />
+                {RESERVOIR_COUNT} อ่างเก็บน้ำ
+              </span>
+              <span>ค่า PGA {scopeText}</span>
+            </p>
+          </div>
+          <button type="button" className="insl__close" aria-label="ปิด" onClick={() => ref.current?.close()}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <div className="insl__card insl__card--filters">
+          <div className="insl__filters" role="search" aria-label="กรองรายการเครื่องวัด">
+            <label className="insl__search">
+              <Icon name="search" />
+              <input
+                ref={search}
+                type="text"
+                enterKeyHint="search"
+                autoComplete="off"
+                value={f.q}
+                placeholder="ค้นหารหัสสถานีหรือชื่อ"
+                aria-label="ค้นหารหัสสถานี หรือชื่อเขื่อนและอ่างเก็บน้ำ"
+                onChange={(e) => setF({ ...f, q: e.target.value })}
+                onKeyDown={(e) => {
+                  // Esc empties the field first, then closes the list
+                  if (e.key === "Escape" && f.q) {
+                    e.preventDefault();
+                    setF({ ...f, q: "" });
+                  }
+                }}
+              />
+            </label>
+            <Dropdown label="สถานะ" value={f.level} on={f.level !== ALL} options={INS_LEVELS} onChange={(level) => setF({ ...f, level })} />
+            <Dropdown label="ตำแหน่ง" value={f.pos} on={f.pos !== ALL} options={INS_POS} onChange={(pos) => setF({ ...f, pos })} align="end" />
+            <Dropdown label="จังหวัด" value={f.prov} on={f.prov !== ALL} options={INS_PROVS} onChange={(prov) => setF({ ...f, prov })} />
+            <Dropdown label="สำนักงาน" value={f.office} on={f.office !== ALL} options={INS_OFFICES} onChange={(office) => setF({ ...f, office })} align="end" />
+          </div>
+          <div className="insl__bar">
+            <p className="num" role="status">
+              {filtered ? `พบ ${rows.length} จาก ${readings.length}` : `ทั้งหมด ${readings.length}`}
+              <span className={filtered ? "insl__unit" : undefined}> เครื่อง</span>
+            </p>
+            {filtered && (
+              <button type="button" className="insl__clear" onClick={clear}>
+                ล้างตัวกรอง
+              </button>
+            )}
+            <div className="insl__sum" role="group" aria-label="จำนวนตามสถานะ กดเพื่อกรอง">
+              {LEVELS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  className={`evt__lv--${l}`}
+                  aria-pressed={f.level === l}
+                  onClick={() => setF({ ...f, level: f.level === l ? ALL : l })}
+                >
+                  <LevelGlyph level={l} size={10} />
+                  {LEVEL_TEXT[l]}
+                  <b className="num">{counts[l]}</b>
+                </button>
+              ))}
+            </div>
+            {/* phones show no column heads, so the order is picked here */}
+            <div className="insl__order">
+              <Dropdown
+                label="เรียงตาม"
+                value={sort.key}
+                options={INS_ORDERS.map((c) => ({ value: c.key, label: c.label }))}
+                onChange={(key) => setSort({ key, dir: firstDir(key) })}
+                align="end"
+              />
+              <button
+                type="button"
+                aria-label={sort.dir === "asc" ? "เรียงจากน้อยไปมาก กดเพื่อกลับลำดับ" : "เรียงจากมากไปน้อย กดเพื่อกลับลำดับ"}
+                onClick={() => sortBy(sort.key)}
+              >
+                <Icon name={sort.dir === "asc" ? "chevronUp" : "chevronDown"} />
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="insl__card insl__card--table">
+          <div className="insl__scroll" ref={scroll}>
+            <table className="insl__tbl">
+              <caption className="sr-only">เครื่องวัดทั้งหมด ค่า PGA {scopeText}</caption>
+              <thead>
+                <tr>
+                  {INS_COLS.map(({ key, label }) => {
+                    const on = sort.key === key;
+                    return (
+                      <th
+                        key={key}
+                        scope="col"
+                        className={`insl__h--${key}`}
+                        aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
+                      >
+                        <button type="button" onClick={() => sortBy(key)}>
+                          {label}
+                          <Icon name={on ? (sort.dir === "asc" ? "chevronUp" : "chevronDown") : "sort"} />
+                        </button>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const s = SITE_BY_ID.get(r.instrument.siteId)!;
+                  return (
+                    <tr key={r.instrument.id} onClick={() => open(r)}>
+                      <td className="insl__code">
+                        <button
+                          type="button"
+                          aria-label={`${r.instrument.code} เปิด${s.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            open(r);
+                          }}
+                        >
+                          {r.instrument.code}
+                        </button>
+                      </td>
+                      <td className="insl__site">
+                        <span>
+                          <Icon name={s.size === "ใหญ่" ? "dam" : "water"} className={`insl__kind insl__kind--${s.size === "ใหญ่" ? "dam" : "water"}`} />
+                          {s.name}
+                        </span>
+                      </td>
+                      <td className="insl__pos">
+                        <span>
+                          <PosGlyph position={r.instrument.position} />
+                          {r.instrument.position}
+                        </span>
+                      </td>
+                      <td className="insl__prov">{s.province}</td>
+                      <td className="insl__office">{s.office}</td>
+                      <td className="insl__pga r num">
+                        {r.level === "offline" ? (
+                          <span className="muted">ไม่มีข้อมูล</span>
+                        ) : (
+                          <span className="evt__pga">
+                            <PgaBar pga={r.pga} level={r.level} />
+                            <b>{fmtG(r.pga)}</b>
+                          </span>
+                        )}
+                      </td>
+                      <td className="insl__lv">
+                        <span className={`evt__lv evt__lv--${r.level}`}>
+                          <LevelGlyph level={r.level} size={11} />
+                          {LEVEL_TEXT[r.level]}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {rows.length === 0 && (
+              <div className="insl__empty">
+                <p>ไม่พบเครื่องวัดที่ตรงกับตัวกรอง</p>
+                <button type="button" className="btn-ghost" onClick={clear}>
+                  ล้างตัวกรอง
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        <p className="insl__foot">รหัสสถานี ค่า PGA และสถานะเป็นข้อมูลจำลอง</p>
+      </div>
+    </dialog>
+  );
+}
+
 // ---------------------------------------------------------------- right: tool rail (อุทกเหนือ rail tiles) and its panel
 
 type ToolId = "map" | "layers" | "criteria";
 const TOOLS: { id: ToolId; label: string; icon: IconName }[] = [
   { id: "map", label: "แผนที่", icon: "map" },
-  { id: "layers", label: "ชั้นข้อมูล", icon: "layers" },
+  { id: "layers", label: "แสดงผลแผนที่", icon: "layers" },
   { id: "criteria", label: "เกณฑ์", icon: "info" },
 ];
 const PANEL_LEVELS: Level[] = ["normal", "watch", "alarm", "offline"];
@@ -918,9 +1325,9 @@ const shakePos = (g: number) => {
   const [lo, hi] = SHAKE_DOMAIN.map(Math.log10);
   return ((Math.log10(g) - lo) / (hi - lo)) * 100;
 };
-const SHAKE_GRADIENT = `linear-gradient(90deg, ${SHAKE_STOPS.map(([v, c, a]) => `color-mix(in srgb, ${c} ${Math.round(a * 100)}%, transparent) ${shakePos(v).toFixed(1)}%`).join(", ")})`;
+const SHAKE_GRADIENT = `linear-gradient(90deg, ${SHAKE_STOPS.map(([v, c]) => `${c} ${shakePos(v).toFixed(1)}%`).join(", ")})`;
 
-/** Colour key of the shaking field (log scale, 0.0017–0.3 g; nothing painted below). */
+/** Colour key of the shaking surface (log scale, 0.0017–0.3 g; below that, blue). */
 function ShakeKey() {
   return (
     <figure className="shake-key">
@@ -941,9 +1348,9 @@ function ShakeKey() {
         ))}
       </div>
       <figcaption>
-        ความเร่งสูงสุดของพื้นดิน (g) ประมาณจากขนาด ความลึก
-        และระยะจากจุดศูนย์กลางของเหตุการณ์ที่เลือก ต่ำกว่า 0.0017 g (ไม่รู้สึก) ไม่ระบายสี ·
-        แสดงเฉพาะในประเทศไทย · ค่าจำลอง
+        ความเร่งสูงสุดของพื้นดิน (g) จากเหตุการณ์ที่เลือก
+        สีระหว่างเขื่อนเป็นค่าประมาณจาก PGA ที่วัดได้ที่เขื่อน
+        น้ำเงินคือไม่เกิน 0.0017 g (ไม่รู้สึก) · แสดงเฉพาะในประเทศไทย · ค่าจำลอง
       </figcaption>
     </figure>
   );
@@ -956,8 +1363,8 @@ const TOOL_HEAD: Record<ToolId, { title: string; sub: string; src: string }> = {
     src: "© Esri, HERE, Garmin, Maxar · © OpenStreetMap contributors · OpenTopoMap · Mapzen · Natural Earth",
   },
   layers: {
-    title: "ชั้นข้อมูลแผนที่",
-    sub: "Map layers · ข้อมูลที่วาดทับแผนที่",
+    title: "แสดงผลแผนที่",
+    sub: "Map display · ข้อมูลที่วาดทับแผนที่",
     src: "แบบจำลองการลดทอนแรงสั่น · จำลอง",
   },
   criteria: {
@@ -1080,7 +1487,31 @@ function ToolPanel(props: {
                   </button>
                 ))}
               </div>
-              {layers.heat === "shake" && <ShakeKey />}
+              {layers.heat === "shake" && (
+                <>
+                  <div className="heat-from">
+                    <span id="heat-from">ใช้ค่าจาก</span>
+                    <div className="bmseg bmseg--2" role="radiogroup" aria-labelledby="heat-from">
+                      {HEAT_FROM.map((h) => (
+                        <button
+                          key={h.id}
+                          role="radio"
+                          aria-checked={layers.heatFrom === h.id}
+                          onClick={() => setLayers((l) => ({ ...l, heatFrom: h.id }))}
+                        >
+                          {h.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="num">
+                      {layers.heatFrom === "base"
+                        ? `ค่าที่ฐาน ${HEAT_DAMS.base} แห่ง อีก ${HEAT_DAMS.all - HEAT_DAMS.base} แห่งไม่มีข้อมูลที่ฐาน ใช้ค่าสูงสุดแทน`
+                        : `ค่าสูงสุดของแต่ละแห่ง ${HEAT_DAMS.all} แห่ง`}
+                    </p>
+                  </div>
+                  <ShakeKey />
+                </>
+              )}
             </TCard>
             <TCard title="ข้อมูลบนแผนที่">
               {TOGGLES.filter((t) => t.key !== "focus").map((t) => (
@@ -1093,6 +1524,19 @@ function ToolPanel(props: {
                       setLayers((l) => ({ ...l, [t.key]: !l[t.key] }))
                     }
                   />
+                  {t.key === "ridDams" && layers.ridDams && (
+                    <RidKey
+                      hidden={layers.ridHidden}
+                      onToggle={(size) =>
+                        setLayers((l) => ({
+                          ...l,
+                          ridHidden: l.ridHidden.includes(size)
+                            ? l.ridHidden.filter((x) => x !== size)
+                            : [...l.ridHidden, size],
+                        }))
+                      }
+                    />
+                  )}
                   {t.key === "faults" && layers.faults && (
                     <FaultKey
                       hidden={layers.faultsHidden}
@@ -1210,6 +1654,53 @@ function MapSymbol({ kind }: { kind: SymbolKind }) {
       <path d={SHAPE[kind]} />
       <path d={GLYPH[kind]} className="sym__glyph" />
     </svg>
+  );
+}
+
+/** The other RID dams' blue pin, as the map draws it (the canvas exists only in the browser). */
+function RidPin() {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => setUrl(symbolImageUrl("rid")), []);
+  return url ? <img className="sym sym--img" src={url} alt="" aria-hidden="true" draggable={false} /> : null;
+}
+
+/** The other RID dams by RID's own size class (project_size_name in MIS): size value, name, how many, and
+ *  how many cells a side its grid icon fills.
+ *  The counts are what scripts/build-rid-dams.ts wrote. */
+const RID_SIZES = [
+  [3, "ใหญ่", 9, 3],
+  [2, "กลาง", 434, 2],
+  [1, "เล็ก", 908, 1],
+] as const;
+/** A 3×3 grid filled from its lower left corner: nine cells for large, four for medium, one for small. */
+function SizeGrid({ side }: { side: number }) {
+  return (
+    <svg className="rid-key__grid" viewBox="0 0 20 20" aria-hidden="true">
+      {Array.from({ length: 9 }, (_, i) => {
+        const x = i % 3;
+        const y = Math.floor(i / 3);
+        return <rect key={i} x={1 + x * 6.5} y={1 + y * 6.5} width="5" height="5" rx="1" className={x < side && y > 2 - side ? "is-on" : undefined} />;
+      })}
+    </svg>
+  );
+}
+/** Size filter: three pills after RID's Data Pooling site (user, 22 Dec 2026, a picture of its size buttons), each
+ *  switching its size off and on. The grid alone names the size, in no colour of its own (user: "ไม่ต้องเอาสีมาใส่"). */
+function RidKey({ hidden, onToggle }: { hidden: number[]; onToggle(size: number): void }) {
+  return (
+    <div className="rid-key" role="group" aria-label="กรองเขื่อนและอ่างเก็บน้ำตามขนาด">
+      <div className="rid-key__chips">
+        {RID_SIZES.map(([size, name, n, side]) => (
+          <button key={size} type="button" className="rid-key__chip" aria-pressed={!hidden.includes(size)} onClick={() => onToggle(size)}>
+            <span className="rid-key__disc">
+              <SizeGrid side={side} />
+            </span>
+            {damWord(name)}ขนาด{name}
+            <small className="num">{n.toLocaleString("th-TH")} แห่ง</small>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -1751,8 +2242,9 @@ function Marquee({ text }: { text: string }) {
   );
 }
 
-/** Order of the event cards: biggest first (default), newest first, or shallowest first. */
+/** Order of the event cards: newest first (default; user, 22 Dec 2026), biggest first, or shallowest first. */
 type Order = "mag" | "time" | "depth";
+const DEFAULT_ORDER: Order = "time";
 const ORDER: Record<Order, { label: string; short: string; cmp(a: Quake, b: Quake): number }> = {
   mag: { label: "ขนาดใหญ่", short: "ขนาด", cmp: (a, b) => b.mag - a.mag || b.time - a.time },
   time: { label: "ล่าสุด", short: "เวลาล่าสุด", cmp: (a, b) => b.time - a.time },
@@ -1865,13 +2357,13 @@ function EventFilterBody(props: {
         <button
           type="button"
           className="qfilter__reset"
-          disabled={!filtered && (!order || order === "mag")}
+          disabled={!filtered && (!order || order === DEFAULT_ORDER)}
           onClick={() => {
             setRange(DEFAULT_RANGE);
             setDays(null);
             setCalOpen(false);
             setMinMag(0);
-            setOrder?.("mag");
+            setOrder?.(DEFAULT_ORDER);
           }}
         >
           ล้างตัวกรอง
@@ -1937,7 +2429,7 @@ function EventStack(props: {
     };
   }, [filterOpen]);
   const [detail, setDetail] = useState(false);
-  const [order, setOrder] = useState<Order>("mag");
+  const [order, setOrder] = useState<Order>(DEFAULT_ORDER);
   const selId = pickedId;
   const firstId = useRef(selId);
   useEffect(() => {
@@ -1998,7 +2490,7 @@ function EventStack(props: {
               setRange(DEFAULT_RANGE);
               setDays(null);
               setMinMag(0);
-              setOrder("mag");
+              setOrder(DEFAULT_ORDER);
               fbtnRef.current?.focus();
             }}
           >
@@ -2060,7 +2552,7 @@ function EventStack(props: {
                 setRange(DEFAULT_RANGE);
                 setDays(null);
                 setMinMag(0);
-                setOrder("mag");
+                setOrder(DEFAULT_ORDER);
               }}
             >
               ล้างตัวกรอง
@@ -2164,7 +2656,7 @@ function GaugeStack({
               <span className="gcard__body">
                 <strong>เครื่องวัดทั้งหมด</strong>
                 <small className="num">
-                  {DAM_COUNT} เขื่อน/อ่างเก็บน้ำ · {NETWORK_STATION_COUNT} สถานี
+                  {LARGE_COUNT} เขื่อน · {RESERVOIR_COUNT} อ่างเก็บน้ำ
                 </small>
               </span>
               <span className="gcard__n">
@@ -2488,8 +2980,8 @@ function EventHero({
 
 // ---------------------------------------------------------------- bottom: brief of the selected event
 
-// how many of the detail's record-section rows the brief shows
-const BRIEF_ROWS = 3;
+// how many of the detail's record-section rows the brief shows (two: user, 22 Dec 2026, "ความสูงลดลง ... เหลือแค่ 2 อัน")
+const BRIEF_ROWS = 2;
 const fmtClock = new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const BRIEF_AXES = ["Z", "N", "E"] as const;
 type BriefAxis = (typeof BRIEF_AXES)[number];
@@ -2499,6 +2991,8 @@ type BriefAxis = (typeof BRIEF_AXES)[number];
  *  status with small dots, no icons and no tinted blocks; "ปิด" clears the event like the card's ✕. */
 function EventBrief({
   onHeight,
+  folded: startFolded,
+  onFold,
   q,
   reducedMotion,
   onOpen,
@@ -2506,6 +3000,9 @@ function EventBrief({
   onSelectSite,
 }: {
   onHeight(h: number): void;
+  /** down to its title row on the screen's bottom edge; the event stays selected */
+  folded: boolean;
+  onFold(folded: boolean): void;
   q: Quake;
   reducedMotion: boolean;
   onOpen(): void;
@@ -2523,11 +3020,19 @@ function EventBrief({
   const [gen, setGen] = useState(0);
   const [stamp, setStamp] = useState("");
   const held = useRef(false);
+  // folded here first, so the box moves on the press; the rest of the console (camera padding, panes) follows in a
+  // transition instead of holding up the first frames
+  const [folded, setFolded] = useState(startFolded);
+  const foldedRef = useRef(folded);
+  const fold = (to: boolean) => {
+    setFolded(to);
+    startTransition(() => onFold(to));
+  };
   useEffect(() => {
     const clock = () => setStamp(fmtClock.format(new Date()));
     clock();
     const t = setInterval(() => {
-      if (document.hidden || held.current) return;
+      if (document.hidden || held.current || foldedRef.current) return;
       setGen((g) => g + 1);
       clock();
     }, 5000);
@@ -2535,7 +3040,12 @@ function EventBrief({
   }, []);
   // the side panes stop above the brief: its height goes on the console as --brief-h
   const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
+  const syncRef = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    foldedRef.current = folded;
+    startTransition(() => syncRef.current());
+  }, [folded]);
+  useLayoutEffect(() => {
     const el = ref.current;
     const host = el?.closest<HTMLElement>(".console");
     if (!el || !host) return;
@@ -2544,14 +3054,23 @@ function EventBrief({
     // brief ends left of the panel, the panel keeps its full length (user, 15 Dec 2026). The panel's
     // place is fixed by CSS (right: --edge + 78px, 340px wide), so it can be worked out while closed.
     const sync = () => {
-      host.style.setProperty("--brief-h", `${el.offsetHeight}px`);
+      // folding only slides the box (translate), so its layout size never changes: what still shows is its first
+      // row, the magnitude and the title. The console adds the open box's gap to --brief-h, so a folded one,
+      // which sits on the edge without that gap, gives it back
+      const row = [...el.querySelectorAll<HTMLElement>(".ebrief__mag, .ebrief__title")];
+      const peek = Math.max(...row.map((x) => x.offsetTop + x.offsetHeight)) + 10;
+      el.style.setProperty("--eb-peek", `${peek}px`);
+      const shown = foldedRef.current ? peek - (host.clientWidth <= 760 ? 10 : 24) : el.offsetHeight;
+      host.style.setProperty("--brief-h", `${shown}px`);
       // only real changes reach the camera (this runs twice a second)
-      const h = Math.round(el.offsetHeight / 8) * 8;
+      const h = Math.round(shown / 8) * 8;
       if (h !== lastH) onHeight((lastH = h));
       const edge = parseFloat(getComputedStyle(host).getPropertyValue("--edge")) || 24;
       const toolLeft = window.innerWidth - edge - 78 - 340;
       host.toggleAttribute("data-brief-clash", el.getBoundingClientRect().right + 16 > toolLeft);
     };
+    syncRef.current = sync;
+    sync();
     const ro = new ResizeObserver(sync);
     ro.observe(el);
     window.addEventListener("resize", sync);
@@ -2571,13 +3090,37 @@ function EventBrief({
   // อยู่หน้าแรก ... ยังมี 2 สถานีอยู่เลย"; it kept to the affected ones); offline ones have no trace to spend a row on, with the detail's window, traces, P/S/PGA marks and band.
   // The brief used to pick the three most shaken dams and draw them itself, so rows, window and marks never matched.
   const recs = useMemo(() => eventRecords(q).filter((r) => r.axes), [q]);
+  // kept as one element, so folding does not draw the traces again
+  const waves = useMemo(
+    () => <RecordSection key={q.id} recs={recs} def="max" mini={{ rows: BRIEF_ROWS, axis, filter, onPick: onSelectSite }} />,
+    [q.id, recs, axis, filter, onSelectSite],
+  );
   return (
     <section
       ref={ref}
       className={`ebrief${reducedMotion ? " is-still" : ""}`}
+      data-folded={folded ? "" : undefined}
       aria-label={`สรุปเหตุการณ์ ${q.place} ขนาด ${q.mag.toFixed(1)}`}
     >
-      <header className="ebrief__head">
+      {/* the pull tab on the box's top edge: it rides down with the box, so the same tab brings it back */}
+      <button
+        type="button"
+        className="ebrief__fold"
+        aria-expanded={!folded}
+        aria-controls="ebrief-waves"
+        onClick={() => fold(!folded)}
+        title={folded ? "ขยายกล่องสรุปขึ้นมาอีกครั้ง" : "ย่อกล่องสรุปลงด้านล่าง เหตุการณ์ยังเลือกอยู่"}
+      >
+        <Icon name="chevronDown" />
+        {folded ? "ขยาย" : "ย่อ"}
+      </button>
+      {/* folded, the whole strip opens the box again; the tab above is the same thing for the keyboard */}
+      <header
+        className="ebrief__head"
+        onClick={(e) => {
+          if (folded && !(e.target as Element).closest("button")) fold(false);
+        }}
+      >
         <span className={`ebrief__mag num mag--${magClass(q.mag)}`} aria-hidden="true">
           {q.mag.toFixed(1)}
         </span>
@@ -2623,6 +3166,7 @@ function EventBrief({
       </header>
 
       <figure
+        id="ebrief-waves"
         className="ebrief__waves"
         onMouseEnter={() => (held.current = true)}
         onMouseLeave={() => (held.current = false)}
@@ -2647,7 +3191,7 @@ function EventBrief({
         {/* .evd puts the detail's record-section styles in reach; .evd--embed drops the panel's own box */}
         <div className="evd evd--embed">
           {/* with no clear record the section shows its own plain-words reason, the same as the detail's */}
-          <RecordSection key={q.id} recs={recs} def="max" mini={{ rows: BRIEF_ROWS, axis, filter, onPick: onSelectSite }} />
+          {waves}
         </div>
       </figure>
     </section>
@@ -2756,7 +3300,7 @@ function Matrix(props: {
       <div
         className="statuses"
         role="group"
-        aria-label="สถานะ 24 ชม. ของเขื่อนและสถานี กดเพื่อซ่อนหรือแสดง"
+        aria-label="สถานะ 24 ชม. ของเขื่อน กดเพื่อซ่อนหรือแสดง"
       >
         {LEVELS.map((l) => (
           <button
@@ -2782,7 +3326,7 @@ function Matrix(props: {
       <div className="matrix-scroll" ref={scroller}>
         <table className="matrix">
           <caption className="sr-only">
-            ค่าความเร่งสูงสุด (g) ที่เขื่อนและสถานีแต่ละแห่งได้รับจากเหตุการณ์แผ่นดินไหว
+            ค่าความเร่งสูงสุด (g) ที่เขื่อนแต่ละแห่งได้รับจากเหตุการณ์แผ่นดินไหว
             เรียงตามเหตุการณ์ที่เลือก
           </caption>
           <thead>
@@ -2831,9 +3375,7 @@ function Matrix(props: {
                     <span>
                       {s.name}
                       <small>
-                        {s.kind === "dam"
-                          ? `จ.${s.province}`
-                          : `${s.network} · จ.${s.province}`}
+                        จ.{s.province}
                       </small>
                     </span>
                   </button>
@@ -3013,15 +3555,17 @@ function SiteSearch({
   useEffect(() => onActive?.(focused || q.trim() !== ""), [focused, q, onActive]);
   const [active, setActive] = useState(0);
   const results = useMemo(() => {
-    const s = q.trim();
+    // found by the MIS name, so a type word typed before it is left out
+    const s = q.trim().replace(/^(เขื่อน|อ่างเก็บน้ำ|อ่าง)\s*(?=.)/, "");
     if (!s) return [];
+    // a station code from its start, with or without the network's "GS."
+    const c = s.toUpperCase().replace(/^GS\.?(?=.)/, "");
     return SITES.filter(
       (x) =>
-        x.name.includes(s) ||
+        x.misName.includes(s) ||
         x.province.includes(s) ||
-        (x.network ?? "").includes(s) ||
         INSTRUMENTS.some(
-          (i) => i.siteId === x.id && i.code.toLowerCase() === s.toLowerCase(),
+          (i) => i.siteId === x.id && (i.code.startsWith(c) || i.code.slice(3).startsWith(c)),
         ),
     ).slice(0, 8);
   }, [q]);
@@ -3036,8 +3580,8 @@ function SiteSearch({
       <input
         type="search"
         value={q}
-        placeholder="ค้นหาเขื่อน จังหวัด รหัส"
-        aria-label="ค้นหาเขื่อน จังหวัด หรือรหัสเครื่องวัด"
+        placeholder="ค้นหาเขื่อน จังหวัด รหัสสถานี"
+        aria-label="ค้นหาเขื่อน จังหวัด หรือรหัสสถานี"
         role="combobox"
         aria-expanded={open && results.length > 0}
         aria-controls="search-list"
@@ -3066,7 +3610,7 @@ function SiteSearch({
         <ul className="search__list" id="search-list" role="listbox">
           {results.length === 0 && (
             <li className="search__empty">
-              ไม่พบ “{q}” ลองพิมพ์ชื่ออ่างเก็บน้ำหรือจังหวัด
+              ไม่พบ “{q}” ลองพิมพ์ชื่อเขื่อน จังหวัด หรือรหัสสถานี
             </li>
           )}
           {results.map((s, i) => (
@@ -3077,13 +3621,12 @@ function SiteSearch({
               onMouseDown={() => pick(s.id)}
               onMouseEnter={() => setActive(i)}
             >
-              <Icon name={s.kind === "dam" ? "dam" : "wave"} />
+              <Icon name="dam" />
               <span>
                 {s.name}
                 <small>
-                  {s.kind === "dam"
-                    ? `จ.${s.province}`
-                    : `${s.network} · จ.${s.province}`}
+                  จ.{s.province} ·{" "}
+                  {INSTRUMENTS.filter((x) => x.siteId === s.id).map((x) => x.code).join(" ")}
                 </small>
               </span>
             </li>
@@ -3359,19 +3902,19 @@ function SitePanel({
     <div className="spanel" aria-labelledby="spanel-title">
       <header className="tpanel__head">
         <span className="tpanel__icon" aria-hidden="true">
-          <Icon name={site.kind === "dam" ? "dam" : "wave"} />
+          <Icon name="dam" />
         </span>
         <div className="tpanel__ttl">
           <h2 id="spanel-title">{site.name}</h2>
           <p>
-            {site.kind === "dam" ? "เขื่อน / อ่างเก็บน้ำ" : `สถานีใน${site.network}`} ·
+            ขนาด{site.size} ·
             จ.{site.province}
           </p>
         </div>
         <button
           className="tpanel__close"
           onClick={onBack}
-          aria-label="ปิดรายละเอียดเขื่อน"
+          aria-label={`ปิดรายละเอียด${damWord(site.size)}`}
         >
           <Icon name="close" />
         </button>
@@ -3380,22 +3923,28 @@ function SitePanel({
       <button className="spanel__back" onClick={onBack}>
         <Icon name="back" /> กลับไปเหตุการณ์ขนาด {contextQuake.mag.toFixed(1)}
       </button>
-      <TCard title={site.kind === "dam" ? "ข้อมูลเขื่อน" : "ข้อมูลสถานี"}>
+      <TCard title={`ข้อมูล${damWord(site.size)}`}>
         <div className={`spanel__state lv-${overall}`}>
           <span>สถานะรวม</span>
           <LevelChip level={overall} />
         </div>
       <dl className="facts">
-        {site.type && (
-          <div>
-            <dt>ประเภท</dt>
-            <dd>{site.type}</dd>
-          </div>
-        )}
         {site.heightM && (
           <div>
             <dt>ความสูงเขื่อน</dt>
             <dd className="num">{site.heightM} ม.</dd>
+          </div>
+        )}
+        {site.capacity != null && (
+          <div>
+            <dt>ความจุ</dt>
+            <dd className="num">{site.capacity.toLocaleString("th-TH")} ล้าน ลบ.ม.</dd>
+          </div>
+        )}
+        {site.year && (
+          <div>
+            <dt>สร้างเสร็จ</dt>
+            <dd className="num">พ.ศ. {site.year}</dd>
           </div>
         )}
         <div>
@@ -3491,7 +4040,7 @@ function HintMouse({ press }: { press: "wheel" | "right" }) {
     </svg>
   );
 }
-function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reopen: number }) {
+function MapHint({ away, hidden, reopen, briefFolded }: { away: boolean; hidden: boolean; reopen: number; briefFolded: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   // asked for from the button, the hint shows even with a panel open, lifted clear of the event brief at
   // the foot of the map (user, 17 Dec 2026: "แนะนำใช้เมาส์ โดยรายละเอียดทับ"); the landing hint still steps
@@ -3608,7 +4157,12 @@ function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reo
     const measure = () => {
       const r = host?.querySelector<HTMLElement>(".ebrief")?.getBoundingClientRect();
       const box = host?.getBoundingClientRect();
-      setLift(r && box && r.height > 0 ? Math.round(box.bottom - r.top + 14) : 0);
+      // over the brief and the 26px pull tab on it; the box may still be sliding, so its resting place is worked
+      // out from what the brief says it shows
+      const el = host?.querySelector<HTMLElement>(".ebrief");
+      const peek = el && el.dataset.folded !== undefined ? parseFloat(el.style.getPropertyValue("--eb-peek")) : NaN;
+      const up = Number.isNaN(peek) ? (box && el ? box.height - el.offsetTop : 0) : peek;
+      setLift(r && box && r.height > 0 ? Math.round(up + 40) : 0);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -3619,7 +4173,7 @@ function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reo
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [on, away]);
+  }, [on, away, briefFolded]);
   const items: [string, string, string][] = touch
     ? [
         ["zoom", "ใช้ 2 นิ้วถ่าง-หุบ", "ซูมเข้า-ออก"],
@@ -3715,25 +4269,49 @@ function SymbolKey() {
         </div>
         <AgeFade size={20} />
       </section>
+      {/* one drop for all, เขื่อน or อ่างเก็บน้ำ (that goes by its size, named below): its colour says whether it is measured, its grid how large it is */}
       <section className="skey__sec">
-        <h4>จุดตรวจวัด</h4>
-        {(
-          [
-            ["dam", "เขื่อน"],
-            ["reservoir", "อ่างเก็บน้ำ"],
-            ["sensor", "สถานีตรวจวัดแผ่นดินไหว"],
-          ] as [SymbolKind, string][]
-        ).map(([k, name]) => (
-          <div className="skey__row" key={k}>
-            <span className="skey__sw">
-              <MapSymbol kind={k} />
-            </span>
-            <b>{name}</b>
-          </div>
-        ))}
+        <h4>เครื่องวัด</h4>
+        <div className="skey__row">
+          <span className="skey__sw">
+            <MapSymbol kind="large" />
+          </span>
+          <span className="skey__two">
+            <b>มีเครื่องวัด</b>
+            <span className="skey__dim">ตัวเลข = จำนวนเครื่อง</span>
+            <span className="skey__dim">สีหมุดเปลี่ยนตามผลกระทบ</span>
+          </span>
+        </div>
+        <div className="skey__row">
+          <span className="skey__sw">
+            <RidPin />
+          </span>
+          <b>ไม่มีเครื่องวัด</b>
+        </div>
+      </section>
+      <section className="skey__sec">
+        {/* each size with its own word (user, 22 Dec 2026: "เขียนบอกดีๆด้วยว่าขนาดของเขื่อนหรือว่าอะไร", then
+            "แยกกันให้ชัดเจนตามขนาดไปเลย") */}
+        <h4 id="skey-sizes">ขนาดตามช่องในหมุด</h4>
+        <ul className="skey__sizes" aria-labelledby="skey-sizes">
+          {RID_SIZES.map(([size, name, , side]) => (
+            <li key={size}>
+              <SizeGrid side={side} />
+              {damWord(name)}ขนาด{name}
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   );
+}
+/** tells the console's layout where the open symbol key starts, so the event brief ends beside it */
+function tellSymkey(h: HTMLElement, left: number | null) {
+  const v = left === null ? "" : String(Math.round(left));
+  if ((h.dataset.symkey ?? "") === v) return;
+  if (v) h.dataset.symkey = v;
+  else delete h.dataset.symkey;
+  window.dispatchEvent(new Event("ewim:symkey"));
 }
 function SymbolDock() {
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -3762,7 +4340,34 @@ function SymbolDock() {
     // beside the button alone, the larger key (21 Dec 2026) would run past the foot of a short screen
     // from the button's top, so there it stands on the controls' foot instead
     const ctl = btn.closest<HTMLElement>(".mapctl")?.getBoundingClientRect();
-    if (!pane && !rail && ctl) setAt({ right: box.right - edge, bottom: Math.max(16, box.bottom - ctl.bottom) });
+    // the key is as tall as its content (user, 22 Dec 2026, asked why it had got shorter). It stays out while events
+    // are picked, so with an event brief up the brief ends beside it (--symkey-l, read by the console's own layout).
+    // Only where that would leave the brief under 600px, or a pane takes the side, does the key stand above the
+    // brief and scroll
+    const brief = h.querySelector<HTMLElement>(".ebrief");
+    const tools = h.querySelector(".rail-tools")?.getBoundingClientRect();
+    const card = cardRef.current;
+    const W = card?.offsetWidth ?? 290;
+    const H = card ? card.offsetHeight + (card.querySelector(".symdock__body")!.scrollHeight - card.querySelector(".symdock__body")!.clientHeight) : 575;
+    if (tools && ctl && !pane && box.width > 760) {
+      // clear of the tool rail when it reaches up to it
+      const x = ctl.bottom - H < tools.bottom + 12 ? Math.min(edge, tools.left - 16) : edge;
+      const l = x - W - box.left;
+      const col = h.querySelector<HTMLElement>(".lcol");
+      const room = l - 36 - ((col?.offsetLeft ?? 0) + (col?.offsetWidth ?? 0) + 20);
+      if (!brief || room >= 600) {
+        tellSymkey(h, l);
+        const foot = Math.max(16, box.bottom - ctl.bottom);
+        setAt({ right: box.right - x, bottom: foot, maxHeight: box.height - foot - 96 });
+        return;
+      }
+    }
+    tellSymkey(h, null);
+    if (brief && tools && box.width > 760) {
+      const y = tools.top - box.top;
+      const x = Math.min(tools.left, pane?.left ?? Infinity) - 16;
+      setAt({ right: box.right - x, top: y, maxHeight: Math.max(150, brief.offsetTop - y - 26) });
+    } else if (!pane && !rail && ctl) setAt({ right: box.right - edge, bottom: Math.max(16, box.bottom - ctl.bottom) });
     else setAt({ right: box.right - edge, top: Math.max(16, top) });
   }, []);
 
@@ -3802,13 +4407,23 @@ function SymbolDock() {
 
   // the right-hand pane opening or closing (or the window resizing) while the key is out moves it along
   useEffect(() => {
-    if (mode === "hidden" || !host) return;
-    const again = () => place();
+    if (!host) return;
+    if (mode === "hidden") return tellSymkey(host, null);
+    // the brief grows once its records are in, so its size is watched too
+    const ro = new ResizeObserver(() => place());
+    const again = () => {
+      ro.disconnect();
+      const brief = host.querySelector(".ebrief");
+      if (brief) ro.observe(brief);
+      place();
+    };
+    again();
     const mo = new MutationObserver(again);
     mo.observe(host, { childList: true });
     window.addEventListener("resize", again);
     return () => {
       mo.disconnect();
+      ro.disconnect();
       window.removeEventListener("resize", again);
     };
   }, [mode, host, place]);
@@ -3870,19 +4485,11 @@ function SymbolDock() {
 
   useEffect(() => {
     if (mode === "hidden") return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && dock();
-    const onDown = (e: PointerEvent) => {
-      if (mode !== "open") return;
-      const t = e.target as Node;
-      if (cardRef.current?.contains(t) || btnRef.current?.contains(t)) return;
-      dock();
-    };
+    // it stays out while the map is used, until its ✕ or its own button (user, 22 Dec 2026: "เวลาคลิกจุดอื่น
+    // ไม่ต้องให้ปิดป๊อปอัพไปจนกว่าจะกดกากบาทเอง"); Esc folds it only from inside, as it also closes the panes
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && cardRef.current?.contains(document.activeElement) && dock();
     window.addEventListener("keydown", onKey);
-    window.addEventListener("pointerdown", onDown);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onDown);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [mode, dock]);
 
   const toggle = () => {

@@ -66,7 +66,7 @@ function barPct(pga: number) {
 }
 /** the ICOLD watch threshold, 0.02 g, on the same scale: a tick on every bar's track */
 const WATCH_PCT = ((Math.log10(0.02) + 4) / 4) * 100;
-function PgaBar({ pga, level }: { pga: number; level: Level }) {
+export function PgaBar({ pga, level }: { pga: number; level: Level }) {
   return (
     <i className="evt__track" aria-hidden="true">
       <i className={`evt__bar evt__bar--${level}`} style={{ width: `${barPct(pga)}%` }} />
@@ -105,7 +105,7 @@ function AffectedScope({
   only,
   onOnly,
 }: {
-  unit: "เครื่อง" | "เขื่อน";
+  unit: "เครื่อง" | "แห่ง";
   total: number;
   felt: number;
   only: boolean;
@@ -117,13 +117,13 @@ function AffectedScope({
       <p
         className="num"
         title={
-          unit === "เขื่อน"
+          unit === "แห่ง"
             ? "นับเขื่อนที่มีเครื่องวัดจับแรงสั่นได้ชัด (สัญญาณมากกว่าเสียงรบกวน 3 เท่าขึ้นไป หรือ S/N ≥ 3) หรือที่อยู่ในรัศมีตรวจตามเกณฑ์ ICOLD"
             : "นับเครื่องที่จับแรงสั่นได้ชัด คือสัญญาณมากกว่าเสียงรบกวนของเครื่อง 3 เท่าขึ้นไป (S/N ≥ 3)"
         }
       >
         <b>ได้รับผลกระทบ {felt}</b> จาก {total} {unit}
-        {unit === "เขื่อน"
+        {unit === "แห่ง"
           ? " · นับเขื่อนที่วัดแรงสั่นได้ชัด หรืออยู่ในระยะที่ต้องตรวจ"
           : felt === 0
             ? " · ไม่มีเครื่องไหนจับแรงสั่นได้ชัดกว่าเสียงรบกวน"
@@ -173,7 +173,7 @@ export function EventDetail({
 
   const allDams = useMemo<DamRow[]>(() => {
     if (!recs) return [];
-    return SITES.filter((s) => s.kind === "dam")
+    return SITES
       .map((s) => {
         const mine = recs.filter((r) => r.site.id === s.id);
         const live = mine.filter((r) => r.axes && !r.weak);
@@ -209,7 +209,7 @@ export function EventDetail({
       );
   }, [recs, def, q, R]);
   const dams = useMemo(() => allDams.filter((d) => d.affected), [allDams]);
-  const damsTotal = SITES.filter((s) => s.kind === "dam").length;
+  const damsTotal = SITES.length;
 
   const inRadius = dams.filter((d) => d.inRadius).length;
   const watch = dams.filter((d) => d.level === "watch").length;
@@ -331,8 +331,8 @@ export function EventDetail({
             <Icon name="dam" />
             เขื่อนในรัศมี
           </dt>
-          <dd className="num" title={`จาก ${dams.length} เขื่อนที่ได้รับผลกระทบ`}>
-            <b>{inRadius}</b> / {dams.length} เขื่อน
+          <dd className="num" title={`จาก ${dams.length} แห่งที่ได้รับผลกระทบ`}>
+            <b>{inRadius}</b> / {dams.length} แห่ง
           </dd>
         </div>
         <div data-level="watch" data-zero={watch === 0} title="PGA 0.02–0.2 g">
@@ -341,7 +341,7 @@ export function EventDetail({
             เฝ้าระวัง
           </dt>
           <dd>
-            <b className="num">{watch}</b> เขื่อน
+            <b className="num">{watch}</b> แห่ง
           </dd>
         </div>
         <div data-level="alarm" data-zero={alarm === 0} title="PGA เกิน 0.2 g">
@@ -350,7 +350,7 @@ export function EventDetail({
             เตือนภัย
           </dt>
           <dd>
-            <b className="num">{alarm}</b> เขื่อน
+            <b className="num">{alarm}</b> แห่ง
           </dd>
         </div>
         <div className="evd__fact-pga" data-k="pga" style={top?.pga != null ? ({ "--sw": shakeColor(top.pga) } as React.CSSProperties) : undefined}>
@@ -467,7 +467,7 @@ export function EventDetail({
         ) : (
           <>
             {tab === "dams" ? (
-              <AffectedScope unit="เขื่อน" total={damsTotal} felt={dams.length} only={onlyFelt} onOnly={setOnlyFelt} />
+              <AffectedScope unit="แห่ง" total={damsTotal} felt={dams.length} only={onlyFelt} onOnly={setOnlyFelt} />
             ) : (
               <AffectedScope unit="เครื่อง" total={recs.length} felt={felt.length} only={onlyFelt} onOnly={setOnlyFelt} />
             )}
@@ -509,7 +509,7 @@ function DamTable({
     <>
       <div className="evd__sub">
         <p className="num">
-          {shown.length} เขื่อน · {shown[0]?.affected && shown.some((d) => !d.affected) ? "ที่ได้รับผลกระทบอยู่บนสุด แล้วเรียงตาม PGA" : "เรียงตาม PGA สูงสุด"}
+          {shown.length} แห่ง · {shown[0]?.affected && shown.some((d) => !d.affected) ? "ที่ได้รับผลกระทบอยู่บนสุด แล้วเรียงตาม PGA" : "เรียงตาม PGA สูงสุด"}
           {/* "กดแถวเพื่อเปิดเขื่อน" is gone (user, 22 Dec 2026: confusing to read); the rows still open the dam */}
         </p>
         <label className="evd__check">
@@ -522,10 +522,10 @@ function DamTable({
           {only ? "ไม่มีเขื่อนในรัศมี ICOLD และไม่มีเขื่อนที่เกิน 0.02 g" : "ไม่มีเขื่อนที่ได้รับผลกระทบจากเหตุการณ์นี้"}
         </p>
       ) : (
-        <table className="evt">
+        <table className="evt evt--stack">
           <thead>
             <tr>
-              <th>เขื่อน</th>
+              <th>ชื่อ</th>
               <th className="r">ระยะ</th>
               <th className="r">รัศมี</th>
               <th>ในรัศมี</th>
@@ -540,15 +540,15 @@ function DamTable({
           <tbody>
             {shown.map((d) => (
               <tr key={d.id} onClick={() => onSelectSite(d.id)} className={d.inRadius ? "is-in" : ""}>
-                <td>
+                <td data-k="name">
                   <button className="evt__name" onClick={() => onSelectSite(d.id)}>
                     {d.name}
                   </button>
                   <small>จ.{d.province}</small>
                 </td>
-                <td className="r num">{Math.round(d.dist)} กม.</td>
-                <td className="r num">{R > 0 ? `${R} กม.` : "–"}</td>
-                <td>
+                <td className="r num" data-k="a" data-l="ระยะ">{Math.round(d.dist)} กม.</td>
+                <td className="r num" data-k="b" data-l="รัศมี">{R > 0 ? `${R} กม.` : "–"}</td>
+                <td data-k="c" data-l="เทียบรัศมี">
                   {d.inRadius ? (
                     <span className="evt__in">
                       <i className="evt__ring" aria-hidden="true" />
@@ -558,7 +558,7 @@ function DamTable({
                     <span className="evt__out">นอกรัศมี</span>
                   )}
                 </td>
-                <td className="r num">
+                <td className="r num" data-k="pga" data-l="PGA สูงสุด">
                   {d.pga === null ? (
                     d.weakPga === null ? (
                       <span className="evd__muted">–</span>
@@ -578,14 +578,14 @@ function DamTable({
                     </span>
                   )}
                 </td>
-                <td>{chip(d.weakPga === null ? d.level : levelFor(d.weakPga))}</td>
-                <td className="r num">
+                <td data-k="lv">{chip(d.weakPga === null ? d.level : levelFor(d.weakPga))}</td>
+                <td className="r num" data-k="d" data-l="สถานีที่วัดได้">
                   {d.live}/{d.total}
                   {d.best && <small>{d.best}</small>}
                 </td>
                 {/* the ชุดเกณฑ์ column is gone (user, 22 Dec 2026: "เอาชุดเกณฑ์ตัวนี้ออกไปเลย"): every row said
                     ICOLD 1988, which the foot line already states */}
-                <td className="num evd__muted">{thaiTime(d.computed)}</td>
+                <td className="num evd__muted" data-k="e" data-l="คำนวณเมื่อ">{thaiTime(d.computed)}</td>
               </tr>
             ))}
           </tbody>
@@ -632,7 +632,7 @@ function StationTable({
       {recs.length === 0 ? (
         <p className="evd__empty">ไม่มีเครื่องวัดที่จับแรงสั่นของเหตุการณ์นี้ได้ชัด</p>
       ) : (
-      <table className="evt">
+      <table className="evt evt--stack">
         <thead>
           <tr>
             <th>สถานี</th>
@@ -660,7 +660,7 @@ function StationTable({
             const lv: Level = r.axes ? levelFor(p) : "offline";
             return (
               <tr key={r.ins.id} onClick={() => onSelectSite(r.site.id)}>
-                <td>
+                <td data-k="name">
                   <button className="evt__name evt__name--code" onClick={() => onSelectSite(r.site.id)}>
                     {r.ins.code}
                   </button>
@@ -668,13 +668,13 @@ function StationTable({
                     {r.site.name} · {r.ins.position}
                   </small>
                 </td>
-                <td className="r num">{Math.round(r.distKm)} กม.</td>
+                <td className="r num" data-k="d" data-l="ระยะ">{Math.round(r.distKm)} กม.</td>
                 {r.axes ? (
                   <>
-                    <td className="r num">{g5(r.peak.E)}</td>
-                    <td className="r num">{g5(r.peak.N)}</td>
-                    <td className="r num">{g5(r.peak.Z)}</td>
-                    <td className="r num">
+                    <td className="r num" data-k="a" data-l="X (E)">{g5(r.peak.E)}</td>
+                    <td className="r num" data-k="b" data-l="Y (N)">{g5(r.peak.N)}</td>
+                    <td className="r num" data-k="c" data-l="Z">{g5(r.peak.Z)}</td>
+                    <td className="r num" data-k="pga" data-l="สูงสุดแนวราบ">
                       <span className="evt__pga">
                         <PgaBar pga={p} level={lv} />
                         <b>{g5(p)}</b>
@@ -682,12 +682,12 @@ function StationTable({
                     </td>
                   </>
                 ) : (
-                  <td className="r evd__muted" colSpan={4}>
+                  <td className="r evd__muted" colSpan={4} data-k="pga" data-l="สูงสุดแนวราบ">
                     ไม่มีข้อมูล
                   </td>
                 )}
-                <td>{chip(lv)}</td>
-                <td>
+                <td data-k="lv">{chip(lv)}</td>
+                <td data-k="e" data-l="หมายเหตุ">
                   {!r.axes ? (
                     <span className="evd__muted">เครื่องออฟไลน์</span>
                   ) : r.weak ? (
@@ -736,10 +736,6 @@ const BUCKETS = 700;
 const MIN_SPAN = 4;
 const NICE = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
 
-function groupOf(r: StationRecord) {
-  return r.site.kind === "dam" ? "เขื่อน" : (r.site.network ?? "สถานีอื่น").replace("โครงข่าย", "");
-}
-
 /** The record section drawn small in the map's event brief (user, 21 Dec 2026: "คือเอารายละเอียดกราฟของที่ทั้งหมด
  *  อะมาแสดงที่หน้าแรก แค่ให้สเกลมันเล็กลง"): the brief's own axis and filter drive it, its first `rows` rows show,
  *  and the controls and key stay in the brief's head. Traces and marks are worked out exactly as here; the window
@@ -774,19 +770,7 @@ export function RecordSection({
   const filter = mini?.filter ?? ownFilter;
   const [win, setWin] = useState(-1);
 
-  const [offPick, setOff] = useState<Set<string>>(new Set());
-  const groups = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const r of recs) m.set(groupOf(r), (m.get(groupOf(r)) ?? 0) + 1);
-    return [...m];
-  }, [recs]);
-  // only groups in the current scope count as switched off; if that would hide every one of them (the check box
-  // above can take the others away), all show
-  const off = useMemo(() => {
-    const s = new Set(groups.map(([g]) => g).filter((g) => offPick.has(g)));
-    return s.size === groups.length ? new Set<string>() : s;
-  }, [groups, offPick]);
-  const rows = useMemo(() => recs.filter((r) => !off.has(groupOf(r))), [recs, off]);
+  const rows = recs;
   const live = useMemo(() => rows.filter((r) => r.axes), [rows]);
   const tEnd = live.length
     ? Math.max(...live.map((r) => r.t0 + r.axes![axis].length / r.hz))
@@ -890,7 +874,7 @@ export function RecordSection({
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
     // live.length: the section first paints before the records arrive, with no scrollbar yet
-  }, [axis, filter, win, off.size, live.length, timeNav]);
+  }, [axis, filter, win, live.length, timeNav]);
   // the traces' width in pixels, so a tag can tell whether a nearby mark would run through it
   const [plotW, setPlotW] = useState(700);
   useEffect(() => {
@@ -899,7 +883,7 @@ export function RecordSection({
     const ro = new ResizeObserver(() => setPlotW(el.clientWidth || 700));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [axis, filter, win, off.size, recs]);
+  }, [axis, filter, win, recs]);
   // the S tag sits right of its line; when the PGA line falls where that tag would be, it moves to the
   // left side instead, and stays right when PGA comes just before S (user, 17 Dec 2026: "S ให้หลบซ้ายขวา
   // ไม่ให้เส้นทับ"). Near the right edge it starts on the left as before.
@@ -1070,36 +1054,12 @@ export function RecordSection({
         <span className="rs__hint" aria-label="วิธีใช้กราฟ" role="img" title={timeNav ? "ซูมเวลาด้วยปุ่มด้านบน · เลื่อนด้วยแถบใต้กราฟ ปัดซ้ายขวาบนทัชแพด หรือ Shift + ล้อเมาส์ · เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง" : "เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง"}>
           <Icon name="info" />
         </span>
-        <div className="rs__groups" role="group" aria-label="กลุ่มเครื่องวัด (เขื่อน หรือโครงข่าย)">
-          {groups.map(([g, n]) => {
-            // the last group still on stays on, so the chart never goes blank by a stray click
-            const lastOn = !off.has(g) && off.size === groups.length - 1;
-            return (
-              <button
-                key={g}
-                aria-pressed={!off.has(g)}
-                aria-disabled={lastOn || undefined}
-                title={lastOn ? "ต้องเปิดไว้อย่างน้อยหนึ่งกลุ่ม" : undefined}
-                onClick={() => {
-                  if (lastOn) return;
-                  const s = new Set(off);
-                  if (s.has(g)) s.delete(g);
-                  else s.add(g);
-                  setOff(s);
-                }}
-              >
-                {!off.has(g) && <Icon name="check" />}
-                {g} <span className="num">{n}</span>
-              </button>
-            );
-          })}
-        </div>
       </div>
       </>)}
       <div
         ref={rowsRef}
         className={`rs__rows${view ? " is-zoomed" : ""}`}
-        key={`${axis}|${filter}|${win}|${off.size}`}
+        key={`${axis}|${filter}|${win}`}
       >
         {(mini ? rows.slice(0, mini.rows) : rows).map((r, ri) => {
           const pts = traces.get(r.ins.id);
@@ -1683,7 +1643,7 @@ function SpecChart({ felt, weak, def }: { felt: StationRecord[]; weak: StationRe
               >
                 <i className="sc__sw" style={vis ? { background: color(k) } : undefined} aria-hidden="true" />
                 <b>{x.ins.code}</b>
-                <span className="sc__site">{x.site.name}</span>
+                <span className="sc__site" title={x.site.name}>{x.site.name}</span>
                 <span className="sc__val num">
                   {Math.round(x.distKm)} กม. · {isWeak(k) ? `S/N ${x.snr.toFixed(1)}` : `${curves[k][near(0.2)].toFixed(4)} g`}
                 </span>
@@ -1698,23 +1658,18 @@ function SpecChart({ felt, weak, def }: { felt: StationRecord[]; weak: StationRe
 }
 
 /** Colour of a value on the shaking scale the map's heatmap uses (same ICOLD lines). */
-const NOT_FELT = [238, 242, 246];
 function hex(c: string) {
   return [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 }
 function shakeColor(g: number) {
   const st = SHAKE_STOPS;
   const L = Math.log10;
-  if (g <= st[0][0]) return `rgb(${NOT_FELT.join(",")})`;
+  if (g <= st[0][0]) return st[0][1];
   let i = st.findIndex((x) => x[0] >= g);
   if (i < 0) i = st.length - 1;
-  const [v0, c0, a0] = st[Math.max(0, i - 1)];
-  const [v1, c1, a1] = st[i];
-  const k = v1 === v0 ? 1 : Math.min(1, Math.max(0, (L(g) - L(v0)) / (L(v1) - L(v0))));
-  const a = a0 + (a1 - a0) * k;
-  const rgb = hex(c0).map((x, j) => x + (hex(c1)[j] - x) * k);
-  // alpha laid over the not-felt grey, so weak shaking reads as a pale green
-  return `rgb(${rgb.map((x, j) => Math.round(NOT_FELT[j] + (x - NOT_FELT[j]) * a)).join(",")})`;
+  const [v0, c0] = st[i - 1], [v1, c1] = st[i];
+  const k = Math.min(1, (L(g) - L(v0)) / (L(v1) - L(v0)));
+  return `rgb(${hex(c0).map((x, j) => Math.round(x + (hex(c1)[j] - x) * k)).join(",")})`;
 }
 
 /** Period ranges shaded behind the spectrum. */
@@ -1898,7 +1853,7 @@ function LogChart({
               ระดับ
             </text>
             <text className="lchart__axis" x={(m.l + W - m.r) / 2} y={H - 8} textAnchor="middle">
-              คาบ (วินาที) · แถบสีตามมาตรแรงสั่นเดียวกับแผนที่: เขียว รู้สึกได้ · เหลือง 0.02 g · ส้ม · แดง 0.2 g
+              คาบ (วินาที) · แถบสีตามมาตรแรงสั่นเดียวกับแผนที่: น้ำเงิน ไม่รู้สึก · เขียว 0.008 g · เหลือง 0.02 g · ส้ม · แดง 0.2 g
             </text>
           </>
         ) : (
@@ -1946,6 +1901,7 @@ export function Dropdown<T extends string | number>({
   onChange,
   align = "start",
   stacked = false,
+  on = false,
 }: {
   label: string;
   value: T;
@@ -1953,6 +1909,8 @@ export function Dropdown<T extends string | number>({
   onChange: (v: NoInfer<T>) => void;
   align?: "start" | "end";
   stacked?: boolean;
+  /** marks a filter that is narrowing something */
+  on?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -1986,7 +1944,7 @@ export function Dropdown<T extends string | number>({
     btn.current?.focus();
   };
   return (
-    <div className={`dd${stacked ? " dd--stacked" : ""}`} ref={wrap} data-open={open}>
+    <div className={`dd${stacked ? " dd--stacked" : ""}`} ref={wrap} data-open={open} data-on={on || undefined}>
       {stacked && (
         <span className="dd__label" id={`${id}-l`}>
           {label}
@@ -2031,6 +1989,8 @@ export function Dropdown<T extends string | number>({
             else if (e.key === "End") setAct(options.length - 1);
             else if (e.key === "Enter" || e.key === " ") choose(act);
             else if (e.key === "Escape") {
+              // prevented too, so inside a modal <dialog> the list closes and the dialog stays
+              e.preventDefault();
               e.stopPropagation();
               setOpen(false);
               btn.current?.focus();

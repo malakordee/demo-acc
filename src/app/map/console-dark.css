@@ -532,6 +532,15 @@
   outline-offset: 2px;
 }
 
+/* the brief's pull tab: the pane's own fill, and the close button's lit blue on hover */
+.console[data-theme="dark"] .ebrief__fold {
+  background: var(--pane);
+}
+.console[data-theme="dark"] .ebrief__fold:hover {
+  background: var(--c-blue);
+  color: #0b1a2e;
+}
+
 /* ---------- contrast pass over the event detail (user, 17 Dec 2026: "ตรวจสอบทุกจุด 2ธีม ปรับให้ถูก สีให้ถูก UX") ---------- */
 /* the picked event in the switcher strip is filled with the dark theme's light blue: its words go deep navy
    (white on #8bbcf5 was 2:1) */
@@ -682,4 +691,36 @@
 }
 .console[data-theme="dark"] .evd .evt tr:has(.evt__lv--offline) .evt__name--code {
   --hl: var(--f-offline);
+}
+
+/* the symbol key's cards, one step up from its ground so each group reads as its own (user, 22 Dec 2026:
+   "ใส่เลเยอร์การ์ดเข้าไป", "ตามสีตามธีมเลย") */
+.console[data-theme="dark"] .symdock .skey__sec,
+.console[data-theme="dark"] .symdock .skey__sec + .skey__sec {
+  border-color: rgb(139 188 245 / 0.2);
+  background: var(--c-surface-2);
+}
+.console[data-theme="dark"] .symdock .skey__sec h4 {
+  color: var(--pane-title);
+}
+
+/* the instrument list: the dark pane under cards one step up, as the symbol key; its fields are wells in the card */
+.console[data-theme="dark"] .insl {
+  --insl-card: var(--c-surface-2);
+  --insl-water: #4fd1c1;
+  background: rgb(10 22 40);
+}
+.console[data-theme="dark"] .insl .insl__card {
+  border-color: rgb(139 188 245 / 0.2);
+}
+.console[data-theme="dark"] .insl :is(.insl__search input, .dd__btn, .insl__order > button) {
+  border-color: var(--c-line-2);
+  background: var(--c-surface);
+}
+.console[data-theme="dark"] .insl :is(.insl__search input:focus, .dd[data-open="true"] .dd__btn, .dd__btn:focus-visible) {
+  border-color: var(--c-blue);
+}
+.console[data-theme="dark"] .insl .dd[data-on] .dd__btn {
+  border-color: var(--c-blue);
+  background: var(--c-blue-soft);
 }

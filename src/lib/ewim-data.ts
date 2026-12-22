@@ -1,15 +1,16 @@
-// Simulated EWIM demo data.
-// Site and instrument positions follow the RID strong-motion network as published on the old
-// site (ewim.rid.go.th); every reading, status and event below is generated for the demo, except the real
-// events in REAL_QUAKES, whose shaking follows PGA measured at real stations.
+// Simulated demo data on two real lists, and nothing else (user, 22 Dec 2026: "จะใช้เฉพาะที่มาจาก MIS กับเครื่องวัดที่
+// มาจากโครงการ ACC 61เครื่องนะ นอกนั้นตัดทิ้งทั้งหมด"): dams from RID MIS, instruments from the ACC project. The EWIM set
+// (77 instruments, Geo01–Geo16) is gone. Every reading, status and event below is generated for the demo,
+// except the real events in REAL_QUAKES, whose shaking follows PGA measured at real stations.
 import { asset } from "./base-path";
 
 export type Level = "normal" | "watch" | "alarm" | "offline";
-export type SiteKind = "dam" | "network";
+/** RID's own size class (project_size_name in MIS) */
+export type DamSize = "ใหญ่" | "กลาง" | "เล็ก";
 
 export interface Instrument {
-  id: string;
-  code: string;
+  id: string; // ACC-xx, the source list's running number: never shown
+  code: string; // the station code shown (STATION_CODES)
   position: string; // สันเขื่อน, ไหล่เขื่อน ...
   siteId: string;
   lat: number;
@@ -20,15 +21,20 @@ export interface Instrument {
 
 export interface Site {
   id: string;
+  /** as shown: เขื่อน or อ่างเก็บน้ำ by its size, then the name (damName) */
   name: string;
-  kind: SiteKind;
-  network?: string;
+  /** the name alone, as MIS has it */
+  misName: string;
   province: string;
   office: string; // สำนักงานชลประทานที่
   lat: number;
   lng: number;
+  size: DamSize;
   heightM?: number;
-  type?: string;
+  /** normal storage, million m³ */
+  capacity?: number;
+  /** completed, Buddhist year */
+  year?: number;
 }
 
 export interface Quake {
@@ -57,79 +63,69 @@ export const DEMO_NOW = Date.UTC(2026, 11, 11, 3, 0, 0);
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 
-// ---------- sites (37 dams + 16 network stations, 77 instruments) ----------
+// ---------- sites (42 dams, 61 instruments) ----------
+// Which dam has which instrument: kb "ACC: รายการเครื่องวัด 61 เครื่อง (งบกลาง 98 ล้าน)" (doc/acc-61-98-QYBIx6h6Df), whose
+// coordinates are the dams', not the instruments'. Everything about the dam itself, its position included: kb
+// "รายชื่อเขื่อนและอ่างเก็บน้ำทั้งหมด (RID MIS)" (doc/rid-mis-RJRrxL8fYH), matched by name and province; 41 agree with the ACC
+// list to within 100 m, and ห้วยแก้ว, whose ACC coordinate points at a namesake in the northeast, takes MIS's.
+// The ACC list has no instrument codes, so its running number is the id (ACC-01 … ACC-61). MIS gives no units:
+// height reads as metres and capacity as million m³.
 
-type DamRow = [id: string, name: string, province: string, office: number, lat: number, lng: number, heightM: number | null, type: string, instruments: [string, string][]];
+/** What a dam is called, by its MIS size: ใหญ่ is a เขื่อน, กลาง and เล็ก an อ่างเก็บน้ำ (user, 22 Dec 2026: "ถ้าเป็นขนาดใหญ่
+ *  ให้เขียนว่าเป็นเขื่อนทั้งหมด"). Only what is shown; the MIS names below stay as they are. */
+export const damWord = (size: DamSize) => (size === "ใหญ่" ? "เขื่อน" : "อ่างเก็บน้ำ");
+/** the word and the name; a type word already leading the name gives way to it */
+export const damName = (name: string, size: DamSize) => damWord(size) + name.replace(/^(เขื่อน|อ่างเก็บน้ำ|อ่าง)\s*(?=.)/, "");
+
+type DamRow = [name: string, province: string, office: number, size: DamSize, lat: number, lng: number, heightM: number | null, capacity: number | null, year: number | null, instruments: [no: number, position: string][]];
 
 const DAMS: DamRow[] = [
-  ["huai-pa-rai", "อ่างเก็บน้ำห้วยป่าไร่", "กาญจนบุรี", 13, 14.696, 99.462, 22, "เขื่อนดิน", [["025", "สันเขื่อน"]]],
-  ["hat-som-paen", "อ่างเก็บน้ำหาดส้มแป้น", "ระนอง", 14, 9.947, 98.701, 31, "เขื่อนดิน", [["027", "สันเขื่อน"], ["028", "ไหล่เขื่อน"]]],
-  ["khlong-tron", "อ่างเก็บน้ำคลองตรอน", "อุตรดิตถ์", 3, 17.594, 100.547, 33, "เขื่อนดิน", [["019", "สันเขื่อน"]]],
-  ["prong-khun-phet", "อ่างเก็บน้ำโปร่งขุนเพชร", "ชัยภูมิ", 6, 15.756, 101.667, 26, "เขื่อนดิน", [["DS04", "สันเขื่อน"], ["DS05", "ไหล่เขื่อน"]]],
-  ["huai-khon-kaen", "อ่างเก็บน้ำห้วยขอนแก่น", "เพชรบูรณ์", 10, 16.825, 101.36, 24, "เขื่อนดิน", [["DS08", "สันเขื่อน"], ["DS09", "ไหล่เขื่อน"]]],
-  ["khlong-chong-lom", "อ่างเก็บน้ำคลองช่องลม", "ประจวบคีรีขันธ์", 14, 11.566, 99.53, 21, "เขื่อนดิน", [["DS14", "สันเขื่อน"]]],
-  ["huai-kraphroi", "อ่างเก็บน้ำห้วยกระพร้อย", "กาญจนบุรี", 13, 14.63, 99.412, 19, "เขื่อนดิน", [["DS10", "สันเขื่อน"], ["DS11", "ไหล่เขื่อน"]]],
-  ["khlong-bueng", "อ่างเก็บน้ำคลองบึง", "ประจวบคีรีขันธ์", 14, 11.93, 99.708, 28, "เขื่อนดิน", [["023", "สันเขื่อน"], ["024", "ฐานเขื่อน"]]],
-  ["pa-la-u", "อ่างเก็บน้ำป่าละอู", "ประจวบคีรีขันธ์", 14, 12.527, 99.508, 27, "เขื่อนดิน", [["032", "สันเขื่อน"]]],
-  ["doi-ngu", "อ่างเก็บน้ำดอยงู", "เชียงราย", 2, 19.193, 99.491, 30, "เขื่อนดิน", [["001", "สันเขื่อน"], ["002", "ไหล่เขื่อน"]]],
-  ["bang-niao-dam", "อ่างเก็บน้ำบางเหนียวดำ", "ภูเก็ต", 15, 7.97, 98.332, 35, "เขื่อนดิน", [["DS15", "สันเขื่อน"], ["DS16", "ไหล่เขื่อน"]]],
-  ["mae-ab", "อ่างเก็บน้ำแม่อาบ", "ตาก", 2, 17.658, 99.129, 24, "เขื่อนดิน", [["007", "สันเขื่อน"], ["033", "ไหล่เขื่อน"], ["034", "ท้ายเขื่อน"]]],
-  ["huai-khian", "อ่างเก็บน้ำห้วยเคียน", "น่าน", 2, 18.762, 100.443, 20, "เขื่อนดิน", [["029", "สันเขื่อน"]]],
-  ["huai-tha-khoei", "อ่างเก็บน้ำห้วยท่าเคย", "ราชบุรี", 13, 13.288, 99.421, 17, "เขื่อนดิน", [["026", "สถานีวัดอากาศ"]]],
-  ["mae-tha", "อ่างเก็บน้ำแม่ทะ", "ลำปาง", 2, 18.222, 99.581, 29, "เขื่อนดิน", [["DS01", "สันเขื่อน"], ["009", "ไหล่เขื่อน"]]],
-  ["huai-nam-hi", "อ่างเก็บน้ำห้วยน้ำฮิ", "น่าน", 2, 18.59, 100.685, 23, "เขื่อนดิน", [["015", "สันเขื่อน"], ["016", "ฐานยันเขื่อน"]]],
-  ["mae-tak", "อ่างเก็บน้ำแม่ต๊าก", "เชียงราย", 2, 19.797, 100.016, 27, "เขื่อนดิน", [["003", "สันเขื่อน"], ["004", "ฐานยันเขื่อนฝั่งซ้าย"]]],
-  ["nam-chun", "อ่างเก็บน้ำน้ำจุน", "พะเยา", 2, 19.28, 100.15, 26, "เขื่อนดิน", [["012", "สันเขื่อน"], ["013", "ไหล่เขื่อน"]]],
-  ["mae-riang", "อ่างเก็บน้ำแม่เรียง", "ตาก", 2, 17.822, 99.338, 22, "เขื่อนดิน", [["008", "สันเขื่อน"], ["MRIA", "ฐานยันเขื่อนฝั่งซ้าย"]]],
-  ["kiew-lom", "เขื่อนกิ่วลม", "ลำปาง", 2, 18.523, 99.625, 27, "เขื่อนคอนกรีตแรงโน้มถ่วง", [["031", "สันเขื่อน"], ["KELA", "ไหล่เขื่อน"]]],
-  ["mae-tam", "อ่างเก็บน้ำแม่ต๋ำ", "พะเยา", 2, 19.005, 99.941, 25, "เขื่อนดิน", [["014", "ฐานยันเขื่อน"]]],
-  ["huai-mae-sot", "อ่างเก็บน้ำห้วยแม่สอดตอนบน", "ตาก", 4, 16.716, 98.642, 34, "เขื่อนดิน", [["DS02", "สันเขื่อน"], ["DS03", "ไหล่เขื่อน"]]],
-  ["krasiao", "เขื่อนกระเสียว", "สุพรรณบุรี", 12, 14.837, 99.664, 32, "เขื่อนดิน", [["021", "สันเขื่อน"]]],
-  ["kiew-kho-ma", "เขื่อนกิ่วคอหมา", "ลำปาง", 2, 18.807, 99.645, 54, "เขื่อนหินถมดาดหน้าคอนกรีต", [["005", "สันเขื่อน"], ["006", "ฐานยันเขื่อน"]]],
-  ["mae-puem", "อ่างเก็บน้ำแม่ปืม", "พะเยา", 2, 19.357, 99.869, 24, "เขื่อนดิน", [["010", "สันเขื่อน"], ["011", "ฐานยันเขื่อนฝั่งซ้าย"]]],
-  ["nam-phong", "อ่างเก็บน้ำน้ำพง", "น่าน", 2, 18.912, 100.964, 22, "เขื่อนดิน", [["017", "สันเขื่อน"], ["018", "ฐานยันเขื่อนฝั่งซ้าย"]]],
-  ["pran-buri", "เขื่อนปราณบุรี", "ประจวบคีรีขันธ์", 14, 12.468, 99.793, 42, "เขื่อนดิน", [["DS12", "สันเขื่อน"], ["DS13", "ไหล่เขื่อน"]]],
-  ["khlong-si-yat", "อ่างเก็บน้ำคลองสียัด", "ฉะเชิงเทรา", 9, 13.433, 101.648, 34, "เขื่อนดิน", [["020", "สันเขื่อน"]]],
-  ["khun-dan", "เขื่อนขุนด่านปราการชล", "นครนายก", 9, 14.309, 101.32, 93, "เขื่อนคอนกรีตบดอัด (RCC)", [["DS06", "สันเขื่อน"], ["DS07", "ไหล่เขื่อน"]]],
-  ["huai-lam-sai", "อ่างเก็บน้ำห้วยลำทราย", "กาญจนบุรี", 13, 13.877, 99.18, 18, "เขื่อนดิน", [["022", "สันเขื่อน"]]],
-  ["huai-so", "อ่างเก็บน้ำห้วยซ้อ", "เชียงราย", 2, 20.018, 100.235, 21, "เขื่อนดิน", [["030", "สันเขื่อน"]]],
-  // the rest of the kb register's EWIM instruments (user, 17 Dec 2026: "ใช้ 77 ตาม kb"; kb "EWIM: เครื่องวัดในภาคสนาม",
-  // column "EWIM project" ✅). Codes are the kb's; positions and crest coordinates from the EWIM V1 database
-  // (geosig_info, where these were still marked inactive); heights from RID MIS in the kb ("EWIM: แผนตั้งค่า
-  // เครื่องวัดใหม่"). แม่พริก (ผาวิ่งชู้) has no height in any source, so none is shown.
-  ["mae-chai", "อ่างเก็บน้ำแม่ใจ", "พะเยา", 2, 19.385, 99.739, 33.5, "เขื่อนดิน", [["MAJD", "สันเขื่อน"], ["MAJA", "ไหล่เขื่อน"]]],
-  ["mae-thok", "อ่างเก็บน้ำแม่ทก", "ลำปาง", 2, 17.827, 99.357, 12, "เขื่อนดิน", [["MTOD", "สันเขื่อน"], ["MTOA", "ฐานยันเขื่อน"]]],
-  ["mae-wa", "อ่างเก็บน้ำแม่วะ", "ลำปาง", 2, 18.053, 99.49, 24, "เขื่อนดิน", [["MAWD", "สันเขื่อน"], ["MAWA", "ฐานยันเขื่อนฝั่งซ้าย"]]],
-  ["mae-phrik", "อ่างเก็บน้ำแม่พริก (ผาวิ่งชู้)", "ลำปาง", 2, 17.501, 99.069, null, "เขื่อนดิน", [["MAPD", "สันเขื่อน"]]],
-  ["nam-haeng", "อ่างเก็บน้ำน้ำแหง", "น่าน", 2, 18.327, 100.681, 30, "เขื่อนดิน", [["NAMHD", "สันเขื่อน"]]],
-  ["khwae-noi", "เขื่อนแควน้อยบำรุงแดน", "พิษณุโลก", 3, 17.184, 100.415, 75, "เขื่อนหินถมดาดหน้าคอนกรีต", [["KND", "สันเขื่อน"]]],
+  ["แม่งัดสมบูรณ์ชล", "เชียงใหม่", 1, "ใหญ่", 19.16136, 99.03987, 59, 265, 2528, [[1, "ฐานยันเขื่อน"]]],
+  ["ห้วยแก้ว", "เชียงใหม่", 1, "เล็ก", 18.806004, 98.951195, 15, 0.36, 2505, [[2, "สันเขื่อน"]]],
+  ["แม่สรวย", "เชียงราย", 2, "กลาง", 19.681044, 99.53665, 59.5, 73, 2545, [[3, "สันเขื่อน"], [4, "ฐานยันเขื่อน"]]],
+  ["แควน้อยบำรุงแดน", "พิษณุโลก", 3, "ใหญ่", 17.184067, 100.41524, 75, 939, 2551, [[5, "ฐานแควน้อย"], [6, "ฐานสันตะเคียน"]]],
+  ["คลองตรอน", "อุตรดิตถ์", 3, "กลาง", 17.593924, 100.547226, 48, 59, 2541, [[7, "ฐานเขื่อน"]]],
+  ["แม่สอง", "แพร่", 4, "กลาง", 18.496582, 100.23092, 48, 65.8, 2547, [[8, "สันเขื่อน"], [9, "ฐานเขื่อน"]]],
+  ["แม่มอก", "ลำปาง", 4, "ใหญ่", 17.31589, 99.42447, 25.1, 110, 2543, [[10, "สันเขื่อน"], [11, "ฐานเขื่อน"]]],
+  ["แม่กองค่าย", "สุโขทัย", 4, "กลาง", 17.167828, 99.36748, 17.5, 13, 2554, [[12, "สันเขื่อน"], [13, "ฐานเขื่อน"]]],
+  ["คลองน้ำไหล", "กำแพงเพชร", 4, "กลาง", 16.215923, 99.277725, 31.65, 38.5, 2550, [[14, "สันเขื่อน"], [15, "ฐานเขื่อน"]]],
+  ["แม่ถาง", "แพร่", 4, "กลาง", 18.221104, 100.31933, 43, 30.62, 2538, [[16, "สันเขื่อน"], [17, "ฐานเขื่อน"]]],
+  ["ห้วยแม่สอด", "ตาก", 4, "กลาง", 16.7083, 98.61603, 22.5, 5.5, 2519, [[18, "สันเขื่อน"], [19, "ฐานเขื่อน"]]],
+  ["ห้วยท่าแพ", "สุโขทัย", 4, "กลาง", 17.482445, 99.627396, 28, 58, 2536, [[20, "สันเขื่อน"], [21, "ฐานเขื่อน"]]],
+  ["ห้วยลึก", "ตาก", 4, "กลาง", 16.758408, 98.60319, 26, 5.8, 2530, [[22, "สันเขื่อน"], [23, "ฐานเขื่อน"]]],
+  ["ห้วยหลวง", "อุดรธานี", 5, "ใหญ่", 17.374899, 102.59865, 13.5, 135.57, 2527, [[24, "สันเขื่อน"], [25, "ฐานเขื่อน"]]],
+  ["น้ำอูน", "สกลนคร", 5, "ใหญ่", 17.30628, 103.752365, 29.5, 520, 2516, [[26, "สันเขื่อน"], [27, "ฐานเขื่อน"]]],
+  ["ลำปาว", "กาฬสินธุ์", 6, "ใหญ่", 16.602844, 103.439926, 33, 1980, 2511, [[28, "สันเขื่อน"]]],
+  ["ลำคันฉู", "ชัยภูมิ", 6, "กลาง", 15.493549, 101.54517, 26, 42.6, 2541, [[29, "สันเขื่อน"], [30, "ฐานเขื่อน"]]],
+  ["ห้วยวังนอง", "ร้อยเอ็ด", 6, "กลาง", 16.432358, 104.23633, 18.2, 11.49, 2530, [[31, "สันเขื่อน"]]],
+  ["ห้วยเดือนห้า", "อุบลราชธานี", 7, "กลาง", 14.644604, 105.43791, 24.2, 12, 2546, [[32, "สันเขื่อน"], [33, "ฐานเขื่อน"]]],
+  ["ลำนางรอง", "บุรีรัมย์", 8, "ใหญ่", 14.301825, 102.7695, 23, 121.41, 2525, [[34, "สันเขื่อน"], [35, "ฐานเขื่อน"]]],
+  ["มูลบน", "นครราชสีมา", 8, "ใหญ่", 14.481906, 102.15076, 32.7, 141, 2530, [[36, "สันเขื่อน"]]],
+  ["ลำพระเพลิง", "นครราชสีมา", 8, "ใหญ่", 14.594679, 101.84053, 49, 155, 2510, [[37, "สันเขื่อน"]]],
+  ["ขุนด่านปราการชล", "นครนายก", 9, "ใหญ่", 14.311818, 101.32108, 93, 224, 2547, [[38, "สันเขื่อน ช่องปิดเขาต่ำ"], [39, "ฐานเขื่อน ช่องปิดเขาต่ำ"]]],
+  ["ประแสร์", "ระยอง", 9, "ใหญ่", 12.979682, 101.56837, 24, 295, 2548, [[40, "สันเขื่อน"], [41, "ฐานเขื่อน"]]],
+  ["นฤบดินทรจินดา", "ปราจีนบุรี", 9, "ใหญ่", 14.078655, 102.02745, 32.75, 295, 2560, [[42, "สันเขื่อน"], [43, "ฐานเขื่อน"]]],
+  ["บางพระ", "ชลบุรี", 9, "ใหญ่", 13.211143, 100.96202, 24, 117, 2518, [[44, "สันเขื่อน"]]],
+  ["ป่าสักชลสิทธิ์", "ลพบุรี", 10, "ใหญ่", 14.856661, 101.07687, 36.5, 785, 2542, [[45, "สันเขื่อน"]]],
+  ["กระเสียว", "สุพรรณบุรี", 12, "ใหญ่", 14.837243, 99.66455, 32.5, 299, 2524, [[46, "ฐานเขื่อน"]]],
+  ["ทับเสลา", "อุทัยธานี", 12, "ใหญ่", 15.543823, 99.44775, 26.8, 160, 2531, [[47, "ฐานเขื่อน"]]],
+  ["ห้วยสำนักไม้เต็ง", "ราชบุรี", 13, "กลาง", 13.502623, 99.610634, 16.3, 45.48, 2544, [[48, "สันเขื่อน"], [49, "ฐานเขื่อน"]]],
+  ["ห้วยลำทราย", "กาญจนบุรี", 13, "กลาง", 13.876839, 99.17955, null, null, null, [[50, "ฐานเขื่อน"]]],
+  ["ห้วยผาก", "เพชรบุรี", 14, "กลาง", 12.773913, 99.67203, 24.5, 27.5, 2552, [[51, "สันเขื่อน"]]],
+  ["แม่ประจันต์", "เพชรบุรี", 14, "กลาง", 13.191821, 99.66877, 21.6, 42.2, 2548, [[52, "สันเขื่อน"]]],
+  ["คลองจะกระ", "ประจวบคีรีขันธ์", 14, "กลาง", 11.541704, 99.49391, 26, 10.4, 2541, [[53, "สันเขื่อน"]]],
+  ["ห้วยอ่างหิน", "ประจวบคีรีขันธ์", 14, "กลาง", 11.964933, 99.69911, 13, 2.8, 2531, [[54, "สันเขื่อน"]]],
+  ["บ้านกระหร่างสาม", "เพชรบุรี", 14, "กลาง", 12.599614, 99.557686, 32, 6, 2531, [[55, "สันเขื่อน"]]],
+  ["ห้วยวังเต็น", "ประจวบคีรีขันธ์", 14, "กลาง", 12.14691, 99.73444, 27.8, 11.4, 2548, [[56, "สันเขื่อน"]]],
+  ["ห้วยน้ำใส", "นครศรีธรรมราช", 15, "กลาง", 7.889569, 99.809044, 40, 80, 2539, [[57, "สันเขื่อน"]]],
+  ["คลองแห้ง", "กระบี่", 15, "กลาง", 8.236321, 98.98139, 30, 12.5, 2559, [[58, "สันเขื่อน"]]],
+  ["ป่าพะยอม", "พัทลุง", 16, "กลาง", 7.759662, 99.82311, 30, 20.5, 2535, [[59, "สันเขื่อน"]]],
+  ["คลองท่างิ้ว", "ตรัง", 16, "กลาง", 7.838256, 99.6929, 40, 18.5, 2543, [[60, "สันเขื่อน"]]],
+  ["คลองสะเดา", "สงขลา", 16, "กลาง", 6.583822, 100.496315, 34.5, 56.74, 2541, [[61, "สันเขื่อน"]]],
 ];
 
-type NetRow = [code: string, network: string, name: string, province: string, office: number, lat: number, lng: number];
-
-const NETWORK: NetRow[] = [
-  ["Geo01", "โครงข่ายแม่สรวย", "สถานีแม่กวง", "เชียงใหม่", 1, 18.926, 99.136],
-  ["Geo02", "โครงข่ายแม่สรวย", "สถานีแม่ทะลบ", "เชียงใหม่", 1, 19.706, 99.214],
-  ["Geo03", "โครงข่ายแม่สรวย", "สถานีแม่สรวย", "เชียงราย", 2, 19.68, 99.537],
-  // demo positions: no station closer than ~15 km to another site, so no two symbols sit on each other
-  // (user, 14 Dec 2026; Geo04 stood 0.5 km from the แม่ต๊าก dam, Geo13 and Geo16 ~9 km from their dams)
-  ["Geo04", "โครงข่ายแม่สรวย", "สถานีแม่ต๊าก", "เชียงราย", 2, 19.95, 99.86],
-  // demo position ~16 km off: its real spot is 0.3 km from the แควน้อยบำรุงแดน dam (KND, added 17 Dec 2026)
-  ["Geo05", "โครงข่ายแควน้อย", "สถานีแควน้อย", "พิษณุโลก", 3, 17.32, 100.36],
-  ["Geo06", "โครงข่ายแควน้อย", "โครงการชลประทานเพชรบูรณ์", "เพชรบูรณ์", 3, 16.455, 101.092],
-  ["Geo07", "โครงข่ายแควน้อย", "สถานีผาจุก", "อุตรดิตถ์", 3, 17.643, 100.267],
-  ["Geo08", "โครงข่ายแควน้อย", "สถานีห้วยน้ำรี", "อุตรดิตถ์", 3, 17.887, 100.355],
-  ["Geo09", "โครงข่ายลำปาว", "โครงการส่งน้ำฯ ห้วยหลวง", "อุดรธานี", 5, 17.377, 102.601],
-  ["Geo10", "โครงข่ายลำปาว", "โครงการส่งน้ำฯ น้ำอูน", "สกลนคร", 5, 17.314, 103.737],
-  ["Geo11", "โครงข่ายลำปาว", "โครงการส่งน้ำฯ ลำปาว", "กาฬสินธุ์", 6, 16.611, 103.434],
-  ["Geo12", "โครงข่ายลำปาว", "โครงการชลประทานมุกดาหาร", "มุกดาหาร", 7, 16.527, 104.688],
-  ["Geo13", "โครงข่ายลำรูใหญ่", "โครงการชลประทานระนอง", "ระนอง", 14, 10.15, 98.8],
-  ["Geo14", "โครงข่ายลำรูใหญ่", "โครงการชลประทานพังงา", "พังงา", 15, 8.441, 98.531],
-  ["Geo15", "โครงข่ายลำรูใหญ่", "โครงการชลประทานกระบี่", "กระบี่", 15, 8.057, 98.902],
-  ["Geo16", "โครงข่ายลำรูใหญ่", "โครงการชลประทานภูเก็ต", "ภูเก็ต", 15, 7.82, 98.35],
-];
-
-const OFFLINE = new Set(["huai-pa-rai:025", "hat-som-paen:028", "khlong-chong-lom:DS14", "huai-tha-khoei:026", "huai-lam-sai:022", "pran-buri:DS13", "bang-niao-dam:DS16", "Geo12", "Geo10", "huai-khian:029"]);
+/** simulated: the ACC instruments are not installed yet, so which ones are down is made up for the demo */
+const OFFLINE = new Set([12, 25, 31, 39, 47, 53, 60]);
 
 function ampFor(position: string): number {
   if (position.startsWith("สันเขื่อน")) return 1.3;
@@ -138,27 +134,46 @@ function ampFor(position: string): number {
   return 1;
 }
 
+/** Simulated station codes, by the ACC list's running number, in the form the user gave (22 Dec 2026: "GS.KLTD") until
+ *  RID issues the real ones; none is a code the EWIM register uses (kb "EWIM: เครื่องวัดในภาคสนาม", doc/ewim-uVWtxQTa06).
+ *  GS. + the dam's short form, EWIM's own where it has one and the code stays free, + the place: D on the crest
+ *  (สันเขื่อน), T at the base (ฐานเขื่อน), A on the abutment (ฐานยันเขื่อน). This is what every screen shows; ACC-xx
+ *  stays the instrument's id (user, 22 Dec 2026). */
+const STATION_CODES: Record<string, string> = {
+  "ACC-01": "GS.MNGA", "ACC-02": "GS.HKWD", "ACC-03": "GS.MSUD", "ACC-04": "GS.MSUA", "ACC-05": "GS.KNT",
+  "ACC-06": "GS.STKT", "ACC-07": "GS.KLTT", "ACC-08": "GS.MSGD", "ACC-09": "GS.MSGT", "ACC-10": "GS.MMKD",
+  "ACC-11": "GS.MMKT", "ACC-12": "GS.MGKD", "ACC-13": "GS.MGKT", "ACC-14": "GS.KNLD", "ACC-15": "GS.KNLT",
+  "ACC-16": "GS.MTHD", "ACC-17": "GS.MTHT", "ACC-18": "GS.HMSD", "ACC-19": "GS.HMST", "ACC-20": "GS.HTPD",
+  "ACC-21": "GS.HTPT", "ACC-22": "GS.HLKD", "ACC-23": "GS.HLKT", "ACC-24": "GS.HLGD", "ACC-25": "GS.HLGT",
+  "ACC-26": "GS.NUND", "ACC-27": "GS.NUNT", "ACC-28": "GS.LPOD", "ACC-29": "GS.LKCD", "ACC-30": "GS.LKCT",
+  "ACC-31": "GS.HWND", "ACC-32": "GS.HDHD", "ACC-33": "GS.HDHT", "ACC-34": "GS.LNRD", "ACC-35": "GS.LNRT",
+  "ACC-36": "GS.MBND", "ACC-37": "GS.LPPD", "ACC-38": "GS.KDPD", "ACC-39": "GS.KDPT", "ACC-40": "GS.PSRD",
+  "ACC-41": "GS.PSRT", "ACC-42": "GS.NBDD", "ACC-43": "GS.NBDT", "ACC-44": "GS.BPRD", "ACC-45": "GS.PSKD",
+  "ACC-46": "GS.KAST", "ACC-47": "GS.TSLT", "ACC-48": "GS.SMTD", "ACC-49": "GS.SMTT", "ACC-50": "GS.LSAT",
+  "ACC-51": "GS.HPKD", "ACC-52": "GS.MPCD", "ACC-53": "GS.KJKD", "ACC-54": "GS.HAHD", "ACC-55": "GS.BKSD",
+  "ACC-56": "GS.HWTD", "ACC-57": "GS.NSID", "ACC-58": "GS.KHGD", "ACC-59": "GS.PPYD", "ACC-60": "GS.KTND",
+  "ACC-61": "GS.KSDD",
+};
+
 export const SITES: Site[] = [];
 export const INSTRUMENTS: Instrument[] = [];
 
-for (const [id, name, province, office, lat, lng, heightM, type, ins] of DAMS) {
-  SITES.push({ id, name, kind: "dam", province, office: `สชป.${office}`, lat, lng, heightM: heightM ?? undefined, type });
-  ins.forEach(([code, position], i) => {
-    const key = `${id}:${code}`;
-    // spread instruments of one dam a few hundred metres apart (crest / abutment / toe)
+for (const [name, province, office, size, lat, lng, heightM, capacity, year, ins] of DAMS) {
+  const acc = (no: number) => `ACC-${String(no).padStart(2, "0")}`;
+  const id = acc(ins[0][0]).toLowerCase();
+  SITES.push({ id, name: damName(name, size), misName: name, province, office: `สชป.${office}`, lat, lng, size, heightM: heightM ?? undefined, capacity: capacity ?? undefined, year: year ?? undefined });
+  ins.forEach(([no, position], i) => {
+    // the list has no position per instrument: those of one dam are spread a few hundred metres apart
     const dLat = (i - (ins.length - 1) / 2) * 0.0035;
-    INSTRUMENTS.push({ id: key, code, position, siteId: id, lat: lat + dLat, lng: lng + i * 0.002, amp: ampFor(position), offline: OFFLINE.has(key) });
+    INSTRUMENTS.push({ id: acc(no), code: STATION_CODES[acc(no)], position, siteId: id, lat: lat + dLat, lng: lng + i * 0.002, amp: ampFor(position), offline: OFFLINE.has(no) });
   });
-}
-for (const [code, network, name, province, office, lat, lng] of NETWORK) {
-  const id = code.toLowerCase();
-  SITES.push({ id, name, kind: "network", network, province, office: `สชป.${office}`, lat, lng });
-  INSTRUMENTS.push({ id: code, code, position: "สถานีตรวจวัดแผ่นดินไหว", siteId: id, lat, lng, amp: 1, offline: OFFLINE.has(code) });
 }
 
 export const SITE_BY_ID = new Map(SITES.map((s) => [s.id, s]));
-export const DAM_COUNT = SITES.filter((s) => s.kind === "dam").length;
-export const NETWORK_STATION_COUNT = SITES.filter((s) => s.kind === "network").length;
+export const DAM_COUNT = SITES.length;
+/** of them, how many are called เขื่อน and how many อ่างเก็บน้ำ (damWord) */
+export const LARGE_COUNT = SITES.filter((s) => s.size === "ใหญ่").length;
+export const RESERVOIR_COUNT = DAM_COUNT - LARGE_COUNT;
 
 // ---------- active faults ----------
 // The real traces: กรมทรัพยากรธรณี 2562, 590 lines in 16 zones, from EWIM's th_plate.geojson (via demo-fdsn),
@@ -251,12 +266,17 @@ const BIG: { id?: string; place: string; lat: number; lng: number; depthKm: numb
   { place: "อ.พร้าว จ.เชียงใหม่", lat: 19.38, lng: 99.18, depthKm: 9, mag: 4.9, daysAgo: 3.2, source: "TMD" },
   { place: "อ.ศรีสวัสดิ์ จ.กาญจนบุรี", lat: 14.9, lng: 99.02, depthKm: 7, mag: 4.6, daysAgo: 7.6, source: "TMD" },
   { place: "ภาคเหนือของประเทศเวียดนาม", lat: 21.55, lng: 103.2, depthKm: 12, mag: 3.9, daysAgo: 17.5, source: "EMSC" },
-  // the mockup shows exactly one alarm (user, 17 Dec 2026: "ให้ mockup มีเตือนภัย 1 ด้วย", then "ย้ายให้เหลือ 1"): a
-  // shallow M5.5 on the พะเยา fault about 1.5 km from อ่างเก็บน้ำแม่ต๋ำ this morning. The dam's one instrument
-  // stands on its abutment (ฐานยันเขื่อน), so the dam is judged on that reading as is (0.28 g) and dam and
-  // sensor turn red together. It sat by เขื่อนกิ่วลม before, but กิ่วลม gained a second instrument (KELA, kb
-  // register) 100 m from the first, and both went over 0.2 g: two alarms
-  { id: "q-maetam", place: "อ.เมืองพะเยา จ.พะเยา", lat: 19.015, lng: 99.95, depthKm: 3, mag: 5.5, daysAgo: 0.21, source: "TMD" },
+  // written to be the mockup's one alarm (user, 17 Dec 2026): a shallow M5.5 on the พะเยา fault beside
+  // อ่างเก็บน้ำแม่ต๋ำ, whose EWIM instrument read over 0.2 g. The ACC set has none there: since 22 Dec
+  // 2026 the alarm is q-sukhothai's, and this one shows what the heatmap's reading choice does (user, 22 Dec 2026:
+  // "ถ้าเป็นฐานเขื่อนมันจะเขียว แต่ถ้าสันเขื่อนมันจะเหลือง"): M5.7 (was 5.5), moved 10 km north-west in the same district, so แม่สอง
+  // and แม่สรวย read under 0.015 g at the base (green) and just over 0.02 g at their highest instrument (yellow)
+  { id: "q-maetam", place: "อ.เมืองพะเยา จ.พะเยา", lat: 19.09, lng: 99.89, depthKm: 3, mag: 5.7, daysAgo: 0.21, source: "TMD" },
+  // one event that shows the whole heatmap scale at once (user, 22 Dec 2026: "เพิ่มเหตุการณ์ mock up ที่มันเห็น heat map
+  // ชัดเจนที", "เอาไปอยู่จุดที่มันมีเครื่องวัดเยอะๆเลย"): among the สุโขทัย–ลำปาง–ตาก dams, 6 measured ones within 100 km and
+  // 3 within 50. แม่กองค่าย reads 0.30 g, the mockup's one alarm; แม่มอก 0.11 g and four more are on watch. Placed for the
+  // instruments, not a fault: the nearest mapped trace is some 45 km off
+  { id: "q-sukhothai", place: "อ.บ้านด่านลานหอย จ.สุโขทัย", lat: 17.09, lng: 99.41, depthKm: 8, mag: 6.7, daysAgo: 1.3, source: "TMD" },
 ];
 
 function makeQuakes(): Quake[] {
@@ -304,8 +324,8 @@ function makeQuakes(): Quake[] {
     if (!kept.some((k) => distanceKm(k.lat, k.lng, q.lat, q.lng) < SPOT_KM)) kept.push(q);
   // fewer events (user, 17 Dec 2026: "ข้อมูล mockup 30 วัน ยังเยอะอยู่ ปรับให้เท่า 7 วัน แล้ว 7 วันให้น้อยลงไปอีก"):
   // every featured case still standing (BIG, q-main; ids "q-…") stays, and of the generated background only
-  // its four largest events older than 7 days do. 30 days then lists 14 (what 7 days used to) and 7 days only
-  // the 5 cases in and next to Thailand.
+  // its four largest events older than 7 days do. 30 days then lists 15 (14 is what 7 days used to) and 7 days only
+  // the 6 cases in and next to Thailand.
   const background = kept
     .filter((q) => !q.id.startsWith("q-") && q.time < DEMO_NOW - 7 * DAY)
     .sort((a, b) => b.mag - a.mag)
@@ -380,7 +400,7 @@ const KEEP_OLD_MODEL = new Set(["q-shan"]);
 /** Simple attenuation relation for the demo: PGA in g. */
 export function pgaFor(q: Quake, lat: number, lng: number, amp = 1): number {
   // the demo's opening event keeps the shaking it was built with (user, 21 Dec 2026: "อาจจำลองไว้เหมือนเดิม"):
-  // three dams on watch, about 0.017 g at the worst; every other simulated event follows the referenced model
+  // with the ACC set one dam is on watch (แม่สรวย, 0.023 g); every other simulated event follows the referenced model
   if (KEEP_OLD_MODEL.has(q.id)) return Math.pow(10, modelLogPga(q, lat, lng)) * amp;
   if (!q.observed?.length) return Math.pow(10, simLogPga(q, lat, lng)) * amp;
   return Math.min(1.5, Math.pow(10, modelLogPga(q, lat, lng) + observedResidual(q, q.observed, lat, lng)) * amp);
@@ -480,7 +500,7 @@ export function readings(windowMs = DAY, only: Quake | null = null): Reading[] {
       }
     }
     // background noise floor so quiet instruments still read something
-    const floor = 0.0004 + ((ins.code.charCodeAt(ins.code.length - 1) % 7) * 0.00011);
+    const floor = 0.0004 + ((ins.id.charCodeAt(ins.id.length - 1) % 7) * 0.00011);
     const pga = Math.max(best, floor);
     return { instrument: ins, pga, quake: bq, level: levelFor(pga) };
   });
@@ -488,7 +508,7 @@ export function readings(windowMs = DAY, only: Quake | null = null): Reading[] {
 
 // ICOLD criteria are for shaking at the dam foundation, not the crest that amplifies it (user, 14 Dec 2026).
 // A dam is assessed on its base instrument (ฐานเขื่อน / ฐานยันเขื่อน); a dam without a live one is assessed
-// on its other readings scaled back to the foundation. Network stations stand on ground and are read as is.
+// on its other readings scaled back to the foundation.
 const BASE_AMP = 0.85;
 export function isBaseInstrument(ins: Pick<Instrument, "position">) {
   return ins.position.startsWith("ฐาน");
@@ -501,16 +521,10 @@ export function assessedPga<T>(items: T[], ins: (t: T) => Pick<Instrument, "posi
     const item = base.reduce((b, t) => (pga(t) > pga(b) ? t : b));
     return { item, pga: pga(item) };
   }
-  const dam = SITE_KIND.get(ins(items[0]).siteId) === "dam";
-  const at = (t: T) => (dam ? (pga(t) * BASE_AMP) / ins(t).amp : pga(t));
+  const at = (t: T) => (pga(t) * BASE_AMP) / ins(t).amp;
   const item = items.reduce((b, t) => (at(t) > at(b) ? t : b));
   return { item, pga: at(item) };
 }
-let siteKindCache: Map<string, SiteKind> | null = null;
-const SITE_KIND = {
-  get: (id: string) => (siteKindCache ??= new Map(SITES.map((s) => [s.id, s.kind]))).get(id),
-};
-
 export function worstLevel(levels: Level[]): Level {
   return levels.reduce<Level>((w, l) => (LEVEL_RANK[l] > LEVEL_RANK[w] ? l : w), "offline");
 }
@@ -583,17 +597,18 @@ export const LEVEL_FILL: Record<Level, string> = {
 };
 
 /**
- * Shaking field: estimated PGA (g) on a log scale, [value, colour, alpha].
- * Nothing is painted below 0.0017 g (USGS ShakeMap "not felt"); weak shaking is a faint green that
- * fades in; yellow lands on the ICOLD watch line (0.02 g) and red on the alarm line (0.2 g), so the
- * field reads with the same thresholds as the stations.
+ * Shaking surface: PGA (g) on a log scale, [value, colour]. Low to high it runs blue, light blue, green, yellow,
+ * orange, red, the order USGS ShakeMap reads in (user, 22 Dec 2026: "ให้เขียวไปถึงฟ้าเลย"); the values are our own.
+ * Yellow lands on the ICOLD watch line (0.02 g) and red on the alarm line (0.2 g), as on the pins. From 0.0017 g
+ * ("not felt") down it stays blue.
  */
-export const SHAKE_STOPS: [number, string, number][] = [
-  [0.0017, "#6cc46a", 0],
-  [0.006, "#6cc46a", 0.55],
-  [0.02, "#f0d23a", 1],
-  [0.07, "#f08a2c", 1],
-  [0.2, "#d6302a", 1],
+export const SHAKE_STOPS: [number, string][] = [
+  [0.0017, "#5f8ff0"],
+  [0.0035, "#3db8e8"],
+  [0.008, "#4fc274"],
+  [0.02, "#f0d23a"],
+  [0.07, "#f08a2c"],
+  [0.2, "#d6302a"],
 ];
 /** Legend domain (log scale) and its labelled ticks. */
 export const SHAKE_DOMAIN: [number, number] = [0.0017, 0.3];
@@ -602,6 +617,23 @@ export const SHAKE_TICKS: [number, string, string][] = [
   [0.02, "0.02", "เฝ้าระวัง"],
   [0.2, "0.2", "เตือนภัย"],
 ];
+
+/** Which reading of each dam the heatmap takes (user, 22 Dec 2026: "ถ้ากดเปิดให้มีตัวเลือกเพิ่มว่าจะให้ใช้ค่าจากฐานเขื่อน
+ *  หรือว่าจุดที่มีค่า PGA สูงสุด"): its base instrument, or whichever live instrument on it read highest. */
+export type HeatFrom = "base" | "max";
+/** Each dam's measured PGA for the heatmap. At the base, a dam without a live base instrument gives its highest
+ *  reading instead (user, same day: "ถ้าเขื่อนนั้นๆไม่มีฐานเขื่อน ให้ใช้เป็น PGA ที่สูงสุดแทน"). */
+export function heatDams(rs: Reading[], from: HeatFrom): { siteId: string; pga: number }[] {
+  const by = new Map<string, number>();
+  for (const r of rs) {
+    if (r.level === "offline" || (from === "base" && LIVE_BASE.has(r.instrument.siteId) && !isBaseInstrument(r.instrument))) continue;
+    by.set(r.instrument.siteId, Math.max(by.get(r.instrument.siteId) ?? 0, r.pga));
+  }
+  return [...by].map(([siteId, pga]) => ({ siteId, pga }));
+}
+const LIVE_BASE = new Set(INSTRUMENTS.filter((i) => !i.offline && isBaseInstrument(i)).map((i) => i.siteId));
+/** how many dams the heatmap draws from, and how many of them have a live base instrument */
+export const HEAT_DAMS = { all: new Set(INSTRUMENTS.filter((i) => !i.offline).map((i) => i.siteId)).size, base: LIVE_BASE.size };
 
 /** A site's level from its instruments' readings, judged at the foundation (see assessedPga). */
 export function siteLevelOf(rs: Reading[]): Level {

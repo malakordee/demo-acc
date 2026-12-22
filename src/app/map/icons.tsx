@@ -20,6 +20,8 @@ const paths = {
   check: "m5 12.5 4.5 4.5L19 7.5",
   expand: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
   chevronDown: "m6 9 6 6 6-6",
+  // a column that can be sorted but is not
+  sort: "m8 9.5 4-4 4 4M8 14.5l4 4 4-4",
   download: "M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15",
   back: "M15 5l-7 7 7 7",
   pin: "M12 21s7-6.1 7-11.5a7 7 0 1 0-14 0C5 14.9 12 21 12 21Zm0-8.6a2.9 2.9 0 1 0 0-5.8 2.9 2.9 0 0 0 0 5.8Z",
@@ -32,6 +34,8 @@ const paths = {
   depth: "M12 4v13m0 0-4-4m4 4 4-4M5 20h14",
   wave: "M2 12h3l2-6 3 12 3-15 3 15 2-6h4",
   dam: "M3 20h18M5 20V9l4-3h6l4 3v11M9 20v-6h6v6",
+  // a reservoir: still water (instrument list, beside the dam's own icon)
+  water: "M3 8c2-1.8 4-1.8 6 0s4 1.8 6 0 4-1.8 6 0M3 13c2-1.8 4-1.8 6 0s4 1.8 6 0 4-1.8 6 0M3 18c2-1.8 4-1.8 6 0s4 1.8 6 0 4-1.8 6 0",
   // PGA per station: bars of differing height on a base line, the tallest marked (event detail tab)
   bars: "M4 20h16M6.5 20v-6M11 20V9M15.5 20v-8.5M19.5 20v-4M11 5.5v.01",
   // response spectrum: one curve rising to a peak and falling away, over its axes (event detail tab)

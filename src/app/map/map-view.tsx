@@ -6,8 +6,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
-import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
-import { W as IMG_W, GLYPH, SHAPE, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
+import { ago, assessedPga, damName, damWord, heatDams, type HeatFrom, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, fmtG, icoldRadiusKm, readings as eventReadings, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
+import { W as IMG_W, GLYPH, SHAPE, RID_PINS, RID_PLAIN, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
 
@@ -23,6 +23,12 @@ export interface LayerState {
   terrain: boolean;
   globe: boolean;
   focus: boolean;
+  /** every other RID dam and reservoir (RID MIS), the ones with no instrument in this system */
+  ridDams: boolean;
+  /** which reading of each dam the heatmap takes */
+  heatFrom: HeatFrom;
+  /** their RID size classes switched off in the filter: 1 เล็ก, 2 กลาง, 3 ใหญ่ */
+  ridHidden: number[];
 }
 export interface MapApi {
   zoomIn(): void;
@@ -112,6 +118,9 @@ const DAY = 86_400_000;
 // country sits in the middle of the open map between the event column and the controls (user, 21 Dec 2026:
 // "ให้แผนที่ประเทศไทยอยู่ตรงกลางๆพื้นที่ว่าง"); the box was 94–108.5°E, a quarter degree west of it
 const HOME: [[number, number], [number, number]] = [[94.24, 5.04], [108.74, 21.04]];
+// an event is seen nearly from above, so the colours read as circles as they spread (user, 22 Dec 2026: "ให้เป็นมุมบน
+// กว่านี้หน่อย ให้เห็นวง heat map"; was pitch 50, bearing −10)
+const QUAKE_CAM = { pitch: 18, bearing: 0 };
 const HOME_CAM = { pitch: 30, bearing: -6 };
 const WATCH: [[number, number], [number, number]] = [[91.5, -2.5], [109.5, 26.5]];
 const PAN_BOX: [[number, number], [number, number]] = [[80, -12], [121, 34]];
@@ -129,29 +138,36 @@ type PaintKey = Parameters<MLMap["getPaintProperty"]>[1];
 // badge in a neighbouring tile used to take the spot of a yellow one (user, 13 Dec 2026). With a layer
 // per level, alarm and watch badges are always placed before any green or offline one.
 const SITE_ICON_LAYERS = ["site-icon-alarm", "site-icon-watch", "site-icon"] as const;
-// every badge shows (user, 17 Dec 2026: "สัญลักษณ์ทุกอันบนแผนที่ให้แสดงทั้งหมด ไม่ต้องหายไปแล้ว ถ้าทับกันเองจริงๆ
-// ให้แสดงเป็นตัวเลข พอซูม+ แล้วแสดงแยกออกมา"): the badges come from a clustered copy of the sites
-// ("sites-c"), so the ones that would sit on top of each other merge into one badge with their number
-// (site-cluster); the rest stand on their own, never pushed off by a neighbour. Zooming in splits them.
-const NOT_CLUSTER = ["!", ["has", "point_count"]];
+// every badge shows at every zoom, lying over its neighbours, never merged into a number (user, 22 Dec 2026:
+// "เวลาซูมออกแล้วมันทับกันไม่ต้องใส่เป็นตัวเลขแล้ว ให้แสดงเป็นสัญลักษณ์ซ้อนทับกันไปเลย"; from 17 Dec they merged)
 const SITE_ICON_FILTER: Record<(typeof SITE_ICON_LAYERS)[number], unknown[]> = {
-  "site-icon-alarm": ["all", NOT_CLUSTER, ["==", ["get", "level"], "alarm"]],
-  "site-icon-watch": ["all", NOT_CLUSTER, ["==", ["get", "level"], "watch"]],
-  "site-icon": ["all", NOT_CLUSTER, ["!", ["in", ["get", "level"], ["literal", ["alarm", "watch"]]]]],
+  "site-icon-alarm": ["==", ["get", "level"], "alarm"],
+  "site-icon-watch": ["==", ["get", "level"], "watch"],
+  "site-icon": ["!", ["in", ["get", "level"], ["literal", ["alarm", "watch"]]]],
 };
-/** how close (px) two badges may stand before they merge: their 24px faces overlap by about half */
-const CLUSTER_PX = 18;
-const CLASS_BY_INDEX = ["dam", "reservoir", "sensor"] as const;
-/** a merged badge shows its worst member: key = level rank × 10 + class index, the largest wins */
-const CLUSTER_KEY = ["+", ["*", ["get", "rank"], 10], ["match", ["get", "cls"], "dam", 0, "reservoir", 1, 2]];
-const clusterIcon = (theme: Theme) =>
-  ["concat", `sym-${theme}-`,
-    ["match", ["%", ["get", "worst"], 10], 0, "dam", 1, "reservoir", "sensor"], "-",
-    ["match", ["floor", ["/", ["get", "worst"], 10]], 3, "alarm", 2, "watch", 1, "normal", "offline"], "-0"] as unknown as string;
-const COUNT_MAX = 30;
-/** the merged badge's number: the sites it holds, or with statuses filtered the instruments, as the status bar counts */
-const clusterCount = (filtered: boolean) =>
-  ["concat", "cnt-", ["to-string", ["min", filtered ? ["get", "nsum"] : ["get", "point_count"], COUNT_MAX]]] as unknown as string;
+/** Which of two overlapping pins lies on top: the worse level, or the larger dam among the blue ones; between equals
+ *  the southern one, as if it stood in front. Also what the pointer picks (topAt). */
+const SITE_ORDER = ["-", ["*", ["get", "rank"], 100], ["get", "y"]] as unknown as number;
+const RID_ORDER = ["-", ["*", ["get", "size"], 100], ["get", "y"]] as unknown as number;
+/** the same order in numbers, from a feature's properties */
+const pinOrder = (p: { rank?: number; size?: number; y?: number }) => (p.rank ?? p.size ?? 0) * 100 - (p.y ?? 0);
+/** The other RID dams (user, 22 Dec 2026): context, not readings. The dam's drop in water blue, never a status
+ *  colour, so a dam without an instrument never looks measured; smaller, flatter and duller than a measured one, and at
+ *  full strength only under the pointer (rid-hot). */
+/** pin scale by RID size class (เล็ก 1, กลาง 2, ใหญ่ 3), and how it grows with the zoom: smaller than the site badges
+ *  zoomed out, where hundreds lie over each other */
+const RID_SCALE: Record<number, number> = { 1: 0.62, 2: 0.7, 3: 0.8 };
+const RID_ZOOM: [number, number][] = [[4, 0.5], [5.5, 0.62], [7, 0.88], [9, 1.05], [10, 1.15]];
+const ridPin = (far: string) => ["match", ["get", "size"], 3, RID_PINS[3] + far, 2, RID_PINS[2] + far, RID_PINS[1] + far];
+/** the size grid shows from this zoom in; further out it is too small to read */
+const RID_GRID_ZOOM = 7;
+/** a blue pin is easier to point at than it is large: this many px from its middle */
+const RID_REACH = 12;
+/** how much larger it is under the pointer */
+const RID_HOT = 1.3;
+const ridSize = (k2: number) => ["interpolate", ["linear"], ["zoom"], ...RID_ZOOM.flatMap(([z, k]) => [z, ["match", ["get", "size"], 3, RID_SCALE[3] * k * k2, 2, RID_SCALE[2] * k * k2, RID_SCALE[1] * k * k2]])];
+const RID_SIZE = { 1: "เล็ก", 2: "กลาง", 3: "ใหญ่" } as const;
+type RidDam = { name: string; size: 1 | 2 | 3; province: string; district?: string; year?: number; height?: number; cap?: number; twin?: string };
 const REVEAL: [string, PaintKey][] = [
   ...[0, 1, 2, 3, 4, 5, 6].map((i) => [`lbl-${i}`, "text-opacity"] as [string, PaintKey]),
   ["quake-dot", "circle-opacity"],
@@ -160,8 +176,7 @@ const REVEAL: [string, PaintKey][] = [
   ["quake-mark", "icon-opacity"],
   ["quake-epi", "icon-opacity"],
   ...SITE_ICON_LAYERS.map((id) => [id, "icon-opacity"] as [string, PaintKey]),
-  ["site-cluster", "icon-opacity"],
-  ["site-cluster-count", "icon-opacity"],
+  ["rid-pin", "icon-opacity"],
   ["faults", "line-opacity"],
   ["faults-casing", "line-opacity"],
   ["icold-fill", "fill-opacity"],
@@ -253,6 +268,11 @@ const LABEL_LAYERS: [LabelKind, number[], number, number][] = [
   ["th", [2], 5.4, 24],
   ["th", [3], 6.4, 24],
 ];
+/** where a blocked name may stand, in em from its point: each side close by, then again a little further out */
+const LABEL_STEPS = ["center", [0, 0], ...[0.9, 1.8].flatMap((d) => {
+  const k = d * 0.7;
+  return ["bottom", [0, -d], "top", [0, d], "right", [-d, 0], "left", [d, 0], "bottom-right", [-k, -k], "bottom-left", [k, -k], "top-right", [-k, k], "top-left", [k, k]];
+})] as unknown as [];
 const labelLayout = (theme: Theme) => ({ "text-field": ["format", ["image", labelId(theme)], {}] as unknown as string });
 const labelId = (theme: Theme) => ["concat", `lbl-${theme}-`, ["get", "id"]] as unknown as string;
 const labelFC = {
@@ -358,101 +378,166 @@ const SYMBOL_COLOURS: Record<Theme, SymbolColours> = {
 const MAG_COLOUR = ["step", ["get", "mag"], MAG_CLASSES[0].colour, ...MAG_CLASSES.slice(1).flatMap((m) => [m.min, m.colour])] as unknown as string;
 const AGE_OPACITY = ["interpolate", ["linear"], ["get", "age"], QUAKE_FADE.fromDay * DAY, 1, QUAKE_FADE.toDay * DAY, QUAKE_FADE.min] as unknown as number;
 
-// ---------- shaking field ----------
-// Estimated PGA around the selected event. Thailand (whose dams are assessed) gets the field at full
-// strength, and so does every neighbour, so an epicentre across the border shows as clearly as one in
-// Thailand (user, 13 Dec 2026). Rows are spaced in Web-Mercator y so the image lines up
-// exactly with the map.
-// The image box is centred on the epicentre and reaches SHAKE_KM every way, past where even the
-// largest event fades below "felt" (~560 km for M8.2), so the field is never cut by a box edge
-// and stays round (user, 13 Dec 2026: a fixed box squashed events near its north edge).
-const SHAKE_KM = 760;
-const SHAKE_OUTSIDE = 1;
+// ---------- shaking surface ----------
+// A colour over the whole of Thailand, estimated between the dams from the PGA each measured in the selected
+// event (user, 22 Dec 2026: "ใช้จุดศูนย์กลางเป็นเขื่อนแทน", then "ให้สีแผ่ไปทั่วพื้นแผนที่ประเทศไทยเลย"; before that,
+// one field spread from the epicentre). Only dams with a live instrument are data, all of them whatever the
+// level filter hides, so the surface never shifts with the filter. It stops at Thailand's outline.
 type Corners = [[number, number], [number, number], [number, number], [number, number]];
-const SHAKE_CORNERS: Corners = [[94, 23.5], [107, 23.5], [107, 4.5], [94, 4.5]];
-function shakeBox(q: Quake): [number, number, number, number] {
-  const dLat = SHAKE_KM / 111.2;
-  const dLng = SHAKE_KM / (111.2 * Math.cos((q.lat * Math.PI) / 180));
-  return [q.lng - dLng, Math.max(-80, q.lat - dLat), q.lng + dLng, Math.min(80, q.lat + dLat)];
-}
-function shakeCorners(q: Quake): Corners {
-  const [w, s, e, n] = shakeBox(q);
-  return [[w, n], [e, n], [e, s], [w, s]];
-}
+const THAI_RINGS = (FOCUS.thailand.geometry as GeoJSON.MultiPolygon).coordinates.flat();
+const SHAKE_BOX = (() => {
+  const lng = THAI_RINGS.flatMap((r) => r.map((c) => c[0])), lat = THAI_RINGS.flatMap((r) => r.map((c) => c[1]));
+  return { w: Math.min(...lng), e: Math.max(...lng), s: Math.min(...lat), n: Math.max(...lat) };
+})();
+const SHAKE_CORNERS: Corners = [[SHAKE_BOX.w, SHAKE_BOX.n], [SHAKE_BOX.e, SHAKE_BOX.n], [SHAKE_BOX.e, SHAKE_BOX.s], [SHAKE_BOX.w, SHAKE_BOX.s]];
+const SHAKE_W = 1100; // px of the image, about 0.8 km each: the outline's sharpness
+const SHAKE_CELL = 8; // px per computed cell, about 6 km: the colour is smooth, so it is computed coarse
+const SHAKE_NEAR_KM = 60; // a dam's own circle: at this distance 37% of it is left over the colour around
+const SHAKE_WIDE_KM = 160; // the colour around: a loose mean of the dams about this near
 const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
-const BLANK_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
-const SHAKE_RGB = SHAKE_STOPS.map(([v, c, a]) => {
+const SHAKE_RGB = SHAKE_STOPS.map(([v, c]) => {
   const n = parseInt(c.slice(1), 16);
-  return [Math.log10(v), (n >> 16) & 255, (n >> 8) & 255, n & 255, a * 255] as const;
+  return [Math.log10(v), (n >> 16) & 255, (n >> 8) & 255, n & 255] as const;
 });
-function shakeRgba(pga: number): [number, number, number, number] {
-  const v = Math.log10(Math.max(pga, 1e-7));
-  // below the first stop (not felt) nothing is painted; the first stop is itself transparent, so
-  // the field fades in instead of ending in a hard edge
-  if (v <= SHAKE_RGB[0][0]) return [0, 0, 0, 0];
-  for (let i = 1; i < SHAKE_RGB.length; i++) {
-    const a = SHAKE_RGB[i - 1], b = SHAKE_RGB[i];
-    if (v <= b[0]) {
-      const t = (v - a[0]) / (b[0] - a[0]);
-      return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t];
-    }
-  }
-  const last = SHAKE_RGB[SHAKE_RGB.length - 1];
-  return [last[1], last[2], last[3], last[4]];
+/** Colour of a log10 PGA, opaque: one strength over the whole country. */
+function shakeRgba(v: number): number[] {
+  const i = SHAKE_RGB.findIndex((s) => v <= s[0]);
+  if (i < 1) return [...SHAKE_RGB[i ? SHAKE_RGB.length - 1 : 0].slice(1), 255];
+  const a = SHAKE_RGB[i - 1], b = SHAKE_RGB[i], t = (v - a[0]) / (b[0] - a[0]);
+  return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, 255];
 }
-function shakeImage(q: Quake): string {
-  const [w, s, e, n] = shakeBox(q);
-  const y0 = mercY(n), y1 = mercY(s);
-  const W = 420;
-  const H = Math.round((W * (y0 - y1)) / (((e - w) * Math.PI) / 180));
+/** log10 PGA along one parallel, from the dams'. Two steps, each a weighted mean, so nowhere reads above the
+ *  dams around it: a loose mean of the dams nearby, falling to the not-felt line far from all of them, then on
+ *  top each dam's own circle, k = exp(-(r / SHAKE_NEAR_KM)²) of the way to its value (weight k / (1 - k), endless at
+ *  the dam: every dam keeps exactly its own). A high dam fades alike on every side; nothing is carried on past it. */
+function shakeSurface(dams: { lng: number; lat: number; pga: number }[]) {
+  const floor = SHAKE_RGB[0][0];
+  const pts = dams.map((d) => ({ ...d, v: Math.max(floor, Math.log10(d.pga)) }));
+  return (lat: number) => {
+    // true km from each dam, east and north of it, so a circle is a circle on the map
+    const row = pts.map((p) => ({ lng: p.lng, v: p.v, kx: 111.2 * Math.cos(((lat + p.lat) * Math.PI) / 360), y2: ((lat - p.lat) * 111.2) ** 2 }));
+    return (lng: number) => {
+      let wide = floor * 0.15, ww = 0.15, near = 0, nw = 0;
+      for (const p of row) {
+        const r2 = ((lng - p.lng) * p.kx) ** 2 + p.y2;
+        const g = Math.exp(-r2 / SHAKE_WIDE_KM ** 2);
+        wide += g * p.v;
+        ww += g;
+        const t = r2 / SHAKE_NEAR_KM ** 2;
+        if (t < 1e-6) return p.v;
+        if (t > 12) continue;
+        const k = 1 / (Math.exp(t) - 1);
+        near += k * p.v;
+        nw += k;
+      }
+      return (near + wide / ww) / (nw + 1);
+    };
+  };
+}
+// rows are spaced in Web-Mercator y so the surface lines up exactly with the map
+const SHAKE_Y0 = mercY(SHAKE_BOX.n), SHAKE_Y1 = mercY(SHAKE_BOX.s);
+const SHAKE_H = Math.round((SHAKE_W * (SHAKE_Y0 - SHAKE_Y1)) / (((SHAKE_BOX.e - SHAKE_BOX.w) * Math.PI) / 180));
+const shakeX = (lng: number) => ((lng - SHAKE_BOX.w) / (SHAKE_BOX.e - SHAKE_BOX.w)) * SHAKE_W;
+const shakeY = (lat: number) => ((SHAKE_Y0 - mercY(lat)) / (SHAKE_Y0 - SHAKE_Y1)) * SHAKE_H;
+/** near and far: the nearest and farthest the country lies from the epicentre, px of the image (near is 0 inside it) */
+type ShakeField = { field: HTMLCanvasElement; epi: [number, number]; near: number; far: number };
+const shakeFields = new Map<string, ShakeField>(); // one small colour field per event and choice of reading, kept
+let thaiPath: Path2D | null = null;
+/** Thailand's outline in the image's px */
+function thaiOutline() {
+  if (thaiPath) return thaiPath;
+  thaiPath = new Path2D();
+  for (const ring of THAI_RINGS) {
+    ring.forEach(([lng, lat], i) => (i ? thaiPath!.lineTo(shakeX(lng), shakeY(lat)) : thaiPath!.moveTo(shakeX(lng), shakeY(lat))));
+    thaiPath.closePath();
+  }
+  return thaiPath;
+}
+/** The colours of one event, coarse and worked out from the dams alone; and the epicentre they are uncovered from, with
+ *  the distances the front runs between. */
+function shakeField(q: Quake, heatFrom: HeatFrom): ShakeField {
+  const key = `${q.id}:${heatFrom}`;
+  const had = shakeFields.get(key);
+  if (had) return had;
+  const dams = heatDams(eventReadings(DAY, q), heatFrom).flatMap(({ siteId, pga }) => {
+    const s = SITE_BY_ID.get(siteId);
+    return s ? [{ lng: s.lng, lat: s.lat, pga }] : [];
+  });
+  const at = shakeSurface(dams);
   const field = document.createElement("canvas");
-  field.width = W;
-  field.height = H;
-  const fg = field.getContext("2d")!;
-  const img = fg.createImageData(W, H);
-  for (let y = 0; y < H; y++) {
-    const lat = (Math.atan(Math.sinh(y0 - ((y + 0.5) / H) * (y0 - y1))) * 180) / Math.PI;
-    for (let x = 0; x < W; x++) {
-      const lng = w + ((x + 0.5) / W) * (e - w);
-      const c = shakeRgba(pgaFor(q, lat, lng));
-      const k = (y * W + x) * 4;
-      // a round safety fade over the last 12% of SHAKE_KM, so nothing ever ends in a straight cut
-      const t = Math.max(0, Math.min(1, (SHAKE_KM - distanceKm(q.lat, q.lng, lat, lng)) / (SHAKE_KM * 0.12)));
-      const edge = t * t * (3 - 2 * t);
-      img.data[k] = c[0];
-      img.data[k + 1] = c[1];
-      img.data[k + 2] = c[2];
-      img.data[k + 3] = c[3] * edge;
-    }
+  field.width = Math.ceil(SHAKE_W / SHAKE_CELL);
+  field.height = Math.ceil(SHAKE_H / SHAKE_CELL);
+  const g = field.getContext("2d")!;
+  const img = g.createImageData(field.width, field.height);
+  for (let y = 0; y < field.height; y++) {
+    const row = at((Math.atan(Math.sinh(SHAKE_Y0 - (((y + 0.5) * SHAKE_CELL) / SHAKE_H) * (SHAKE_Y0 - SHAKE_Y1))) * 180) / Math.PI);
+    for (let x = 0; x < field.width; x++)
+      img.data.set(shakeRgba(row(SHAKE_BOX.w + (((x + 0.5) * SHAKE_CELL) / SHAKE_W) * (SHAKE_BOX.e - SHAKE_BOX.w))), (y * field.width + x) * 4);
   }
-  fg.putImageData(img, 0, 0);
-  // keep it inside Thailand's outline
-  const out = document.createElement("canvas");
-  out.width = W;
-  out.height = H;
-  const g = out.getContext("2d")!;
-  const path = new Path2D();
-  for (const poly of (FOCUS.thailand.geometry as GeoJSON.MultiPolygon).coordinates)
-    for (const ring of poly) {
-      ring.forEach(([lng, lat], i) => {
-        const px = ((lng - w) / (e - w)) * W;
-        const py = ((y0 - mercY(lat)) / (y0 - y1)) * H;
-        if (i) path.lineTo(px, py);
-        else path.moveTo(px, py);
-      });
-      path.closePath();
+  g.putImageData(img, 0, 0);
+  const epi: [number, number] = [shakeX(q.lng), shakeY(q.lat)];
+  let near = Infinity, far = 0;
+  for (const ring of THAI_RINGS)
+    for (const [lng, lat] of ring) {
+      const d = Math.hypot(shakeX(lng) - epi[0], shakeY(lat) - epi[1]);
+      near = Math.min(near, d);
+      far = Math.max(far, d);
     }
-  g.imageSmoothingEnabled = true;
-  g.globalAlpha = SHAKE_OUTSIDE;
-  g.drawImage(field, 0, 0);
-  g.save();
-  g.clip(path, "evenodd");
-  g.clearRect(0, 0, W, H);
-  g.globalAlpha = 1;
-  g.drawImage(field, 0, 0);
-  g.restore();
-  return out.toDataURL("image/png");
+  if (g.isPointInPath(thaiOutline(), epi[0], epi[1], "evenodd")) near = 0;
+  const made: ShakeField = { field, epi, near, far };
+  shakeFields.set(key, made);
+  return made;
 }
+let shakeMask: HTMLCanvasElement | null = null; // the spreading front, at half the size
+let shakeRim: HTMLCanvasElement | null = null; // and its bright edge
+const MASK = 2;
+/** Draws the surface on the canvas the map shows, uncovered k (0–1) of the way over the country by one circle from the epicentre. */
+function drawShake(canvas: HTMLCanvasElement, { field, epi, near, far }: ShakeField, k: number) {
+  const g = canvas.getContext("2d")!;
+  g.clearRect(0, 0, SHAKE_W, SHAKE_H);
+  g.save();
+  g.clip(thaiOutline(), "evenodd");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(field, 0, 0, field.width * SHAKE_CELL, field.height * SHAKE_CELL);
+  if (k < 1) {
+    // the circle only uncovers the colours. It starts at the country's nearest point, so an epicentre abroad leaves no
+    // empty wait, and is solid up to r and gone at the end of a soft edge, at most 40 px (some 30 km) wide
+    if (!shakeMask || !shakeRim) {
+      shakeMask = document.createElement("canvas");
+      shakeRim = document.createElement("canvas");
+      shakeMask.width = shakeRim.width = Math.ceil(SHAKE_W / MASK);
+      shakeMask.height = shakeRim.height = Math.ceil(SHAKE_H / MASK);
+    }
+    const m = shakeMask.getContext("2d")!;
+    m.clearRect(0, 0, shakeMask.width, shakeMask.height);
+    const x = epi[0] / MASK, y = epi[1] / MASK;
+    const r = Math.max(0.5, (near + (far + 8 - near) * k) / MASK);
+    const soft = Math.min(40 / MASK, r * 0.1);
+    const front = m.createRadialGradient(x, y, r, x, y, r + soft);
+    front.addColorStop(0, "rgba(0,0,0,1)");
+    front.addColorStop(1, "rgba(0,0,0,0)");
+    m.fillStyle = front;
+    m.fillRect(0, 0, shakeMask.width, shakeMask.height);
+    g.globalCompositeOperation = "destination-in";
+    g.drawImage(shakeMask, 0, 0, shakeMask.width * MASK, shakeMask.height * MASK);
+    // a white edge runs with the front, only while it spreads, and fades out over the last third
+    const e = shakeRim.getContext("2d")!;
+    e.clearRect(0, 0, shakeRim.width, shakeRim.height);
+    e.strokeStyle = "#fff";
+    e.lineWidth = 1.6;
+    e.beginPath();
+    e.arc(x, y, r + soft * 0.4, 0, Math.PI * 2);
+    e.stroke();
+    g.globalCompositeOperation = "source-over";
+    g.globalAlpha = 0.95 * Math.min(1, (1 - k) * 3);
+    g.drawImage(shakeRim, 0, 0, shakeRim.width * MASK, shakeRim.height * MASK);
+  }
+  g.restore();
+}
+const SHAKE_SPREAD_MS = 2600;
+// the circle is there from the first frame, slow enough to follow while it crosses the dams round the epicentre, the part
+// the camera frames, then faster over the rest of the country
+const spreadAt = (p: number) => 0.03 + 0.97 * (0.15 * p + 0.85 * p ** 3);
 const LEVEL_RANK: Record<Level, number> = { offline: 0, normal: 1, watch: 2, alarm: 3 };
 const TERRAIN_ZOOM = 8; // 3D terrain from here in
 const SITE_ZOOM = 10.5; // below this one symbol per site; above it the individual instruments
@@ -668,30 +753,6 @@ function selBeam(theme: MapTheme) {
   };
 }
 /** a small navy disc with a white number: how many instruments a badge stands for */
-function countChip(k: number, more = false): ImageData {
-  // two digits (merged badges, 17 Dec 2026) stretch the disc into a pill of the same height
-  const label = more ? `${k}+` : String(k);
-  const px = 2, S = 17, Wd = label.length > 1 ? S + (label.length - 1) * 6 : S;
-  const c = document.createElement("canvas");
-  c.width = Wd * px;
-  c.height = S * px;
-  const g = c.getContext("2d")!;
-  g.scale(px, px);
-  g.fillStyle = "#13263d";
-  g.strokeStyle = "#ffffff";
-  g.lineWidth = 1.5;
-  g.beginPath();
-  const r = S / 2 - 1;
-  g.roundRect(1, 1, Wd - 2, S - 2, r);
-  g.fill();
-  g.stroke();
-  g.fillStyle = "#ffffff";
-  g.font = "700 11px Sarabun, system-ui, sans-serif";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(label, Wd / 2, S / 2 + 0.5);
-  return g.getImageData(0, 0, Wd * px, S * px);
-}
 const FOCUS_RINGS = 2;
 const FOCUS_MS = 1400; // one pulse
 const FOCUS_PULSES = 3; // then the rings settle
@@ -730,7 +791,7 @@ function siteFC(rs: Reading[], byInstrument = false) {
       return [
         {
           type: "Feature" as const,
-          properties: { siteId: id, cls: siteClass(s), level: v.level, pga: v.pga, n: v.n, src: v.src, rank: LEVEL_RANK[v.level], pole: poleBucket(v.pga, v.level) },
+          properties: { siteId: id, cls: siteClass(s), level: v.level, pga: v.pga, n: v.n, src: v.src, rank: LEVEL_RANK[v.level], y: s.lat, pole: poleBucket(v.pga, v.level) },
           geometry: { type: "Point" as const, coordinates: [s.lng, s.lat] },
         },
       ];
@@ -801,14 +862,14 @@ function quakeSizeAt(mag: number) {
 }
 const QUAKE_SIZE = ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.9, QUAKE_SIZE_BY_MAG], 9, ["*", 1.1, QUAKE_SIZE_BY_MAG]] as unknown as number;
 const siteIcon = (theme: Theme, poles: boolean) => {
-  const img = (pole: unknown) => ["concat", `sym-${theme}-`, ["get", "cls"], "-", ["get", "level"], "-", pole];
+  const img = (pole: unknown) => ["concat", `sym-${theme}-`, ["get", "cls"], "-", ["get", "level"], "-", pole, "-n", ["get", "n"]];
   // poles are off for now: badges only (keep poleBucket data for when they return)
   void poles;
   void POLE_ZOOM;
   return img("0") as unknown as string;
 };
 // the picked badge as it rises: the same badge with no contact shadow (site-icons.ts), so no shadow floats with it
-const liftIcon = (theme: Theme) => ["concat", `sym-${theme}-`, ["get", "cls"], "-", ["get", "level"], "-0-lift"] as unknown as string;
+const liftIcon = (theme: Theme) => ["concat", `sym-${theme}-`, ["get", "cls"], "-", ["get", "level"], "-0-n", ["get", "n"], "-lift"] as unknown as string;
 
 function readingFC(rs: Reading[]) {
   return {
@@ -855,6 +916,16 @@ function quakeFrame(q: Quake): [[number, number], [number, number]] {
   return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
 }
 const mapPad = (p: Pad, c: HTMLElement): Pad => (c.clientWidth > p.left + p.right + 120 && c.clientHeight > p.top + p.bottom + 120 ? p : { top: 0, left: 0, right: 0, bottom: 0 });
+/** Puts a picked event on the same line as the navbar capsule and the brief under it, not in the middle of the map right
+ *  of the event list (user, 22 Dec 2026: "แผนที่มันไปทางขวามากไป"). A pane on the right already brings it that far left; with
+ *  the full detail open the event stays in the map that is left beside it. */
+function quakeCamera(map: MLMap, q: Quake) {
+  const w = map.getContainer().clientWidth;
+  const { left = 0, right = 0 } = map.getPadding();
+  const dx = left > w / 2 ? 0 : Math.min(0, w / 2 + 40 - (left + w - right) / 2);
+  // not fitBounds, which would apply the offset twice
+  return { ...map.cameraForBounds(quakeFrame(q), { padding: 40, maxZoom: 10, offset: [dx, 0], ...QUAKE_CAM }), ...QUAKE_CAM };
+}
 /**
  * The opening view, and where "มุมมองรวมประเทศไทย" and closing an event return to: Thailand fitted to the
  * open map at no tilt, then tilted, with the country's centre on the navbar capsule's line (40px right of the
@@ -1125,9 +1196,9 @@ export function MapView(props: {
               filter: ["all", ["==", ["get", "kind"], kind], ["in", ["get", "tier"], ["literal", tiers]]],
               layout: {
                 ...labelLayout(lt.theme),
-                // a blocked name moves round its point (below, above, sides, corners) before it gives up
-                "text-variable-anchor": ["center", "bottom", "top", "right", "left", "bottom-right", "bottom-left", "top-right", "top-left"],
-                "text-radial-offset": 0.9,
+                // a blocked name moves round its point before it gives up; the main Thai cities never do
+                "text-variable-anchor-offset": LABEL_STEPS,
+                "text-allow-overlap": kind === "th" && tiers.includes(1),
                 "text-padding": 1,
                 "symbol-sort-key": ["get", "tier"],
                 "text-pitch-alignment": "viewport",
@@ -1135,9 +1206,9 @@ export function MapView(props: {
                 visibility: lt.basemap === "plain" || lt.basemap === "satellite" ? "visible" : "none",
               },
             },
-            // above the fault lines and the ICOLD ring, under every marker; markers are placed first,
-            // so names step around them
-            "quake-dot",
+            // above the fault lines and the ICOLD ring, under every marker, the blue dams included; markers are
+            // placed first, so names step around them (user, 22 Dec 2026: "จัดเลเยอร์ให้มันดูเหมาะสม")
+            "rid-pin",
           ),
         );
         LABEL_LAYERS.forEach((_, i) => revealLayer(`lbl-${i}`, "text-opacity"));
@@ -1147,20 +1218,15 @@ export function MapView(props: {
       map.addSource("quakes", { type: "geojson", data: empty });
       map.addSource("readings", { type: "geojson", data: empty });
       map.addSource("sites", { type: "geojson", data: empty });
-      map.addSource("sites-c", {
-        type: "geojson",
-        data: empty,
-        cluster: true,
-        clusterRadius: CLUSTER_PX,
-        // past this zoom every badge stands on its own (the instruments take over at SITE_ZOOM)
-        clusterMaxZoom: Math.floor(SITE_ZOOM) - 1,
-        clusterProperties: { worst: ["max", CLUSTER_KEY], nsum: ["+", ["get", "n"]] } as never,
-      });
       for (const t of ["light", "dark"] as const) addSymbols(map, t, SYMBOL_COLOURS[t]);
       map.addSource("columns", { type: "geojson", data: empty });
       map.addSource("icold", { type: "geojson", data: empty });
 
-      map.addSource("shake", { type: "image", url: BLANK_PNG, coordinates: SHAKE_CORNERS });
+      // a canvas, not an image file: encoding and decoding a PNG held the colours back 1.3–3 s (measured 22 Dec 2026)
+      const shakeCanvas = document.createElement("canvas");
+      shakeCanvas.width = SHAKE_W;
+      shakeCanvas.height = SHAKE_H;
+      map.addSource("shake", { type: "canvas", canvas: shakeCanvas, animate: false, coordinates: SHAKE_CORNERS } as never);
       map.addLayer(
         {
           id: "shake",
@@ -1180,7 +1246,7 @@ export function MapView(props: {
       map.addLayer({ id: "faults-casing", type: "line", source: "faults", layout: faultLine, paint: { "line-color": p.faultCasing, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2, 9, 5.2], "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.35, 8, 0.8] } });
       map.addLayer({ id: "faults", type: "line", source: "faults", layout: faultLine, paint: { "line-color": faultColour(latest.current.theme), "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.9, 9, 2.8], "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.5, 8, 1] } });
       map.addLayer({ id: "faults-hit", type: "line", source: "faults", paint: { "line-color": "#000", "line-width": 8, "line-opacity": 0 } });
-      map.addLayer({ id: "icold-fill", type: "fill", source: "icold", paint: { "fill-color": p.icold, "fill-opacity": 0.1 } });
+      map.addLayer({ id: "icold-fill", type: "fill", source: "icold", paint: { "fill-color": p.icold, "fill-opacity": 0.1 } }, "shake"); // under the shaking colours, or its blue tints half a dam's circle
       map.addLayer({ id: "icold-line", type: "line", source: "icold", paint: { "line-color": p.icold, "line-width": 1.4, "line-opacity": 0.6 } });
       map.addLayer({
         id: "columns",
@@ -1339,19 +1405,54 @@ export function MapView(props: {
         },
         "quake-dot",
       );
+      // the other RID dams lie under every reading and event, and under the status-focus dim. The source is
+      // empty until the layer is first switched on (350 kB)
+      map.addSource("rid-dams", { type: "geojson", data: empty });
+      map.addLayer({
+        id: "rid-pin",
+        type: "symbol",
+        source: "rid-dams",
+        layout: {
+          visibility: "none",
+          // small on an ordinary screen: the smoothly reduced picture (half in site-icons.ts)
+          "icon-image": (window.devicePixelRatio < 1.5
+            ? ["step", ["zoom"], `${RID_PLAIN}-far`, RID_GRID_ZOOM, ridPin("-far"), 8, ridPin("")]
+            : ["step", ["zoom"], RID_PLAIN, RID_GRID_ZOOM, ridPin("")]) as never,
+          "icon-size": ridSize(1) as never,
+          "icon-allow-overlap": true,
+          "icon-pitch-alignment": "viewport",
+          "icon-anchor": "bottom",
+          "icon-offset": [0, 4],
+          "symbol-sort-key": RID_ORDER,
+        },
+      }, "focus-dim");
+      map.addSource("rid-hot", { type: "geojson", data: empty });
+      map.addLayer({
+        id: "rid-hot",
+        type: "symbol",
+        source: "rid-hot",
+        layout: {
+          "icon-image": ridPin("-hot") as never,
+          "icon-size": ridSize(RID_HOT) as never,
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-pitch-alignment": "viewport",
+          "icon-anchor": "bottom",
+          "icon-offset": [0, 4],
+        },
+      }, "focus-dim");
       map.moveLayer("focus-readings-0", "ins-dot");
       map.moveLayer("focus-readings-1", "ins-dot");
       for (const id of SITE_ICON_LAYERS) map.addLayer({
         id,
         type: "symbol",
-        source: "sites-c",
+        source: "sites",
         maxzoom: SITE_ZOOM,
         filter: SITE_ICON_FILTER[id] as never,
         layout: {
           "icon-image": siteIcon(latest.current.theme, latest.current.layers.columns),
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.7, ["match", ["get", "cls"], "sensor", 1.04, "reservoir", 0.97, 1.02]], 7, ["*", 1, ["match", ["get", "cls"], "sensor", 1.04, "reservoir", 0.97, 1.02]], 10, ["*", 1.15, ["match", ["get", "cls"], "sensor", 1.04, "reservoir", 0.97, 1.02]]],
-          // no badge hides any more (user, 17 Dec 2026): the ones that would overlap are merged by the
-          // clustered source into site-cluster, so every badge left on its own may stand where it is
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.7, ["match", ["get", "cls"], "sensor", 1.04, 1]], 7, ["*", 1, ["match", ["get", "cls"], "sensor", 1.04, 1]], 10, ["*", 1.15, ["match", ["get", "cls"], "sensor", 1.04, 1]]],
+          // no badge hides any more (user, 17 Dec 2026)
           "icon-allow-overlap": true,
           "icon-ignore-placement": false,
           // no padding: the image is already the badge plus its shadow, so badges that do not touch both show
@@ -1359,7 +1460,7 @@ export function MapView(props: {
           "icon-pitch-alignment": "viewport",
           "icon-anchor": "bottom",
           "icon-offset": [0, 4],
-          "symbol-sort-key": ["-", 0, ["get", "rank"]],
+          "symbol-sort-key": SITE_ORDER,
         },
       });
       map.addLayer({
@@ -1396,61 +1497,8 @@ export function MapView(props: {
       });
 
       // dam and station symbols sit above the quake badges; the selected epicentre stays on top of all.
-      // Within the layer the worst ICOLD level is placed first (symbol-sort-key -rank), so when badges
-      // collide zoomed out, red and orange keep their spot and green gives way.
+      // Red lies over yellow, yellow over green, green over grey (SITE_ORDER within a layer).
       for (const id of [...SITE_ICON_LAYERS].reverse()) map.moveLayer(id, "quake-epi");
-      // the number of instruments a badge stands for, on its top-right corner (only while statuses are filtered)
-      for (let k = 2; k <= COUNT_MAX; k++) if (!map.hasImage(`cnt-${k}`)) map.addImage(`cnt-${k}`, countChip(k, k === COUNT_MAX), { pixelRatio: 2 });
-      // a merged badge: the worst member's symbol, its number on the same corner chip
-      map.addLayer({
-        id: "site-cluster",
-        type: "symbol",
-        source: "sites-c",
-        maxzoom: SITE_ZOOM,
-        filter: ["has", "point_count"],
-        layout: {
-          "icon-image": clusterIcon(latest.current.theme),
-          "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
-          "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
-          "icon-pitch-alignment": "viewport",
-          "icon-anchor": "bottom",
-          "icon-offset": [0, 4],
-        },
-      }, "quake-epi");
-      map.addLayer({
-        id: "site-cluster-count",
-        type: "symbol",
-        source: "sites-c",
-        maxzoom: SITE_ZOOM,
-        filter: ["has", "point_count"],
-        layout: {
-          "icon-image": clusterCount(!!latest.current.levelFiltered),
-          "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
-          "icon-anchor": "center",
-          "icon-offset": [15, -33],
-          "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
-          "icon-pitch-alignment": "viewport",
-        },
-      }, "quake-epi");
-      map.addLayer({
-        id: "site-count",
-        type: "symbol",
-        source: "sites-c",
-        maxzoom: SITE_ZOOM,
-        filter: ["all", NOT_CLUSTER, [">", ["get", "n"], 1]] as never,
-        layout: {
-          visibility: latest.current.levelFiltered ? "visible" : "none",
-          "icon-image": ["concat", "cnt-", ["to-string", ["min", ["get", "n"], 9]]] as unknown as string,
-          "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
-          "icon-anchor": "center",
-          "icon-offset": [15, -33],
-          "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
-          "icon-pitch-alignment": "viewport",
-        },
-      }, "quake-epi");
 
       // selection: a bright spot on the ground, the light cone, then the risen symbol itself (all above the
       // badges, under the selected epicentre). The picked feature leaves its normal layer while it is risen.
@@ -1513,7 +1561,7 @@ export function MapView(props: {
         return stops[stops.length - 1][1];
       };
       const siteBox = (cls: string, pole: number): Box => {
-        const k = zi([[4, 0.7], [7, 1], [10, 1.15]]) * (cls === "sensor" ? 0.9 : cls === "reservoir" ? 0.95 : 0.92);
+        const k = zi([[4, 0.7], [7, 1], [10, 1.15]]) * (cls === "sensor" ? 0.9 : 0.95);
         // badges stand without poles for now (siteIcon draws pole 0), so the box must not add a pole either:
         // it did while the columns layer was on and looked for the badge 50px above it (user, 14 Dec 2026)
         void pole;
@@ -1530,6 +1578,10 @@ export function MapView(props: {
       const quakeBox = (): Box => {
         const k = zi([[4, 0.64], [7, 0.92], [10, 1.06]]);
         return { w: IMG_W * k, top: -16 * k, bottom: 24 * k };
+      };
+      const ridBox = (size: number): Box => {
+        const k = zi(RID_ZOOM) * RID_SCALE[size] * RID_HOT;
+        return { w: IMG_W * k, top: -36 * k, bottom: 4 * k };
       };
       const dotBox = (r: number): Box => ({ w: 2 * r, top: -r, bottom: r });
       const GAP = 6;
@@ -1562,7 +1614,7 @@ export function MapView(props: {
       };
       const pointOf = (f: { geometry: GeoJSON.Geometry }, e: MapLayerMouseEvent | { lngLat: { lng: number; lat: number } }) =>
         f.geometry.type === "Point" ? (f.geometry.coordinates as [number, number]) : e.lngLat;
-      const HOVER = ["sel-lift-sites", "sel-lift-readings", "ins-dot", ...SITE_ICON_LAYERS, "site-cluster", "quake-mark", "quake-dot"];
+      const HOVER = ["sel-lift-sites", "sel-lift-readings", "ins-dot", ...SITE_ICON_LAYERS, "quake-mark", "quake-dot", "rid-pin"];
       // hover work runs at most once per frame on the latest pointer position: the mouse fires far more
       // often than the screen redraws, and each pass queries the rendered symbols (it made the pointer stutter)
       let hoverEv: MapLayerMouseEvent | null = null;
@@ -1744,7 +1796,7 @@ export function MapView(props: {
         }
         pinSite = "";
         const site = siteId ? SITE_BY_ID.get(siteId) : undefined;
-        if (!siteId || !site || site.kind === "network") return;
+        if (!siteId || !site) return;
         const el = buildFan(siteId);
         if (!el) return;
         el.classList.add("fan--pinned");
@@ -1755,10 +1807,20 @@ export function MapView(props: {
         placePin();
       };
 
-      const hover = (e: MapLayerMouseEvent) => {
-        // the pointer is on the fan: keep it (and the dam's tooltip) as they are
-        if ((e.originalEvent?.target as Element | null)?.closest?.(".fan")) return;
-        laterCloseFan();
+      /** px from a point to the middle of a blue pin's head */
+      const ridOff = (g: MapGeoJSONFeature, point: { x: number; y: number }) => {
+        const c = map.project((g.geometry as GeoJSON.Point).coordinates as [number, number]);
+        return Math.hypot(point.x - c.x, point.y - (c.y - 20 * zi(RID_ZOOM) * RID_SCALE[Number(g.properties.size)]));
+      };
+      let hot = "";
+      const setHot = (f?: MapGeoJSONFeature) => {
+        const key = f?.layer.id === "rid-pin" ? `${f.properties.name}:${f.properties.y}` : "";
+        if (key === hot) return;
+        hot = key;
+        (map.getSource("rid-hot") as GeoJSONSource | undefined)?.setData(key && f ? { type: "Feature", properties: { ...f.properties }, geometry: { type: "Point", coordinates: [...(f.geometry as GeoJSON.Point).coordinates] } } : empty);
+      };
+      /** The symbol on top under a point, for the tooltip and for a press alike. */
+      const topAt = (point: { x: number; y: number }): MapGeoJSONFeature | undefined => {
         const layers = HOVER.filter((l) => map.getLayer(l));
         // a symbol's hit box is its whole image (40px wide, with the ground shadow under it, and the pole
         // when columns are on), larger than the 32px badge you see; only the badge counts, so the tooltip goes
@@ -1768,16 +1830,35 @@ export function MapView(props: {
         const onBadge = (g: MapGeoJSONFeature) => {
           const id = g.layer.id;
           if (g.geometry.type !== "Point" || id === "ins-dot" || id === "quake-dot" || id === "sel-lift-readings") return true;
+          if (id === "rid-pin") return ridOff(g, point) <= RID_REACH;
           const c = map.project(g.geometry.coordinates as [number, number]);
-          const dx = e.point.x - c.x;
-          const dy = e.point.y - c.y;
+          const dx = point.x - c.x;
+          const dy = point.y - c.y;
           const pr = g.properties as { cls: string; pole: number };
           const bx = id === "quake-mark" ? quakeBox() : id === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0);
           const half = (16 * bx.w) / IMG_W + 2;
           const top = id === "quake-mark" ? -half : bx.top - 2;
           return Math.abs(dx) <= half && dy >= top && dy <= top + 2 * half;
         };
-        const f = layers.length ? map.queryRenderedFeatures(e.point, { layers }).find(onBadge) : undefined;
+        if (!layers.length) return undefined;
+        const hits = map.queryRenderedFeatures([point.x, point.y], { layers }).filter(onBadge);
+        // within a layer the query does not follow the drawing order across tiles: take the pin drawn last
+        if (!hits.length && layers.includes("rid-pin")) {
+          // nothing right under it: the nearest blue pin within reach
+          const near = map.queryRenderedFeatures([[point.x - RID_REACH, point.y - RID_REACH], [point.x + RID_REACH, point.y + RID_REACH]], { layers: ["rid-pin"] });
+          return near.filter(onBadge).sort((a, b) => ridOff(a, point) - ridOff(b, point))[0];
+        }
+        const same = hits.filter((g) => g.layer.id === hits[0].layer.id);
+        return hits[0]?.layer.id === "rid-pin" || hits[0]?.layer.id.startsWith("site-icon")
+          ? same.reduce((a, b) => (pinOrder(b.properties) > pinOrder(a.properties) ? b : a))
+          : hits[0];
+      };
+      const hover = (e: MapLayerMouseEvent) => {
+        // the pointer is on the fan: keep it (and the dam's tooltip) as they are
+        if ((e.originalEvent?.target as Element | null)?.closest?.(".fan")) return;
+        laterCloseFan();
+        const f = topAt(e.point);
+        setHot(f);
         if (f) {
           const lid = f.layer.id;
           if (lid === "ins-dot" || lid === "sel-lift-readings") {
@@ -1788,16 +1869,16 @@ export function MapView(props: {
           } else if (lid === "quake-mark" || lid === "quake-dot") {
             const pr = f.properties as { id: string; mag: number; place: string; depth: number; time: number };
             show(`q:${pr.id}`, pointOf(f, e), tipCard(magBadge(pr.mag), pr.place, [`${thaiDateTime(pr.time)}`, `ลึก ${pr.depth} กม.`], "กดเพื่อดูเหตุการณ์นี้"), lid === "quake-mark" ? quakeBox() : dotBox(8));
-          } else if (lid === "site-cluster") {
-            const pr = f.properties as { point_count: number; nsum: number; worst: number };
-            const cls = CLASS_BY_INDEX[pr.worst % 10] ?? "dam";
-            const lv = (["offline", "normal", "watch", "alarm"] as const)[Math.floor(pr.worst / 10)] ?? "normal";
-            show(`cl:${(f.properties as { cluster_id: number }).cluster_id}`, pointOf(f, e), tipCard(levelBadge(lv), `${pr.point_count} จุดตรวจวัดอยู่ใกล้กัน`, [`${pr.nsum} เครื่องวัด · ระดับสูงสุด <b class="mt__lvtx mt__lvtx--${lv}">${LEVEL_TEXT[lv]}</b>`], "กดหรือซูมเข้าเพื่อดูแยกทีละจุด"), siteBox(cls, 0));
+          } else if (lid === "rid-pin") {
+            const pr = f.properties as RidDam;
+            const at = `${pr.district ? `อ.${pr.district} ` : ""}จ.${pr.province}`;
+            const facts = [pr.height != null && `สูง ${pr.height} ม.`, pr.cap != null && `ความจุ ${pr.cap.toLocaleString("th-TH", { maximumFractionDigits: 3 })} ล้าน ลบ.ม.`].filter(Boolean).join(" · ");
+            show(`rid:${f.id ?? ""}${pr.name}:${pointOf(f, e)}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, damName(pr.name, RID_SIZE[pr.size]) + (pr.twin ? ` / ${pr.twin}` : ""), [`ขนาด${RID_SIZE[pr.size]}`, at, ...(pr.twin || !facts ? [] : [facts]), ...(pr.twin || pr.year == null ? [] : [`สร้างเสร็จ พ.ศ. ${pr.year}`]), "ไม่มีเครื่องวัดในระบบนี้"]), ridBox(pr.size));
           } else {
             const pr = f.properties as { siteId: string; cls: keyof typeof SYMBOL_TEXT; level: keyof typeof LEVEL_TEXT; pga: number; n: number; pole: number; src?: string };
             const site = SITE_BY_ID.get(pr.siteId);
             const val = pr.level === "offline" ? "ไม่มีข้อมูล" : `PGA สูงสุด ${fmtG(pr.pga)}`;
-            show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${SYMBOL_TEXT[pr.cls]} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], site?.kind === "network" ? "กดเพื่อดูรายละเอียดสถานี" : "กดเพื่อดูรายละเอียดเขื่อน", srcFor(pr.level, pr.src)), lid === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0));
+            show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`ขนาด${site?.size ?? ""} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], `กดเพื่อดูรายละเอียด${site ? damWord(site.size) : "เขื่อน"}`, srcFor(pr.level, pr.src)), lid === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0));
             if (pr.cls !== "sensor" && pr.siteId !== pinSite) openFan(pr.siteId, pointOf(f, e));
           }
           return;
@@ -1821,6 +1902,7 @@ export function MapView(props: {
         if (ontoFan(e)) return;
         cancelAnimationFrame(hoverRaf);
         hoverRaf = 0;
+        setHot();
         out();
         // off the map altogether
         laterCloseFan();
@@ -1849,16 +1931,13 @@ export function MapView(props: {
         provRaf = 0;
         setProv("");
       });
-      // a merged badge opens up: the camera zooms in just far enough for its badges to stand apart
-      map.on("click", "site-cluster", async (e) => {
-        const f = e.features?.[0];
-        if (!f || f.geometry.type !== "Point") return;
-        const id = Number((f.properties as { cluster_id: number }).cluster_id);
-        const z = await (map.getSource("sites-c") as GeoJSONSource).getClusterExpansionZoom(id);
-        map.easeTo({ center: f.geometry.coordinates as [number, number], zoom: Math.min(z + 0.2, SITE_ZOOM - 0.1), duration: latest.current.reducedMotion ? 0 : 700 });
-      });
+      // where symbols lie over each other only the one on top takes the press
+      const pressed = (e: MapLayerMouseEvent, id: string) => {
+        const top = topAt(e.point);
+        return top ? (top.layer.id === id ? top : undefined) : e.features?.[0];
+      };
       for (const id of SITE_ICON_LAYERS) map.on("click", id, (e) => {
-        const f = e.features?.[0];
+        const f = pressed(e, id);
         if (f) latest.current.onSelectSite((f.properties as { siteId: string }).siteId);
       });
       map.on("click", "ins-dot", (e) => {
@@ -1868,7 +1947,7 @@ export function MapView(props: {
       });
       for (const id of ["quake-dot", "quake-mark"])
         map.on("click", id, (e) => {
-          const f = e.features?.[0];
+          const f = pressed(e, id);
           if (f) latest.current.onSelectQuake((f.properties as { id: string }).id);
         });
 
@@ -1885,7 +1964,7 @@ export function MapView(props: {
         },
         frameQuake: (q) => {
           map.setPadding(mapPad(latest.current.padding, map.getContainer()));
-          map.fitBounds(quakeFrame(q), { padding: 40, pitch: 50, bearing: -10, duration: latest.current.reducedMotion ? 0 : 1200, maxZoom: 10 });
+          map.easeTo({ ...quakeCamera(map, q), duration: latest.current.reducedMotion ? 0 : 1200 });
         },
       });
       setReady(true);
@@ -2018,9 +2097,10 @@ export function MapView(props: {
     }
     map.setPaintProperty("ins-dot", "circle-color", ["match", ["get", "level"], "alarm", p.alarm, "watch", p.watch, "offline", "rgba(0,0,0,0)", p.normal]);
     map.setPaintProperty("ins-dot", "circle-stroke-color", ["match", ["get", "level"], "offline", p.offline, p.stroke]);
+    // idempotent; a page left open through a code change asks for new image names it never drew, and its pins vanish
+    addSymbols(map, theme, SYMBOL_COLOURS[theme]);
     for (const id of SITE_ICON_LAYERS) map.setLayoutProperty(id, "icon-image", siteIcon(theme, latest.current.layers.columns));
     map.setLayoutProperty("sel-lift-sites", "icon-image", liftIcon(theme));
-    map.setLayoutProperty("site-cluster", "icon-image", clusterIcon(theme));
     map.setLayoutProperty("quake-epi", "icon-image", quakeIcon(theme));
     map.setLayoutProperty("quake-mark", "icon-image", quakeIcon(theme));
     for (const src of ["sites", "readings"]) {
@@ -2063,6 +2143,30 @@ export function MapView(props: {
     map.setProjection({ type: layers.globe ? "globe" : "mercator" });
   }, [ready, layers]);
 
+  // the other RID dams: fetched once, on the first switch-on. The size filter goes into the source's data
+  const [ridAll, setRidAll] = useState<GeoJSON.FeatureCollection | null>(null);
+  useEffect(() => {
+    if (!ready || !layers.ridDams || ridAll) return;
+    const stop = new AbortController();
+    fetch(asset("/data/rid-dams.geojson"), { signal: stop.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`rid-dams: ${r.status}`))))
+      .then(setRidAll)
+      .catch((e) => {
+        if (!stop.signal.aborted) console.warn(e);
+      });
+    return () => stop.abort();
+  }, [ready, layers.ridDams, ridAll]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !ridAll) return;
+    (map.getSource("rid-dams") as GeoJSONSource).setData({ ...ridAll, features: ridAll.features.filter((f) => !layers.ridHidden.includes(f.properties?.size)).map((f) => ({ ...f, properties: { ...f.properties, y: (f.geometry as GeoJSON.Point).coordinates[1] } })) });
+  }, [ready, ridAll, layers.ridHidden]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    map.setLayoutProperty("rid-pin", "visibility", layers.ridDams ? "visible" : "none");
+  }, [ready, layers.ridDams]);
+
   // data
   useEffect(() => {
     const map = mapRef.current;
@@ -2074,14 +2178,8 @@ export function MapView(props: {
     const map = mapRef.current;
     if (!map || !ready) return;
     (map.getSource("readings") as GeoJSONSource).setData(readingFC(readings));
-    const sites = siteFC(readings, !!props.levelFiltered);
-    (map.getSource("sites") as GeoJSONSource).setData(sites);
-    (map.getSource("sites-c") as GeoJSONSource).setData(sites);
+    (map.getSource("sites") as GeoJSONSource).setData(siteFC(readings, !!props.levelFiltered));
     (map.getSource("columns") as GeoJSONSource).setData(columnFC(readings));
-    // filtered, a badge that stands for more than one instrument carries their number, and a merged badge
-    // the instruments of all it holds, so the map adds up to the count in the status bar
-    map.setLayoutProperty("site-cluster-count", "icon-image", clusterCount(!!props.levelFiltered));
-    map.setLayoutProperty("site-count", "visibility", props.levelFiltered ? "visible" : "none");
   }, [ready, readings, props.levelFiltered]);
 
   // focus on the points of one status: dim the map, glow under each point, frame them all
@@ -2148,7 +2246,7 @@ export function MapView(props: {
       // the event brief opens in the same render: take its padding now, before the fit, or the fit used
       // the old bottom and the later still-ground padding change left the epicentre low (user, 15 Dec 2026)
       map.setPadding(mapPad(latest.current.padding, map.getContainer()));
-      map.fitBounds(quakeFrame(q), { padding: 40, pitch: 50, bearing: -10, duration: reducedMotion ? 0 : 1600, maxZoom: 10 });
+      map.easeTo({ ...quakeCamera(map, q), duration: reducedMotion ? 0 : 1600 });
     }
     if (reducedMotion || R === 0) {
       src.setData(ring(R));
@@ -2209,15 +2307,88 @@ export function MapView(props: {
     return () => markers.forEach((m) => m.remove());
   }, [ready, selectedQuake, showAllQuakes, quakes]);
 
-  // shaking field of the selected event
+  // shaking surface of the selected event: the last event's colours go on the press, the camera finishes its flight,
+  // then one circle from the epicentre uncovers the colours until they fill the country (user, 22 Dec 2026: "ให้ซูมเข้ามา
+  // ให้เสร็จก่อน ... แล้วค่อยแผ่ฮีทแมป"; from every measured dam at once until later that day). They are worked out before
+  // the flight, so nothing is waited for when it lands. A change of reading on the same event, or reduced motion,
+  // shows them whole at once
   const shakeOn = layers.heat === "shake";
+  const shakeShown = useRef<string | null>(null);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    const show = shakeOn && !!selectedQuake;
-    if (show) (map.getSource("shake") as unknown as { updateImage(o: { url: string; coordinates: Corners }): void }).updateImage({ url: shakeImage(selectedQuake), coordinates: shakeCorners(selectedQuake) });
-    map.setLayoutProperty("shake", "visibility", show ? "visible" : "none");
-  }, [ready, shakeOn, selectedQuake]);
+    if (!shakeOn || !selectedQuake) {
+      map.setLayoutProperty("shake", "visibility", "none");
+      shakeShown.current = null;
+      return;
+    }
+    const src = map.getSource("shake") as unknown as { getCanvas(): HTMLCanvasElement; play(): void; pause(): void };
+    const canvas = src.getCanvas();
+    const surface = shakeField(selectedQuake, layers.heatFrom);
+    const spread = shakeShown.current !== selectedQuake.id && !reducedMotion;
+    let raf = 0;
+    let t0 = 0;
+    const step = (t: number) => {
+      t0 ||= t;
+      const p = spread ? Math.min(1, (t - t0) / SHAKE_SPREAD_MS) : 1;
+      if (spread) drawShake(canvas, surface, spreadAt(p));
+      if (p < 1) raf = requestAnimationFrame(step);
+      // the whole surface is on the map: stop copying the canvas every frame
+      else map.once("render", () => src.pause());
+      map.triggerRepaint();
+    };
+    const start = () => {
+      shakeShown.current = selectedQuake.id;
+      drawShake(canvas, surface, spread ? spreadAt(0) : 1);
+      map.setLayoutProperty("shake", "visibility", "visible");
+      src.play();
+      raf = requestAnimationFrame(step);
+    };
+    // a drag in the middle of the flight takes over: the colours then start once the map rests
+    // (a flight can be followed at once by a small correction for the brief's height, so it must stay at rest a moment)
+    let rest = 0;
+    const landed = () => {
+      window.clearTimeout(rest);
+      rest = window.setTimeout(() => {
+        if (map.isMoving()) return;
+        go();
+      }, 120);
+    };
+    // the flight's last half second is a slow creep: the colours start in it, once the event all but stands still
+    // on screen (user, 22 Dec 2026: "ให้เริ่มเลื่อนเร็วขึ้นนิดนึง")
+    const flown = performance.now();
+    let seen: { t: number; x: number; y: number; zoom: number } | null = null;
+    const slowing = () => {
+      const t = performance.now();
+      if (seen && t - seen.t < 50) return;
+      const { x, y } = map.project([selectedQuake.lng, selectedQuake.lat]);
+      const zoom = map.getZoom();
+      const dt = seen ? (t - seen.t) / 1000 : 0;
+      const still = !!seen && Math.hypot(x - seen.x, y - seen.y) / dt < 60 && Math.abs(zoom - seen.zoom) / dt < 0.35;
+      seen = { t, x, y, zoom };
+      if (still && t - flown > 800) go();
+    };
+    const unwatch = () => {
+      map.off("moveend", landed);
+      map.off("move", slowing);
+      window.clearTimeout(rest);
+    };
+    const go = () => {
+      unwatch();
+      start();
+    };
+    if (spread && map.isMoving()) {
+      shakeShown.current = null;
+      map.setLayoutProperty("shake", "visibility", "none");
+      map.on("moveend", landed);
+      map.on("move", slowing);
+    } else start();
+    return () => {
+      unwatch();
+      cancelAnimationFrame(raf);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, shakeOn, selectedQuake, layers.heatFrom]);
 
   // the picked dam's instruments, fanned out under it; rebuilt in place when the readings or theme change
   const pinIn = useRef({ readings, theme });

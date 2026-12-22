@@ -5634,27 +5634,6 @@ button.qcard:hover > svg {
 button.qcard:hover .qcard__mag {
   transform: translateY(-50%) scale(1.06) rotate(-4deg);
 }
-/* big events get a slow pulse ring around the medallion */
-.qcard__mag.mag--3::after,
-.qcard__mag.mag--4::after,
-.qcard__mag.mag--5::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border: 2px solid var(--mag);
-  border-radius: 9999px;
-  animation: mag-ring 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-}
-@keyframes mag-ring {
-  from {
-    opacity: 0.9;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.3);
-  }
-}
 .qcard__top {
   justify-content: flex-start;
   flex-wrap: wrap;
@@ -5682,10 +5661,6 @@ button.qcard:hover .qcard__mag {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .qcard__mag::after {
-    animation: none !important;
-    display: none;
-  }
   button.qcard:hover .qcard__mag {
     transform: translateY(-50%);
   }
@@ -7847,30 +7822,6 @@ button.qcard:hover:not(.is-sel) {
 .evt--compact th {
   padding: 7px 10px;
 }
-.rs__groups button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid rgb(var(--rgb-ink) / 0.16);
-  border-radius: 8px;
-  background: #fff;
-  font: inherit;
-  font-size: 13px;
-  color: var(--c-ink-3);
-  cursor: pointer;
-}
-.rs__groups [aria-pressed="true"] {
-  border-color: transparent;
-  background: var(--c-blue-soft);
-  color: var(--c-blue);
-  font-weight: 600;
-}
-.rs__groups svg {
-  width: 13px;
-  height: 13px;
-}
 /* no clear record: a short headline, then the reason in one plain line */
 .rs__empty {
   display: grid;
@@ -7887,16 +7838,6 @@ button.qcard:hover:not(.is-sel) {
   font-size: 13px;
   line-height: 1.55;
   text-wrap: pretty;
-}
-/* the one group left on cannot be switched off */
-.rs__groups [aria-disabled="true"] {
-  cursor: not-allowed;
-}
-/* an off chip on the dark map: the panel's own tone, not a white tile */
-.console[data-theme="dark"] .rs__groups button:not([aria-pressed="true"]) {
-  border-color: var(--c-line);
-  background: var(--c-surface-2);
-  color: var(--c-ink-3);
 }
 .rs__k {
   display: inline-block;
@@ -9489,6 +9430,10 @@ button.qcard:hover:not(.is-sel) {
   background: var(--c-inset);
 }
 .console .spanel .facts > .facts__wide {
+  grid-column: 1 / -1;
+}
+/* an odd count of half-width facts leaves no hole before the wide one */
+.facts > div:nth-child(odd):has(+ .facts__wide) {
   grid-column: 1 / -1;
 }
 .console .spanel .facts dt {
@@ -11157,35 +11102,83 @@ button.qcard:hover:not(.is-sel) {
 .console .hstats__lv[aria-pressed="false"]:hover {
   background: rgb(var(--rgb-shade) / 0.06);
 }
-/* the caption before the track (user, 15 Dec 2026: "เขียนว่า เครื่องวัด ด้วย"); it folds with the
-   chip labels while the search is in use, and on phones, where the chips run as their own strip */
-.console .hstats__cap {
+/* the button before the chips (user, 22 Dec 2026: the เครื่องวัด caption became "รายการเครื่องวัด", which opens the
+   list): the soft blue pill of the console's small actions. Its word folds with the chip labels while the search
+   is in use and where the capsule is short of room; the table icon always stays */
+.console .hstats__open {
+  display: inline-flex;
   flex: none;
-  max-width: 6em;
-  margin: 0 4px 0 6px;
-  overflow: hidden;
-  color: var(--c-ink-2);
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 38px;
+  height: 38px;
+  margin: 0 2px 0 4px;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--c-blue-soft);
+  color: var(--c-blue);
+  font: inherit;
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    gap 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    padding 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.console .hstats__open svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.console .hstats__open:is(:hover, [aria-expanded="true"]) {
+  background: rgb(var(--rgb-blue) / 0.2);
+}
+.console .hstats__open:active {
+  background: rgb(var(--rgb-blue) / 0.28);
+}
+.console .hstats__open:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
+}
+.console .hstats__cap {
+  max-width: 9em;
+  overflow: hidden;
   transition:
     max-width 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    margin 0.35s cubic-bezier(0.16, 1, 0.3, 1),
     opacity 0.2s;
+}
+.console .navhub.is-searching .hstats__open {
+  gap: 0;
+  padding: 0 10px;
 }
 .console .navhub.is-searching .hstats__cap {
   max-width: 0;
-  margin: 0;
   opacity: 0;
 }
 @media (max-width: 760px) {
+  .console .hstats__open {
+    gap: 0;
+    margin-right: 0;
+    padding: 0 10px;
+  }
   .console .hstats__cap {
     display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .console .hstats__open,
   .console .hstats__cap {
     transition: none;
+  }
+}
+/* every chip spells its word out from 1601px, and with the button's that takes 835px */
+@media (min-width: 1601px) {
+  .console .navhub {
+    width: min(100%, 850px);
   }
 }
 /* "ทั้งหมด" keeps its word at every width: a bare number would not say what it counts. */
@@ -11254,11 +11247,15 @@ button.qcard:hover:not(.is-sel) {
   .console .hstats__cap {
     display: none;
   }
+  .console .hstats__open {
+    margin-right: 0;
+    padding: 0 10px;
+  }
   .console .hstats__lv {
     padding: 0 8px;
   }
   .console .nav .navhub .search {
-    min-width: 150px;
+    min-width: 122px;
   }
 }
 .console .nav .navhub .search input {
@@ -14426,7 +14423,7 @@ button.qcard:hover:not(.is-sel) {
   white-space: nowrap;
 }
 .console .evd .evd__head--v5 .evd__facts--inline .evd__link {
-  max-width: 104px;
+  max-width: 140px;
 }
 /* not enough room for one row: the facts take a second one, under the text */
 @container (max-width: 900px) {
@@ -14871,10 +14868,10 @@ button.qcard:hover:not(.is-sel) {
 .qcard__mag small {
   font-size: 11px;
 }
+/* no pulse ring and no halo on the list's discs, selected or not (user, 22 Dec 2026: "เอาเอฟเฟกต์กระเพื่อมที่ลิสต์
+   เหตุการณ์ออกทั้งหมด"); the selected one is told by its size and its card */
 .console .qcard.is-sel .qcard__mag {
-  box-shadow:
-    0 0 0 1.5px rgb(var(--rgb-navy) / 0.4),
-    0 0 0 5px color-mix(in srgb, var(--mag) 30%, transparent);
+  box-shadow: 0 0 0 1.5px rgb(var(--rgb-navy) / 0.4);
 }
 @media (max-width: 760px) {
   .qcards {
@@ -15031,7 +15028,7 @@ button.qcard:hover:not(.is-sel) {
   .console:has(#tool-panel) .ebrief,
   .console:not(:has(#tool-panel)) .ebrief {
     --eb-w2: max(560px, min(940px, calc(2 * var(--eb-half, 450px))));
-    left: max(var(--eb-lo), calc(var(--eb-axis, 50%) - var(--eb-w2) / 2));
+    left: max(var(--eb-lo), calc(var(--eb-at, var(--eb-axis, 50%)) - var(--eb-w2) / 2));
     width: var(--eb-w2);
   }
 }
@@ -15413,6 +15410,126 @@ button.qcard:hover:not(.is-sel) {
   white-space: nowrap;
 }
 
+/* the brief folds down to a strip on the screen's bottom edge (user, 22 Dec 2026: "ให้สามารถกดแล้วพับลงไปด้านล่างได้ ...
+   หาจุดที่มันเหมาะสมแล้วก็ใส่อนิเมตด้วย"). The box slides on `translate` alone, a drawer going down past the edge, so
+   nothing in it is laid out again, the entrance keeps `transform` to itself, and a press mid-way turns it round from
+   where it is. --eb-peek is its title row, measured in EventBrief. The pull tab stands on the top edge, in the
+   middle: clear of the ✕ on the corner, on the capsule's line, and it rides with the box. */
+.console .ebrief.ebrief {
+  --eb-gap: 24px;
+  translate: 0 0;
+  transition:
+    left 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    width 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    translate 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.console .ebrief.ebrief[data-folded] {
+  translate: 0 calc(100% + var(--eb-gap) - var(--eb-peek, 70px));
+  transition-duration: 0.45s, 0.45s, 0.42s;
+}
+.console .ebrief__fold {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 92px;
+  height: 26px;
+  margin-left: -46px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 12px 12px 0 0;
+  background: rgba(226, 234, 243, 0.96);
+  color: var(--c-navy);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+/* a taller target than the tab looks, upward and outward only: under it is the title row */
+.console .ebrief__fold::before {
+  content: "";
+  position: absolute;
+  inset: -10px -10px 0;
+}
+.console .ebrief__fold svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.6;
+  transition: rotate 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.console .ebrief[data-folded] .ebrief__fold svg {
+  rotate: 180deg;
+}
+.console .ebrief__fold:hover {
+  background: var(--c-navy);
+  color: var(--c-on-blue);
+}
+.console .ebrief__fold:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
+}
+/* what is past the edge fades as it goes and, once down, is out of the tab order and the accessibility tree */
+.console .ebrief :is(.ebrief__waves, .ebrief__ctl) {
+  transition:
+    opacity 0.3s ease-out,
+    visibility 0s;
+}
+.console .ebrief[data-folded] :is(.ebrief__waves, .ebrief__ctl) {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.2s ease-out 0.1s,
+    visibility 0s 0.42s;
+}
+.console .ebrief[data-folded] .ebrief__head {
+  cursor: pointer;
+}
+.console .ebrief[data-folded] .ebrief__head:hover h2 {
+  color: var(--c-blue);
+}
+/* where the actions wrap under the title they go down past the edge too */
+@container ebrief (max-width: 760px) {
+  .console .ebrief[data-folded] .ebrief__more {
+    visibility: hidden;
+    transition: visibility 0s 0.42s;
+  }
+}
+@media (max-width: 760px) {
+  .console .ebrief.ebrief {
+    --eb-gap: 10px;
+  }
+}
+/* where the event list stops above the brief it leaves room for the pull tab as well */
+@media (max-width: 1100px) {
+  .console:has(.ebrief) .lcol {
+    bottom: calc(24px + var(--brief-h, 300px) + 38px);
+  }
+}
+@media (max-width: 760px) {
+  .console:has(.ebrief) .lcol {
+    bottom: calc(10px + var(--brief-h, 300px) + 34px);
+  }
+}
+/* reduced motion: the box is simply there or not, and only its contents fade */
+.console .ebrief.ebrief.is-still,
+.console .ebrief.is-still .ebrief__fold svg {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .ebrief.ebrief,
+  .console .ebrief__fold svg {
+    transition: none;
+  }
+}
+
 /* spectrum lines in their own colours, and the list of every affected station under the chart (user,
    21 Dec 2026: "ทำไมเส้นมันเยอะจัง เขียนรายละเอียดข้างล่างด้วยว่ามีตัวไหนบ้าง"). A line under the pointer
    thickens and the others fade; the list is a grid of toggles: swatch, code, dam, distance and Sa 0.2 s */
@@ -15734,7 +15851,7 @@ button.qcard:hover:not(.is-sel) {
   --key: var(--rs-pga);
 }
 /* level: the glyph carries the shape, the word its colour (text tokens, 4.5:1) */
-.console .evd .evt__lv {
+.console :is(.evd, .insl) .evt__lv {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -15742,16 +15859,16 @@ button.qcard:hover:not(.is-sel) {
   font-weight: 700;
   white-space: nowrap;
 }
-.console .evd .evt__lv--normal {
+.console :is(.evd, .insl) .evt__lv--normal {
   color: var(--c-normal);
 }
-.console .evd .evt__lv--watch {
+.console :is(.evd, .insl) .evt__lv--watch {
   color: var(--c-watch);
 }
-.console .evd .evt__lv--alarm {
+.console :is(.evd, .insl) .evt__lv--alarm {
   color: var(--c-alarm);
 }
-.console .evd .evt__lv--offline {
+.console :is(.evd, .insl) .evt__lv--offline {
   color: var(--c-offline);
 }
 /* ICOLD radius: a blue ring for in, plain muted words for out */
@@ -16143,4 +16260,1042 @@ button.qcard:hover:not(.is-sel) {
 }
 .console .evd .evt:not(:has(.evt__name--code)) .evt__track {
   width: 40px;
+}
+
+/* ================================================================
+   The other RID dams (user, 22 Dec 2026): blue pins, their key and their tip
+   ================================================================ */
+/* under the heatmap's switch, only while it is on: which reading of each dam it takes */
+.console .heat-from {
+  margin: 12px 0 4px;
+}
+.console .heat-from > span {
+  display: block;
+  margin: 0 2px 6px;
+  color: var(--c-ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.console .heat-from > p {
+  margin: 7px 2px 0;
+  color: var(--c-ink-2);
+  font-size: 12.5px;
+}
+.console .rid-key {
+  margin: 8px 0 12px;
+}
+.console .rid-key__chips {
+  display: grid;
+  gap: 6px;
+}
+/* the size buttons of RID's Data Pooling site, its 3x3 grid only and none of its colours (user, 22 Dec 2026: "ในขนาด
+   ไม่ต้องเอาสีมาใส่"): every size takes the theme blue when on, as the other chips do */
+.console .rid-key__chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 14px 4px 5px;
+  border: 0;
+  border-radius: 20px;
+  background: rgb(var(--rgb-blue) / 0.13);
+  box-shadow: inset 0 0 0 1px rgb(var(--rgb-blue) / 0.45);
+  color: var(--c-ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, box-shadow 0.15s, color 0.15s;
+}
+.console .rid-key__chip small {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.console .rid-key__chip:hover {
+  background: rgb(var(--rgb-blue) / 0.2);
+}
+.console .rid-key__chip:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
+}
+.console .rid-key__disc {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--c-surface, #fff);
+}
+.console .rid-key__grid {
+  width: 18px;
+  height: 18px;
+  fill: rgb(var(--rgb-ink) / 0.18);
+}
+.console .rid-key__grid .is-on {
+  fill: var(--c-blue);
+}
+/* off: an empty outlined pill with a grey grid, so it never rests on colour alone */
+.console .rid-key__chip[aria-pressed="false"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--c-line-2);
+  color: var(--c-ink-2);
+  font-weight: 500;
+}
+.console .rid-key__chip[aria-pressed="false"]:hover {
+  background: rgb(var(--rgb-ink) / 0.06);
+}
+.console .rid-key__chip[aria-pressed="false"] .rid-key__disc {
+  background: rgb(var(--rgb-ink) / 0.08);
+}
+.console .rid-key__chip[aria-pressed="false"] .rid-key__grid {
+  fill: rgb(var(--rgb-ink) / 0.16);
+}
+.console .rid-key__chip[aria-pressed="false"] .is-on {
+  fill: var(--c-ink-3);
+}
+.mt__rid {
+  flex: none;
+  align-self: flex-start;
+  width: 12px;
+  height: 12px;
+  margin: 3px 2px 0;
+  border-radius: 50%;
+  background: #1f6fc0;
+}
+/* the level word on the dark tip: the light theme inks are too dark to read there, so it takes the fan label colours */
+.console[data-theme="dark"] .mt__lvtx--normal {
+  color: #7fdca2;
+}
+.console[data-theme="dark"] .mt__lvtx--watch {
+  color: #ffd84d;
+}
+.console[data-theme="dark"] .mt__lvtx--alarm {
+  color: #ff8a80;
+}
+/* the size grid on the dams' pins, named in the symbol key */
+.console .skey__sizes {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 10px 2px 0;
+  border-top: 1px solid var(--c-line-2);
+  list-style: none;
+  font-size: 13px;
+  color: var(--c-ink-2);
+}
+.console .skey__sizes li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* above an event brief the key gets a max-height (SymbolDock): its head stays, its body scrolls */
+.console .symdock {
+  display: flex;
+}
+.console .symdock__card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.console .symdock__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--rgb-ink) / 0.35) transparent;
+}
+.console #skey-sizes + .skey__sizes {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.console .skey__sizes .rid-key__grid {
+  fill: rgb(var(--rgb-ink) / 0.18);
+}
+.console .skey__sizes .is-on {
+  fill: var(--c-ink);
+}
+/* the dam with its dots: its image is 50x46 for the drop's 36x40 (COUNT_PAD in site-icons.ts), so it is drawn larger
+   and shifted to stand level with the blue drop under it */
+.console .symdock .skey__sw .sym--img.sym--large {
+  left: -8.5px;
+  top: -6px;
+  width: 61px;
+  max-width: none;
+}
+
+/* larger labels on the tool tiles (user, 22 Dec 2026: "ปรับดีไซน์ปุ่มให้มันใหญ่ขึ้นเห็นเทกซ์ได้ชัดเจน"): 15px (were 11.5)
+   in tiles as wide as before; แสดงผลแผนที่ takes two lines ("แสดงลงมา 2 บรรทัด ... ไม่ต้องออกข้าง") */
+@media (min-width: 761px) {
+  .console .rail-tools .rtile {
+    gap: 3px;
+    min-height: 72px;
+    padding: 7px 2px 6px;
+    color: var(--c-ink);
+    font-size: 15px;
+    line-height: 1.2;
+    white-space: normal;
+    word-break: keep-all;
+  }
+  .console .rail-tools .rtile[aria-pressed="true"] {
+    color: var(--c-on-blue);
+  }
+  .console .rail-tools .rtile svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (max-width: 760px) {
+  .console .rail-tools .rtile {
+    font-size: 12px;
+    white-space: normal;
+    word-break: keep-all;
+  }
+}
+
+/* ================================================================
+   The instrument list (user, 22 Dec 2026): a large modal opened from the navbar's รายการเครื่องวัด
+   ================================================================ */
+.console .insl {
+  width: min(1080px, calc(100vw - 48px));
+  max-width: none;
+  height: min(860px, calc(100dvh - 48px));
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  /* the ground and cards of the symbol key (user, 22 Dec 2026: "ใส่การ์ดแยกเลย์เอาต์เพิ่มตามธีมระบบ"): the pane's
+     blue-grey under a card for the filters and one for the table. Dark: console-dark.css */
+  --insl-card: var(--c-surface);
+  background: rgb(226 234 243);
+  box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.5);
+  color: var(--c-ink);
+}
+.console .insl[open] {
+  animation: panel-pop 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.console .insl::backdrop {
+  background: rgb(6 14 24 / 0.45);
+  animation: rm-fade 0.2s ease-out both;
+}
+.console .insl__box {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.console .insl__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px 12px;
+}
+.console .insl__card {
+  margin: 0 16px;
+  border: 1px solid #e3e8ee;
+  border-radius: 14px;
+  background: var(--insl-card);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.05);
+}
+/* over the table's card, which an open menu reaches down onto */
+.console .insl__card--filters {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 14px 16px 4px;
+}
+/* clips the rows and the scrollbar to its round corners */
+.console .insl__card--table {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 12px;
+  overflow: hidden;
+}
+/* one row of equal boxes from the title's edge to the close button's; a field added later takes one more column */
+.console .insl__filters {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1.35fr);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+}
+.console .insl__search {
+  position: relative;
+  display: block;
+}
+.console .insl__search svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 17px;
+  height: 17px;
+  translate: 0 -50%;
+  color: var(--c-blue);
+  pointer-events: none;
+}
+.console .insl__search input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px 0 37px;
+  border: 1px solid rgb(var(--rgb-ink) / 0.16);
+  border-radius: 10px;
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font: inherit;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.console .insl__search input::placeholder {
+  color: var(--c-ink-3);
+  opacity: 1;
+}
+.console .insl__search input:hover {
+  border-color: rgb(var(--rgb-blue) / 0.45);
+}
+.console .insl__search input:focus {
+  border-color: var(--c-blue);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--rgb-blue) / 0.14);
+}
+.console .insl .dd__btn {
+  width: 100%;
+  height: 42px;
+  background: var(--c-surface);
+  font-size: 14px;
+}
+.console .insl .dd__btn:focus-visible {
+  border-color: var(--c-blue);
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
+}
+.console .insl .dd__list {
+  min-width: max(100%, 200px);
+  /* the list ends inside the modal, which clips what leaves it */
+  max-height: min(320px, calc(100dvh - 240px));
+}
+/* set again: the shared .dd__list comes after its --end and puts every list on the left */
+.console .insl .dd__list--end {
+  right: 0;
+  left: auto;
+}
+.console .insl__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 40px;
+  color: var(--c-ink-2);
+  font-size: 14px;
+}
+.console .insl__bar p {
+  margin: 0;
+}
+.console .insl__clear {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--c-blue);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.console .insl__clear:hover {
+  background: var(--c-blue-soft);
+}
+.console .insl__clear:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
+}
+.console .insl__order {
+  display: none;
+}
+.console .insl__empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 64px 24px;
+  color: var(--c-ink-2);
+  font-size: 15px;
+}
+.console .insl__empty p {
+  margin: 0;
+}
+.console .insl__head h2 {
+  margin: 0;
+  color: var(--c-ink);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.console .insl__head p {
+  margin: 2px 0 0;
+  color: var(--c-ink-2);
+  font-size: 14px;
+}
+/* the detail pane's close disc, at a finger's size */
+.console .insl__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1.5px solid rgb(var(--rgb-navy) / 0.22);
+  border-radius: 50%;
+  background: var(--c-surface);
+  color: var(--c-navy);
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.console .insl__close svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.6;
+}
+.console .insl__close:hover {
+  border-color: var(--c-navy);
+  background: var(--c-navy);
+  color: var(--c-surface);
+}
+.console .insl__close:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
+}
+.console .insl__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* its room is kept when a filter leaves too few rows to scroll, so the columns do not shift */
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--rgb-ink) / 0.35) transparent;
+}
+.console .insl__scroll:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: -2px;
+}
+.console .insl__tbl {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  /* fixed, so the columns stand still while the filters change the rows */
+  table-layout: fixed;
+  font-size: 14px;
+}
+.console .insl__h--code {
+  width: 12%;
+}
+.console .insl__h--site {
+  width: 22%;
+}
+.console .insl__h--pos {
+  width: 18%;
+}
+.console .insl__h--prov {
+  width: 12%;
+}
+.console .insl__h--office {
+  width: 10%;
+}
+.console .insl__h--pga {
+  width: 14%;
+}
+/* the head is the sort button: the arrow of the sorted column is blue, the others wait in grey */
+.console .insl__tbl th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.console .insl__tbl th svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
+  opacity: 0.6;
+}
+.console .insl__tbl th[aria-sort] {
+  color: var(--c-blue);
+}
+.console .insl__tbl th[aria-sort] svg {
+  stroke-width: 2.6;
+  opacity: 1;
+}
+.console .insl__tbl th button:hover {
+  background: rgb(var(--rgb-blue) / 0.08);
+  color: var(--c-blue);
+}
+.console .insl__tbl th button:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: -1px;
+}
+/* over right-set figures the arrow leads, so the word ends where they do */
+.console .insl__tbl .insl__h--pga {
+  text-align: right;
+}
+.console .insl__h--pga button {
+  flex-direction: row-reverse;
+}
+.console .insl__tbl th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 4px 12px;
+  border-bottom: 1.5px solid rgb(var(--rgb-blue) / 0.22);
+  background: var(--insl-card);
+  color: var(--c-ink-3);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.console .insl__tbl td {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgb(var(--rgb-ink) / 0.07);
+  color: var(--c-ink-2);
+}
+.console .insl__tbl :is(th, td):first-child {
+  padding-left: 16px;
+}
+.console .insl__tbl :is(th, td):last-child {
+  padding-right: 16px;
+}
+.console .insl__tbl .r {
+  text-align: right;
+}
+.console .insl__tbl tbody tr {
+  cursor: pointer;
+}
+.console .insl__tbl tbody tr:hover td {
+  background: rgb(var(--rgb-blue) / 0.06);
+}
+.console .insl__code button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-blue);
+  font: inherit;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.console .insl__tbl tr:hover .insl__code button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.console .insl__code button:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--c-blue);
+  outline-offset: 3px;
+}
+.console .insl__tbl .insl__site {
+  color: var(--c-ink);
+  font-weight: 600;
+}
+.console .insl__tbl .insl__pga {
+  color: var(--c-ink);
+  white-space: nowrap;
+}
+.console .insl__tbl .insl__pga .muted {
+  color: var(--c-ink-3);
+}
+.console .insl__foot {
+  flex: none;
+  margin: 0;
+  padding: 10px 16px;
+  color: var(--c-ink-2);
+  font-size: 13px;
+}
+/* colour in small places only (user, 22 Dec 2026: "เพิ่มสีสันให้มากกว่านี้หน่อย โดยไม่ต้องใช้เป็นสีพื้นหลังใหญ่"):
+   the status colours stay the status's own (chip, count, PGA bar); blue marks what is pressed or picked and the
+   dams, teal the reservoirs, each beside its word */
+.console .insl {
+  --insl-water: #0b766c;
+}
+.console .insl__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--c-blue);
+  color: var(--c-surface);
+}
+.console .insl__mark svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2;
+}
+.console .insl__head > div {
+  flex: 1;
+  min-width: 0;
+}
+.console .insl__kind {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+.console .insl__head p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.console .insl__head p span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.console .insl__kind--dam {
+  color: var(--c-blue);
+}
+.console .insl__kind--water {
+  color: var(--insl-water);
+}
+.console .insl :is(.insl__site, .insl__pos) > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.console .insl__posg {
+  flex: none;
+  width: 20px;
+  height: 14px;
+  fill: none;
+  stroke: var(--c-ink-3);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.console .insl__posg .is-at {
+  stroke: var(--c-blue);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.console .insl td .evt__lv {
+  height: 24px;
+  margin: -2px 0;
+  padding: 0 9px 0 8px;
+  border-radius: 9999px;
+}
+.console .insl :is(td .evt__lv--normal, .insl__sum .evt__lv--normal[aria-pressed="true"]) {
+  background: var(--c-normal-soft);
+}
+.console .insl :is(td .evt__lv--watch, .insl__sum .evt__lv--watch[aria-pressed="true"]) {
+  background: var(--c-watch-soft);
+}
+.console .insl :is(td .evt__lv--alarm, .insl__sum .evt__lv--alarm[aria-pressed="true"]) {
+  background: var(--c-alarm-soft);
+}
+.console .insl :is(td .evt__lv--offline, .insl__sum .evt__lv--offline[aria-pressed="true"]) {
+  background: var(--c-offline-soft);
+}
+.console .insl__sum {
+  display: flex;
+  gap: 4px;
+  margin: 0 -10px 0 auto;
+}
+.console .insl__sum button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9999px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.console .insl__sum button b {
+  font-size: 14px;
+  font-weight: 800;
+}
+.console .insl__sum button:hover {
+  background: rgb(var(--rgb-ink) / 0.06);
+}
+.console .insl__sum button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.console .insl__sum button:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
+}
+/* the event detail's PGA bar: its length is the reading on a log scale, its tick the 0.02 g watch line */
+.console .insl .evt__pga {
+  gap: 8px;
+  vertical-align: middle;
+}
+.console .insl .evt__pga b {
+  min-width: 58px;
+  font-weight: 700;
+}
+.console .insl .evt__track {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 6px;
+  border-radius: 9999px;
+  overflow: visible;
+  background: rgb(var(--rgb-ink) / 0.1);
+}
+.console .insl .evt__bar {
+  border-radius: 9999px;
+}
+.console .insl .evt__tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1.5px;
+  margin-left: -0.75px;
+  border-radius: 2px;
+  background: var(--c-ink-2);
+}
+/* a filter in use and the sorted column stand out from the idle ones */
+.console .insl .dd[data-on] .dd__btn {
+  border-color: var(--c-blue);
+  background: var(--c-blue-soft);
+}
+.console .insl .dd[data-on] .dd__label {
+  color: var(--c-ink-2);
+}
+.console .insl__tbl th[aria-sort] button {
+  background: var(--c-blue-soft);
+  font-weight: 700;
+}
+/* narrower than the seven columns: the office and the bars go, and each column takes the width of its words */
+@media (max-width: 1000px) {
+  .console .insl__tbl :is(.insl__h--office, .insl__office) {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .console .insl .evt__track {
+    display: none;
+  }
+  .console .insl .evt__pga b {
+    min-width: 0;
+  }
+  .console .insl__tbl {
+    table-layout: auto;
+  }
+  .console .insl__tbl th[class] {
+    width: auto;
+  }
+  .console .insl__tbl :is(th, td) {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+  .console .insl__tbl th button {
+    margin: 0 -6px;
+    padding: 0 6px;
+  }
+}
+/* the words already say crest or base; the drawing gives its room to them */
+@media (min-width: 761px) and (max-width: 860px) {
+  .console .insl__posg {
+    display: none;
+  }
+}
+/* phones: a sheet from the bottom edge; each row is the code and the level over the dam, with the position,
+   province and reading under it */
+@media (max-width: 760px) {
+  .console .insl {
+    width: 100%;
+    height: 92dvh;
+    margin: auto 0 0;
+    border-radius: 16px 16px 0 0;
+  }
+  .console .insl__head {
+    padding: 10px 12px;
+  }
+  .console .insl__head {
+    gap: 10px;
+  }
+  /* the status menu and each row's chip say it on phones */
+  .console .insl__sum {
+    display: none;
+  }
+  .console .insl .evt__pga b {
+    min-width: 0;
+  }
+  .console .insl__head p {
+    gap: 0 10px;
+    font-size: 13px;
+  }
+  /* thin margins, so card in sheet costs the rows little width */
+  .console .insl__card {
+    margin: 0 8px;
+  }
+  .console .insl__card--filters {
+    padding: 10px 10px 0;
+  }
+  .console .insl__card--table {
+    margin-top: 8px;
+  }
+  /* the search over two even columns */
+  .console .insl__filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+    gap: 8px;
+  }
+  .console .insl__search {
+    grid-column: 1 / -1;
+  }
+  .console :is(.insl__search input, .insl .dd__btn) {
+    height: 44px;
+  }
+  /* 16px, or iOS zooms the page when the field takes focus */
+  .console .insl__search input {
+    font-size: 16px;
+  }
+  .console .insl__bar {
+    flex-wrap: wrap;
+    min-height: 52px;
+    padding: 8px 0;
+  }
+  .console .insl__clear {
+    height: 44px;
+    margin: 0 -10px;
+    white-space: nowrap;
+  }
+  /* the count, the clear button and the order share one line */
+  .console .insl__unit {
+    display: none;
+  }
+  .console .insl__order {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .console .insl__order .dd__label {
+    display: none;
+  }
+  .console .insl__order > button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid rgb(var(--rgb-ink) / 0.16);
+    border-radius: 10px;
+    background: var(--c-surface);
+    color: var(--c-blue);
+  }
+  .console .insl__order > button svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 2.4;
+  }
+  .console .insl__order > button:focus-visible {
+    outline: 2px solid var(--c-blue);
+    outline-offset: 1px;
+  }
+  .console .insl__tbl,
+  .console .insl__tbl tbody {
+    display: block;
+  }
+  .console .insl__tbl thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .console .insl__tbl tbody tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "code code code lv"
+      "site site site site"
+      "pos prov . pga";
+    gap: 2px 8px;
+    padding: 12px;
+    border-bottom: 1px solid rgb(var(--rgb-ink) / 0.09);
+  }
+  .console .insl__tbl tbody tr:hover {
+    background: rgb(var(--rgb-blue) / 0.06);
+  }
+  .console .insl__tbl tbody td:nth-child(n),
+  .console .insl__tbl tbody tr:hover td:nth-child(n) {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .console .insl__code {
+    grid-area: code;
+  }
+  .console .insl__lv {
+    grid-area: lv;
+    justify-self: end;
+  }
+  .console .insl__site {
+    grid-area: site;
+    font-size: 15px;
+  }
+  .console .insl__pos {
+    grid-area: pos;
+  }
+  .console .insl__prov {
+    grid-area: prov;
+  }
+  .console .insl__prov::before {
+    content: "จ.";
+  }
+  .console .insl__pga {
+    grid-area: pga;
+  }
+  .console .insl__foot {
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .insl[open] {
+    animation: rm-fade 0.25s ease-out both !important;
+  }
+}
+
+/* ================================================================
+   The event detail's two tables on phones (22 Dec 2026): wider than the screen, their last columns, the level among
+   them, could not be reached. Each row is one card: the name and the level, the PGA under them, then the other
+   figures, each with its column's word (data-l). Wider screens keep the table.
+   ================================================================ */
+@media (max-width: 760px) {
+  .console .evd .evt--stack,
+  .console .evd .evt--stack tbody {
+    display: block;
+  }
+  .console .evd .evt--stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .console .evd .evt--stack tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      "name name lv"
+      "pga pga pga"
+      "a b c"
+      "d e e";
+    column-gap: 10px;
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--c-line);
+    border-radius: 10px;
+    background: rgb(var(--rgb-ink) / 0.02);
+  }
+  .console .evd .evt--stack tbody tr:hover {
+    border-color: rgb(var(--rgb-blue) / 0.3);
+    background: rgb(var(--rgb-blue) / 0.045);
+  }
+  .console .evd .evt--stack tbody tr td[data-k]:nth-child(n) {
+    display: block;
+    max-width: none;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    text-align: left;
+    white-space: normal;
+  }
+  .console .evd .evt--stack tbody tr td[data-l]:nth-child(n) {
+    margin-top: 8px;
+  }
+  .console .evd .evt--stack td[data-l]::before {
+    content: attr(data-l);
+    display: block;
+    color: var(--c-ink-3);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+  .console .evd .evt--stack td[data-k="name"] {
+    grid-area: name;
+  }
+  .console .evd .evt--stack td[data-k="name"] .evt__name {
+    margin-left: 0;
+  }
+  .console .evd .evt--stack tbody tr td[data-k="lv"]:nth-child(n) {
+    grid-area: lv;
+    padding-top: 3px;
+    text-align: right;
+  }
+  .console .evd .evt--stack tbody tr td[data-k="pga"]:nth-child(n) {
+    display: flex;
+    flex-wrap: wrap;
+    grid-area: pga;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 12px;
+    padding: 6px 0;
+    border-block: 1px solid var(--c-line);
+  }
+  .console .evd .evt--stack td[data-k="pga"] small {
+    margin: 0;
+  }
+  .console .evd .evt--stack td[data-k="pga"] .evt__track {
+    width: 72px;
+  }
+  .console .evd .evt--stack td[data-k="a"] {
+    grid-area: a;
+  }
+  .console .evd .evt--stack td[data-k="b"] {
+    grid-area: b;
+  }
+  .console .evd .evt--stack td[data-k="c"] {
+    grid-area: c;
+  }
+  .console .evd .evt--stack td[data-k="d"] {
+    grid-area: d;
+  }
+  .console .evd .evt--stack td[data-k="e"] {
+    grid-area: e;
+  }
+  .console .evd .evt--stack td[data-k="d"] small {
+    margin-left: 6px;
+  }
+  /* the dams: distance, radius, inside it or not; then the stations' count beside its code needs two of the three */
+  .console .evd .evt--stack:not(:has(.evt__name--code)) tbody tr {
+    grid-template-areas:
+      "name name lv"
+      "pga pga pga"
+      "a b c"
+      "d d e";
+  }
 }
