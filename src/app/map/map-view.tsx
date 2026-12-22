@@ -394,54 +394,48 @@ const SHAKE_BOX = (() => {
 })();
 const SHAKE_CORNERS: Corners = [[SHAKE_BOX.w, SHAKE_BOX.n], [SHAKE_BOX.e, SHAKE_BOX.n], [SHAKE_BOX.e, SHAKE_BOX.s], [SHAKE_BOX.w, SHAKE_BOX.s]];
 const SHAKE_W = 1100; // px of the image, about 0.8 km each: the outline's sharpness
-const SHAKE_CELL = 5; // px per computed cell, about 4 km: the colour is smooth, so it is computed coarse
-const SHAKE_SOFT_KM = 15; // rounds the surface off at each dam, which would otherwise come to a point
+const SHAKE_CELL = 8; // px per computed cell, about 6 km: the colour is smooth, so it is computed coarse
+const SHAKE_NEAR_KM = 60; // a dam's own circle: at this distance 37% of it is left over the colour around
+const SHAKE_WIDE_KM = 160; // the colour around: a loose mean of the dams about this near
 const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
 const BLANK_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
-const SHAKE_RGB = SHAKE_STOPS.map(([v, c, a]) => {
+const SHAKE_RGB = SHAKE_STOPS.map(([v, c]) => {
   const n = parseInt(c.slice(1), 16);
-  return [Math.log10(v), (n >> 16) & 255, (n >> 8) & 255, n & 255, a * 255] as const;
+  return [Math.log10(v), (n >> 16) & 255, (n >> 8) & 255, n & 255] as const;
 });
-/** Colour of a log10 PGA. Below the first stop (not felt) it stays that stop's faint green. */
-function shakeRgba(v: number): readonly number[] {
-  if (v <= SHAKE_RGB[0][0]) return SHAKE_RGB[0].slice(1);
-  for (let i = 1; i < SHAKE_RGB.length; i++) {
-    const a = SHAKE_RGB[i - 1], b = SHAKE_RGB[i];
-    if (v <= b[0]) {
-      const t = (v - a[0]) / (b[0] - a[0]);
-      return [1, 2, 3, 4].map((k) => a[k] + (b[k] - a[k]) * t);
-    }
-  }
-  return SHAKE_RGB[SHAKE_RGB.length - 1].slice(1);
+/** Colour of a log10 PGA, opaque: one strength over the whole country. */
+function shakeRgba(v: number): number[] {
+  const i = SHAKE_RGB.findIndex((s) => v <= s[0]);
+  if (i < 1) return [...SHAKE_RGB[i ? SHAKE_RGB.length - 1 : 0].slice(1), 255];
+  const a = SHAKE_RGB[i - 1], b = SHAKE_RGB[i], t = (v - a[0]) / (b[0] - a[0]);
+  return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, 255];
 }
-const kmXY = (lng: number, lat: number) => [lng * 111.2 * Math.cos((lat * Math.PI) / 180), lat * 111.2] as const;
-/** log10 PGA anywhere, from the dams': a radial basis fit (multiquadric) that passes through every dam's own
- *  value. Inverse distance was not used: it draws a ring around each dam. Held within the dams' lowest and
- *  highest, so no place ever reads worse than the worst measured. */
+/** log10 PGA along one parallel, from the dams'. Two steps, each a weighted mean, so nowhere reads above the
+ *  dams around it: a loose mean of the dams nearby, falling to the not-felt line far from all of them, then on
+ *  top each dam's own circle, k = exp(-(r / SHAKE_NEAR_KM)²) of the way to its value (weight k / (1 - k), endless at
+ *  the dam: every dam keeps exactly its own). A high dam fades alike on every side; nothing is carried on past it. */
 function shakeSurface(dams: { lng: number; lat: number; pga: number }[]) {
-  const pts = dams.map((d) => ({ xy: kmXY(d.lng, d.lat), v: Math.log10(d.pga) }));
-  const n = pts.length;
-  const phi = (dx: number, dy: number) => Math.sqrt(dx * dx + dy * dy + SHAKE_SOFT_KM * SHAKE_SOFT_KM);
-  // [phi 1; 1 0] [weights; mean] = [values; 0], by elimination with pivoting
-  const m = pts.map((p, i) => [...pts.map((q) => phi(p.xy[0] - q.xy[0], p.xy[1] - q.xy[1])), 1, pts[i].v]);
-  m.push([...pts.map(() => 1), 0, 0]);
-  for (let c = 0; c <= n; c++) {
-    let top = c;
-    for (let r = c + 1; r <= n; r++) if (Math.abs(m[r][c]) > Math.abs(m[top][c])) top = r;
-    [m[c], m[top]] = [m[top], m[c]];
-    for (let r = 0; r <= n; r++) {
-      if (r === c) continue;
-      const f = m[r][c] / m[c][c];
-      if (f) for (let k = c; k <= n + 1; k++) m[r][k] -= f * m[c][k];
-    }
-  }
-  const k = m.map((row, i) => row[n + 1] / row[i]);
-  const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v));
-  return (lng: number, lat: number) => {
-    const [x, y] = kmXY(lng, lat);
-    let v = k[n];
-    for (let i = 0; i < n; i++) v += k[i] * phi(x - pts[i].xy[0], y - pts[i].xy[1]);
-    return Math.max(lo, Math.min(hi, v));
+  const floor = SHAKE_RGB[0][0];
+  const pts = dams.map((d) => ({ ...d, v: Math.max(floor, Math.log10(d.pga)) }));
+  return (lat: number) => {
+    // true km from each dam, east and north of it, so a circle is a circle on the map
+    const row = pts.map((p) => ({ lng: p.lng, v: p.v, kx: 111.2 * Math.cos(((lat + p.lat) * Math.PI) / 360), y2: ((lat - p.lat) * 111.2) ** 2 }));
+    return (lng: number) => {
+      let wide = floor * 0.15, ww = 0.15, near = 0, nw = 0;
+      for (const p of row) {
+        const r2 = ((lng - p.lng) * p.kx) ** 2 + p.y2;
+        const g = Math.exp(-r2 / SHAKE_WIDE_KM ** 2);
+        wide += g * p.v;
+        ww += g;
+        const t = r2 / SHAKE_NEAR_KM ** 2;
+        if (t < 1e-6) return p.v;
+        if (t > 12) continue;
+        const k = 1 / (Math.exp(t) - 1);
+        near += k * p.v;
+        nw += k;
+      }
+      return (near + wide / ww) / (nw + 1);
+    };
   };
 }
 const shakeUrls = new Map<string, Promise<string>>(); // one image per event, kept: going back to an event is instant
@@ -463,9 +457,9 @@ function shakeImage(q: Quake): Promise<string> {
   const fg = field.getContext("2d")!;
   const img = fg.createImageData(field.width, field.height);
   for (let y = 0; y < field.height; y++) {
-    const lat = (Math.atan(Math.sinh(y0 - (((y + 0.5) * SHAKE_CELL) / H) * (y0 - y1))) * 180) / Math.PI;
+    const row = at((Math.atan(Math.sinh(y0 - (((y + 0.5) * SHAKE_CELL) / H) * (y0 - y1))) * 180) / Math.PI);
     for (let x = 0; x < field.width; x++)
-      img.data.set(shakeRgba(at(w + (((x + 0.5) * SHAKE_CELL) / W) * (e - w), lat)), (y * field.width + x) * 4);
+      img.data.set(shakeRgba(row(w + (((x + 0.5) * SHAKE_CELL) / W) * (e - w))), (y * field.width + x) * 4);
   }
   fg.putImageData(img, 0, 0);
   const out = document.createElement("canvas");
@@ -1192,7 +1186,7 @@ export function MapView(props: {
       map.addLayer({ id: "faults-casing", type: "line", source: "faults", layout: faultLine, paint: { "line-color": p.faultCasing, "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2, 9, 5.2], "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.35, 8, 0.8] } });
       map.addLayer({ id: "faults", type: "line", source: "faults", layout: faultLine, paint: { "line-color": faultColour(latest.current.theme), "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.9, 9, 2.8], "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.5, 8, 1] } });
       map.addLayer({ id: "faults-hit", type: "line", source: "faults", paint: { "line-color": "#000", "line-width": 8, "line-opacity": 0 } });
-      map.addLayer({ id: "icold-fill", type: "fill", source: "icold", paint: { "fill-color": p.icold, "fill-opacity": 0.1 } });
+      map.addLayer({ id: "icold-fill", type: "fill", source: "icold", paint: { "fill-color": p.icold, "fill-opacity": 0.1 } }, "shake"); // under the shaking colours, or its blue tints half a dam's circle
       map.addLayer({ id: "icold-line", type: "line", source: "icold", paint: { "line-color": p.icold, "line-width": 1.4, "line-opacity": 0.6 } });
       map.addLayer({
         id: "columns",

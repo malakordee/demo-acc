@@ -558,17 +558,18 @@ export const LEVEL_FILL: Record<Level, string> = {
 };
 
 /**
- * Shaking surface: estimated PGA (g) on a log scale, [value, colour, alpha].
- * Below 0.0017 g (USGS ShakeMap "not felt") it stays the faintest green, so the colour covers all of
- * Thailand (22 Dec 2026; until then nothing was painted there); yellow lands on the ICOLD watch line (0.02 g)
- * and red on the alarm line (0.2 g), so the surface reads with the same thresholds as the stations.
+ * Shaking surface: PGA (g) on a log scale, [value, colour]. Low to high it runs blue, light blue, green, yellow,
+ * orange, red, the order USGS ShakeMap reads in (user, 22 Dec 2026: "ให้เขียวไปถึงฟ้าเลย"); the values are our own.
+ * Yellow lands on the ICOLD watch line (0.02 g) and red on the alarm line (0.2 g), as on the pins. From 0.0017 g
+ * ("not felt") down it stays blue.
  */
-export const SHAKE_STOPS: [number, string, number][] = [
-  [0.0017, "#6cc46a", 0.22],
-  [0.006, "#6cc46a", 0.55],
-  [0.02, "#f0d23a", 1],
-  [0.07, "#f08a2c", 1],
-  [0.2, "#d6302a", 1],
+export const SHAKE_STOPS: [number, string][] = [
+  [0.0017, "#5f8ff0"],
+  [0.0035, "#3db8e8"],
+  [0.008, "#4fc274"],
+  [0.02, "#f0d23a"],
+  [0.07, "#f08a2c"],
+  [0.2, "#d6302a"],
 ];
 /** Legend domain (log scale) and its labelled ticks. */
 export const SHAKE_DOMAIN: [number, number] = [0.0017, 0.3];

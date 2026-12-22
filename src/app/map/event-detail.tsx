@@ -1658,23 +1658,18 @@ function SpecChart({ felt, weak, def }: { felt: StationRecord[]; weak: StationRe
 }
 
 /** Colour of a value on the shaking scale the map's heatmap uses (same ICOLD lines). */
-const NOT_FELT = [238, 242, 246];
 function hex(c: string) {
   return [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 }
 function shakeColor(g: number) {
   const st = SHAKE_STOPS;
   const L = Math.log10;
-  if (g <= st[0][0]) return `rgb(${NOT_FELT.join(",")})`;
+  if (g <= st[0][0]) return st[0][1];
   let i = st.findIndex((x) => x[0] >= g);
   if (i < 0) i = st.length - 1;
-  const [v0, c0, a0] = st[Math.max(0, i - 1)];
-  const [v1, c1, a1] = st[i];
-  const k = v1 === v0 ? 1 : Math.min(1, Math.max(0, (L(g) - L(v0)) / (L(v1) - L(v0))));
-  const a = a0 + (a1 - a0) * k;
-  const rgb = hex(c0).map((x, j) => x + (hex(c1)[j] - x) * k);
-  // alpha laid over the not-felt grey, so weak shaking reads as a pale green
-  return `rgb(${rgb.map((x, j) => Math.round(NOT_FELT[j] + (x - NOT_FELT[j]) * a)).join(",")})`;
+  const [v0, c0] = st[i - 1], [v1, c1] = st[i];
+  const k = Math.min(1, (L(g) - L(v0)) / (L(v1) - L(v0)));
+  return `rgb(${hex(c0).map((x, j) => Math.round(x + (hex(c1)[j] - x) * k)).join(",")})`;
 }
 
 /** Period ranges shaded behind the spectrum. */
@@ -1858,7 +1853,7 @@ function LogChart({
               ระดับ
             </text>
             <text className="lchart__axis" x={(m.l + W - m.r) / 2} y={H - 8} textAnchor="middle">
-              คาบ (วินาที) · แถบสีตามมาตรแรงสั่นเดียวกับแผนที่: เขียว รู้สึกได้ · เหลือง 0.02 g · ส้ม · แดง 0.2 g
+              คาบ (วินาที) · แถบสีตามมาตรแรงสั่นเดียวกับแผนที่: น้ำเงิน ไม่รู้สึก · เขียว 0.008 g · เหลือง 0.02 g · ส้ม · แดง 0.2 g
             </text>
           </>
         ) : (

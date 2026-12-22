@@ -922,9 +922,9 @@ const shakePos = (g: number) => {
   const [lo, hi] = SHAKE_DOMAIN.map(Math.log10);
   return ((Math.log10(g) - lo) / (hi - lo)) * 100;
 };
-const SHAKE_GRADIENT = `linear-gradient(90deg, ${SHAKE_STOPS.map(([v, c, a]) => `color-mix(in srgb, ${c} ${Math.round(a * 100)}%, transparent) ${shakePos(v).toFixed(1)}%`).join(", ")})`;
+const SHAKE_GRADIENT = `linear-gradient(90deg, ${SHAKE_STOPS.map(([v, c]) => `${c} ${shakePos(v).toFixed(1)}%`).join(", ")})`;
 
-/** Colour key of the shaking surface (log scale, 0.0017–0.3 g; below that, its faintest green). */
+/** Colour key of the shaking surface (log scale, 0.0017–0.3 g; below that, blue). */
 function ShakeKey() {
   return (
     <figure className="shake-key">
@@ -947,7 +947,7 @@ function ShakeKey() {
       <figcaption>
         ความเร่งสูงสุดของพื้นดิน (g) จากเหตุการณ์ที่เลือก
         สีระหว่างเขื่อนเป็นค่าประมาณจาก PGA ที่เขื่อนที่มีเครื่องวัด
-        เขียวจางสุดคือต่ำกว่า 0.0017 g (ไม่รู้สึก) · แสดงเฉพาะในประเทศไทย · ค่าจำลอง
+        น้ำเงินคือไม่เกิน 0.0017 g (ไม่รู้สึก) · แสดงเฉพาะในประเทศไทย · ค่าจำลอง
       </figcaption>
     </figure>
   );
