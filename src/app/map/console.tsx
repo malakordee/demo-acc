@@ -1258,13 +1258,13 @@ function SizeGrid({ side }: { side: number }) {
   );
 }
 /** Size filter: three pills after RID's Data Pooling site (user, 22 Dec 2026, a picture of its size buttons), each
- *  switching its size off and on. Their colours name the size here only; on the map the same grid sits on a blue drop. */
+ *  switching its size off and on. The grid alone names the size, in no colour of its own (user: "ไม่ต้องเอาสีมาใส่"). */
 function RidKey({ hidden, onToggle }: { hidden: number[]; onToggle(size: number): void }) {
   return (
     <div className="rid-key" role="group" aria-label="กรองเขื่อนตามขนาด">
       <div className="rid-key__chips">
         {RID_SIZES.map(([size, name, n, side]) => (
-          <button key={size} type="button" className="rid-key__chip" data-size={size} aria-pressed={!hidden.includes(size)} onClick={() => onToggle(size)}>
+          <button key={size} type="button" className="rid-key__chip" aria-pressed={!hidden.includes(size)} onClick={() => onToggle(size)}>
             <span className="rid-key__disc">
               <SizeGrid side={side} />
             </span>
