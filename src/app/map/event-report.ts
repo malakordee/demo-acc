@@ -82,7 +82,7 @@ const clock = (t: number) => `${fmtClock.format(t)} น.`;
 function reportNo(q: Quake) {
   const d = new Date(q.time + 7 * 3600_000);
   const p = (n: number) => String(n).padStart(2, "0");
-  return `EWIM ${d.getUTCFullYear() + 543}/${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
+  return `${d.getUTCFullYear() + 543}/${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
 }
 
 /** everything both files say, worded once */
@@ -482,7 +482,7 @@ figcaption b{color:#111827}
 </style></head><body>
 <img class="banner" src="${logo}" alt="123 ปี กรมชลประทาน">
 <header class="lh">
-<div class="sys"><b>กรมชลประทาน</b>ระบบฐานข้อมูลและการเตือนภัยแผ่นดินไหว<br>สำหรับงานด้านความปลอดภัยเขื่อน (EWIM)</div>
+<div class="sys"><b>กรมชลประทาน</b>ระบบฐานข้อมูลและการเตือนภัยแผ่นดินไหว<br>สำหรับงานด้านความปลอดภัยเขื่อน</div>
 <div class="meta">รายงานเลขที่ <b>${esc(f.no)}</b><br>ออกรายงาน ${esc(longDate(DEMO_NOW))}<br>เวลา ${esc(clock(DEMO_NOW))}</div>
 </header>
 <div class="rule2"></div>
@@ -643,7 +643,7 @@ export async function exportWord(m: ReportModel) {
           cell(
             [
               para([run("กรมชลประทาน", { bold: true, size: 12.5, color: NAVY })], { after: 0 }),
-              para([run("ระบบฐานข้อมูลและการเตือนภัยแผ่นดินไหว สำหรับงานด้านความปลอดภัยเขื่อน (EWIM)", { size: 9, color: "374151" })], { after: 0 }),
+              para([run("ระบบฐานข้อมูลและการเตือนภัยแผ่นดินไหว สำหรับงานด้านความปลอดภัยเขื่อน", { size: 9, color: "374151" })], { after: 0 }),
             ],
             { width: 64 },
           ),
@@ -681,7 +681,7 @@ export async function exportWord(m: ReportModel) {
   });
 
   const doc = new d.Document({
-    creator: "EWIM",
+    creator: "กรมชลประทาน",
     title: `รายงานเหตุการณ์แผ่นดินไหว ${f.no}`,
     styles: { default: { document: { run: { font: { ascii: FONT, hAnsi: FONT, cs: FONT, eastAsia: FONT }, size: 21, sizeComplexScript: 21 } } } },
     sections: [
