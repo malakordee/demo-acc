@@ -276,7 +276,7 @@ The photo settles from scale 1.07 with blur and dimming over 2.4s. Content block
 - **Zoom buttons:** 300ms.
 - **North:** returns to bearing 0 and pitch 0 over 800ms.
 - **Home:** frames Thailand at 45° / −8° over 1600ms.
-- **Choosing an event:** frames its ICOLD circle nearly from above, at pitch 18° and bearing 0° (user, 22 Dec 2026), over 1600ms, maximum zoom 10.
+- **Choosing an event:** frames its ICOLD circle nearly from above, at pitch 18° and bearing 0° (user, 22 Dec 2026), on the capsule and brief's line rather than the middle of the map right of the list, over 1600ms, maximum zoom 10.
 - **Choosing a dam:** flies to zoom 12, pitch 62°, bearing −18° over 1800ms.
 - **Framing:** every camera move is padded by the panes on screen, so the subject never lands under a pane.
 - **Reduced motion:** every move jumps.

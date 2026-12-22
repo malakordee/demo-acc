@@ -926,6 +926,16 @@ function quakeFrame(q: Quake): [[number, number], [number, number]] {
   return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
 }
 const mapPad = (p: Pad, c: HTMLElement): Pad => (c.clientWidth > p.left + p.right + 120 && c.clientHeight > p.top + p.bottom + 120 ? p : { top: 0, left: 0, right: 0, bottom: 0 });
+/** Puts a picked event on the same line as the navbar capsule and the brief under it, not in the middle of the map right
+ *  of the event list (user, 22 Dec 2026: "แผนที่มันไปทางขวามากไป"). A pane on the right already brings it that far left; with
+ *  the full detail open the event stays in the map that is left beside it. */
+function quakeCamera(map: MLMap, q: Quake) {
+  const w = map.getContainer().clientWidth;
+  const { left = 0, right = 0 } = map.getPadding();
+  const dx = left > w / 2 ? 0 : Math.min(0, w / 2 + 40 - (left + w - right) / 2);
+  // not fitBounds, which would apply the offset twice
+  return { ...map.cameraForBounds(quakeFrame(q), { padding: 40, maxZoom: 10, offset: [dx, 0], ...QUAKE_CAM }), ...QUAKE_CAM };
+}
 /**
  * The opening view, and where "มุมมองรวมประเทศไทย" and closing an event return to: Thailand fitted to the
  * open map at no tilt, then tilted, with the country's centre on the navbar capsule's line (40px right of the
@@ -1995,7 +2005,7 @@ export function MapView(props: {
         },
         frameQuake: (q) => {
           map.setPadding(mapPad(latest.current.padding, map.getContainer()));
-          map.fitBounds(quakeFrame(q), { padding: 40, ...QUAKE_CAM, duration: latest.current.reducedMotion ? 0 : 1200, maxZoom: 10 });
+          map.easeTo({ ...quakeCamera(map, q), duration: latest.current.reducedMotion ? 0 : 1200 });
         },
       });
       setReady(true);
@@ -2282,7 +2292,7 @@ export function MapView(props: {
       // the event brief opens in the same render: take its padding now, before the fit, or the fit used
       // the old bottom and the later still-ground padding change left the epicentre low (user, 15 Dec 2026)
       map.setPadding(mapPad(latest.current.padding, map.getContainer()));
-      map.fitBounds(quakeFrame(q), { padding: 40, ...QUAKE_CAM, duration: reducedMotion ? 0 : 1600, maxZoom: 10 });
+      map.easeTo({ ...quakeCamera(map, q), duration: reducedMotion ? 0 : 1600 });
     }
     if (reducedMotion || R === 0) {
       src.setData(ring(R));
