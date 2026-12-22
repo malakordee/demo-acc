@@ -628,19 +628,13 @@
   fill-opacity: 0.44;
 }
 
-/* event detail tables v2: the axis colours step lighter on the navy card, as in the dam pane, and the
-   sort switch keeps its outline (the filled-controls rule above would fill it) */
+/* event detail tables v2: the axis colours step lighter on the navy card, as in the dam pane */
 .console[data-theme="dark"] .evd {
   --ax-n: #4fd1c1;
   --ax-e: #b794f6;
 }
 .console[data-theme="dark"] .evd .evt tbody tr:hover td {
   background: rgb(255 255 255 / 0.05);
-}
-.console[data-theme="dark"] .evd .evd__seg--sort button[aria-checked="true"],
-.console[data-theme="dark"] .evd .evd__seg--sort button[aria-checked="true"]:hover {
-  background: none;
-  color: var(--c-blue);
 }
 /* table name highlight: the lighter amber on the navy card, a touch stronger so it shows */
 .console[data-theme="dark"] .evd .evt__name {

@@ -606,7 +606,8 @@ function StationTable({
   def: PgaDef;
   onSelectSite(id: string): void;
 }) {
-  const [sort, setSort] = useState<"dist" | "pga">("dist");
+  // strongest first by default (user, 22 Dec 2026)
+  const [sort, setSort] = useState<"dist" | "pga">("pga");
   const rows = useMemo(
     () => (sort === "dist" ? recs : [...recs].sort((a, b) => pgaOf(b, def) - pgaOf(a, def))),
     [recs, sort, def],
@@ -618,7 +619,8 @@ function StationTable({
         <p className="num">
           {weak > 0 && `สัญญาณอ่อน ${weak} · `}X = ตะวันออก (E), Y = เหนือ (N), Z = แนวดิ่ง · หน่วย g ทศนิยม 5 ตำแหน่ง
         </p>
-        <div className="evd__seg evd__seg--sort" role="radiogroup" aria-label="เรียงตาม">
+        {/* the same segmented control as the แกน switch on the wave tab, so it reads as a choice (user, 22 Dec 2026) */}
+        <div className="evd__seg" role="radiogroup" aria-label="เรียงตาม">
           <button role="radio" aria-checked={sort === "dist"} onClick={() => setSort("dist")}>
             ใกล้สุดก่อน
           </button>
