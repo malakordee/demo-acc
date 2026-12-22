@@ -1109,8 +1109,8 @@ function ToolPanel(props: {
                     </div>
                     <p className="num">
                       {layers.heatFrom === "base"
-                        ? `ใช้ ${HEAT_DAMS.base} จาก ${DAM_COUNT} เขื่อน เฉพาะที่มีเครื่องที่ฐานและมีข้อมูล`
-                        : `ใช้ ${HEAT_DAMS.max} จาก ${DAM_COUNT} เขื่อน ค่าสูงสุดของแต่ละเขื่อน`}
+                        ? `ค่าที่ฐาน ${HEAT_DAMS.base} เขื่อน อีก ${HEAT_DAMS.all - HEAT_DAMS.base} เขื่อนไม่มีข้อมูลที่ฐาน ใช้ค่าสูงสุดแทน`
+                        : `ค่าสูงสุดของแต่ละเขื่อน ${HEAT_DAMS.all} เขื่อน`}
                     </p>
                   </div>
                   <ShakeKey />
@@ -3826,7 +3826,6 @@ function SymbolKey() {
           <span className="skey__two">
             <b>มีเครื่องวัด</b>
             <span className="skey__dim">1 จุด = 1 เครื่อง</span>
-            <span className="skey__dim">ตัวเลข = ยอดรวมเมื่อหมุดรวมกัน</span>
             <span className="skey__dim">สีตามระดับผลกระทบ</span>
           </span>
         </div>
@@ -3836,7 +3835,21 @@ function SymbolKey() {
           </span>
           <b>ไม่มีเครื่องวัด</b>
         </div>
-        <ul className="skey__sizes" aria-label="ตารางบนหมุดบอกขนาดเขื่อน">
+        {/* what a number on the map counts (user, 22 Dec 2026, asked what "ยอดรวมเมื่อหมุดรวมกัน" meant) */}
+        <div className="skey__nums">
+          <h5>ตัวเลขตอนซูมออก</h5>
+          <p>
+            <i className="skey__n skey__n--ins num" aria-hidden="true">4</i>
+            เครื่องวัดรวมของเขื่อนที่อยู่ใกล้กัน
+          </p>
+          <p>
+            <i className="skey__n num" aria-hidden="true">12</i>
+            จำนวนเขื่อนที่ไม่มีเครื่องวัด
+          </p>
+        </div>
+        {/* says what ใหญ่ กลาง เล็ก are (user, 22 Dec 2026: "เขียนบอกดีๆด้วยว่าขนาดของเขื่อนหรือว่าอะไร") */}
+        <h5 id="skey-sizes">ขนาดเขื่อน / อ่างเก็บน้ำ ดูจากช่องบนหมุด</h5>
+        <ul className="skey__sizes" aria-labelledby="skey-sizes">
           {RID_SIZES.map(([size, name, , side]) => (
             <li key={size}>
               <SizeGrid side={side} />
@@ -3875,7 +3888,15 @@ function SymbolDock() {
     // beside the button alone, the larger key (21 Dec 2026) would run past the foot of a short screen
     // from the button's top, so there it stands on the controls' foot instead
     const ctl = btn.closest<HTMLElement>(".mapctl")?.getBoundingClientRect();
-    if (!pane && !rail && ctl) setAt({ right: box.right - edge, bottom: Math.max(16, box.bottom - ctl.bottom) });
+    // it stays out while events are picked, so with an event brief up it stands above it, beside the pane or
+    // the tool rail, and scrolls when that is short: it never covers the brief's records or its ✕
+    const brief = h.querySelector<HTMLElement>(".ebrief");
+    const tools = h.querySelector(".rail-tools")?.getBoundingClientRect();
+    if (brief && tools && box.width > 760) {
+      const y = tools.top - box.top;
+      const x = Math.min(tools.left, pane?.left ?? Infinity) - 16;
+      setAt({ right: box.right - x, top: y, maxHeight: Math.max(150, brief.offsetTop - y - 26) });
+    } else if (!pane && !rail && ctl) setAt({ right: box.right - edge, bottom: Math.max(16, box.bottom - ctl.bottom) });
     else setAt({ right: box.right - edge, top: Math.max(16, top) });
   }, []);
 
@@ -3916,12 +3937,21 @@ function SymbolDock() {
   // the right-hand pane opening or closing (or the window resizing) while the key is out moves it along
   useEffect(() => {
     if (mode === "hidden" || !host) return;
-    const again = () => place();
+    // the brief grows once its records are in, so its size is watched too
+    const ro = new ResizeObserver(() => place());
+    const again = () => {
+      ro.disconnect();
+      const brief = host.querySelector(".ebrief");
+      if (brief) ro.observe(brief);
+      place();
+    };
+    again();
     const mo = new MutationObserver(again);
     mo.observe(host, { childList: true });
     window.addEventListener("resize", again);
     return () => {
       mo.disconnect();
+      ro.disconnect();
       window.removeEventListener("resize", again);
     };
   }, [mode, host, place]);
@@ -3983,19 +4013,11 @@ function SymbolDock() {
 
   useEffect(() => {
     if (mode === "hidden") return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && dock();
-    const onDown = (e: PointerEvent) => {
-      if (mode !== "open") return;
-      const t = e.target as Node;
-      if (cardRef.current?.contains(t) || btnRef.current?.contains(t)) return;
-      dock();
-    };
+    // it stays out while the map is used, until its ✕ or its own button (user, 22 Dec 2026: "เวลาคลิกจุดอื่น
+    // ไม่ต้องให้ปิดป๊อปอัพไปจนกว่าจะกดกากบาทเอง"); Esc folds it only from inside, as it also closes the panes
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && cardRef.current?.contains(document.activeElement) && dock();
     window.addEventListener("keydown", onKey);
-    window.addEventListener("pointerdown", onDown);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onDown);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [mode, dock]);
 
   const toggle = () => {

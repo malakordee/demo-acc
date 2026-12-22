@@ -16263,6 +16263,70 @@ button.qcard:hover:not(.is-sel) {
   align-items: center;
   gap: 6px;
 }
+/* above an event brief the key gets a max-height (SymbolDock): its head stays, its body scrolls */
+.console .symdock {
+  display: flex;
+}
+.console .symdock__card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.console .symdock__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--rgb-ink) / 0.35) transparent;
+}
+.console .skey__sec h5 {
+  margin: 0 0 6px;
+  color: var(--c-ink-2);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.console .skey__nums {
+  margin: 10px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--c-line-2);
+}
+.console .skey__nums p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.console .skey__n {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #1f6fc0;
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+.console .skey__n--ins {
+  background: var(--f-normal);
+  box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgb(0 0 0 / 0.4);
+  width: 20px;
+  height: 20px;
+  margin: 2px;
+}
+.console #skey-sizes {
+  padding-top: 10px;
+  border-top: 1px solid var(--c-line-2);
+}
+.console #skey-sizes + .skey__sizes {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
 .console .skey__sizes .rid-key__grid {
   fill: rgb(var(--rgb-ink) / 0.18);
 }

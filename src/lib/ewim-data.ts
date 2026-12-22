@@ -587,21 +587,19 @@ export const SHAKE_TICKS: [number, string, string][] = [
 /** Which reading of each dam the heatmap takes (user, 22 Dec 2026: "ถ้ากดเปิดให้มีตัวเลือกเพิ่มว่าจะให้ใช้ค่าจากฐานเขื่อน
  *  หรือว่าจุดที่มีค่า PGA สูงสุด"): its base instrument, or whichever live instrument on it read highest. */
 export type HeatFrom = "base" | "max";
-/** Each dam's measured PGA for the heatmap. Only what was measured: at the base, a dam without a live base
- *  instrument is left out rather than estimated from its crest. */
+/** Each dam's measured PGA for the heatmap. At the base, a dam without a live base instrument gives its highest
+ *  reading instead (user, same day: "ถ้าเขื่อนนั้นๆไม่มีฐานเขื่อน ให้ใช้เป็น PGA ที่สูงสุดแทน"). */
 export function heatDams(rs: Reading[], from: HeatFrom): { siteId: string; pga: number }[] {
   const by = new Map<string, number>();
   for (const r of rs) {
-    if (r.level === "offline" || (from === "base" && !isBaseInstrument(r.instrument))) continue;
+    if (r.level === "offline" || (from === "base" && LIVE_BASE.has(r.instrument.siteId) && !isBaseInstrument(r.instrument))) continue;
     by.set(r.instrument.siteId, Math.max(by.get(r.instrument.siteId) ?? 0, r.pga));
   }
   return [...by].map(([siteId, pga]) => ({ siteId, pga }));
 }
-/** how many dams each choice draws from: the live instruments decide, not the event */
-export const HEAT_DAMS: Record<HeatFrom, number> = {
-  base: new Set(INSTRUMENTS.filter((i) => !i.offline && isBaseInstrument(i)).map((i) => i.siteId)).size,
-  max: new Set(INSTRUMENTS.filter((i) => !i.offline).map((i) => i.siteId)).size,
-};
+const LIVE_BASE = new Set(INSTRUMENTS.filter((i) => !i.offline && isBaseInstrument(i)).map((i) => i.siteId));
+/** how many dams the heatmap draws from, and how many of them have a live base instrument */
+export const HEAT_DAMS = { all: new Set(INSTRUMENTS.filter((i) => !i.offline).map((i) => i.siteId)).size, base: LIVE_BASE.size };
 
 /** A site's level from its instruments' readings, judged at the foundation (see assessedPga). */
 export function siteLevelOf(rs: Reading[]): Level {
