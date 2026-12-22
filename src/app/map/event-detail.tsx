@@ -533,7 +533,6 @@ function DamTable({
               </th>
               <th>ระดับ</th>
               <th className="r">สถานีที่วัดได้</th>
-              <th>ชุดเกณฑ์</th>
               <th>คำนวณเมื่อ</th>
             </tr>
           </thead>
@@ -583,7 +582,8 @@ function DamTable({
                   {d.live}/{d.total}
                   {d.best && <small>{d.best}</small>}
                 </td>
-                <td className="evd__muted">ICOLD 1988</td>
+                {/* the ชุดเกณฑ์ column is gone (user, 22 Dec 2026: "เอาชุดเกณฑ์ตัวนี้ออกไปเลย"): every row said
+                    ICOLD 1988, which the foot line already states */}
                 <td className="num evd__muted">{thaiTime(d.computed)}</td>
               </tr>
             ))}

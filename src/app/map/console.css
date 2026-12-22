@@ -16138,3 +16138,31 @@ button.qcard:hover:not(.is-sel) {
   left: 6px;
   right: auto;
 }
+
+/* the dam table after ชุดเกณฑ์ left (user, 22 Dec 2026: "เอาชุดเกณฑ์ตัวนี้ออกไปเลย"): the eight columns that
+   remain fit the pane without sideways scroll. Tighter cell gaps, a shorter PGA bar, and long dam
+   names may break onto a second line inside their chip. */
+.console .evd .evt:not(:has(.evt__name--code)) th,
+.console .evd .evt:not(:has(.evt__name--code)) td {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.console .evd .evt:not(:has(.evt__name--code)) th:first-child,
+.console .evd .evt:not(:has(.evt__name--code)) td:first-child {
+  padding-left: 12px;
+}
+.console .evd .evt:not(:has(.evt__name--code)) th:last-child,
+.console .evd .evt:not(:has(.evt__name--code)) td:last-child {
+  padding-right: 12px;
+}
+.console .evd .evt:not(:has(.evt__name--code)) td:first-child {
+  max-width: 170px;
+  white-space: normal;
+}
+.console .evd .evt:not(:has(.evt__name--code)) .evt__name {
+  margin-left: 0;
+  text-wrap: balance;
+}
+.console .evd .evt:not(:has(.evt__name--code)) .evt__track {
+  width: 40px;
+}
