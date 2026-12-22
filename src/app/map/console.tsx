@@ -19,6 +19,7 @@ import {
   FAULT_ZONES,
   DEMO_NOW,
   INSTRUMENTS,
+  STATION_CODES,
   LEVEL_RULE,
   LEVEL_TEXT,
   MAG_CLASSES,
@@ -976,10 +977,10 @@ function StatsBar({
   );
 }
 
-type InsKey = "code" | "site" | "pos" | "prov" | "office" | "pga" | "level";
+type InsKey = "list" | "code" | "site" | "pos" | "prov" | "office" | "pga" | "level";
 type InsSort = { key: InsKey; dir: "asc" | "desc" };
 const INS_COLS: { key: InsKey; label: string }[] = [
-  { key: "code", label: "รหัส" },
+  { key: "code", label: "รหัสสถานี" },
   { key: "site", label: "ติดตั้งที่" },
   { key: "pos", label: "ตำแหน่ง" },
   { key: "prov", label: "จังหวัด" },
@@ -987,13 +988,18 @@ const INS_COLS: { key: InsKey; label: string }[] = [
   { key: "pga", label: "PGA สูงสุด" },
   { key: "level", label: "สถานะ" },
 ];
+/** the order the list opens in, the source list's own, which keeps the instruments of one dam together: no column
+ *  head stands for it, so on phones it is a choice of the order menu */
+const INS_ORDERS = [{ key: "list" as InsKey, label: "ลำดับ" }, ...INS_COLS];
 const thai = new Intl.Collator("th", { numeric: true });
 /** what a column sorts by; null = nothing to compare, which stays last in both directions */
 function insValue(r: Reading, key: InsKey): string | number | null {
   const s = SITE_BY_ID.get(r.instrument.siteId)!;
   switch (key) {
-    case "code":
+    case "list":
       return r.instrument.code;
+    case "code":
+      return STATION_CODES[r.instrument.code] ?? null;
     case "site":
       return s.name;
     case "pos":
@@ -1040,8 +1046,7 @@ const INS_POS = [
 ];
 const NO_INS_FILTER = { q: "", level: ALL, pos: ALL, prov: ALL, office: ALL };
 
-/** Every instrument in one large modal (user, 22 Dec 2026), in the order of their codes, which keeps those of one
- *  dam together. It lists all of them whatever status the bar shows alone on the map; PGA and level are the ones
+/** Every instrument in one large modal (user, 22 Dec 2026), each by its station code. It lists all of them whatever status the bar shows alone on the map; PGA and level are the ones
  *  the bar counts. Instruments' own coordinates are left out: the source list has only the dams'. */
 function InstrumentList({
   readings,
@@ -1058,7 +1063,7 @@ function InstrumentList({
   const search = useRef<HTMLInputElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const [f, setF] = useState(NO_INS_FILTER);
-  const [sort, setSort] = useState<InsSort>({ key: "code", dir: "asc" });
+  const [sort, setSort] = useState<InsSort>({ key: "list", dir: "asc" });
   const filtered = Object.values(f).some((v) => v.trim() !== "" && v !== ALL);
   const rows = useMemo(() => {
     const q = f.q.trim().toLowerCase();
@@ -1066,7 +1071,7 @@ function InstrumentList({
       readings.filter((r) => {
         const s = SITE_BY_ID.get(r.instrument.siteId)!;
         return (
-          (!q || r.instrument.code.toLowerCase().includes(q) || s.name.includes(q)) &&
+          (!q || [STATION_CODES[r.instrument.code] ?? "", s.name].some((v) => v.toLowerCase().includes(q))) &&
           (f.level === ALL || r.level === f.level) &&
           (f.pos === ALL || r.instrument.position.startsWith(f.pos)) &&
           (f.prov === ALL || s.province === f.prov) &&
@@ -1130,8 +1135,8 @@ function InstrumentList({
               enterKeyHint="search"
               autoComplete="off"
               value={f.q}
-              placeholder="ค้นหารหัสหรือชื่อ"
-              aria-label="ค้นหารหัสเครื่องวัดหรือชื่อที่ติดตั้ง"
+              placeholder="ค้นหารหัสสถานีหรือชื่อ"
+              aria-label="ค้นหารหัสสถานี หรือชื่อเขื่อนและอ่างเก็บน้ำ"
               onChange={(e) => setF({ ...f, q: e.target.value })}
               onKeyDown={(e) => {
                 // Esc empties the field first, then closes the list
@@ -1162,7 +1167,7 @@ function InstrumentList({
             <Dropdown
               label="เรียงตาม"
               value={sort.key}
-              options={INS_COLS.map((c) => ({ value: c.key, label: c.label }))}
+              options={INS_ORDERS.map((c) => ({ value: c.key, label: c.label }))}
               onChange={(key) => setSort({ key, dir: firstDir(key) })}
               align="end"
             />
@@ -1206,13 +1211,13 @@ function InstrumentList({
                     <td className="insl__code">
                       <button
                         type="button"
-                        aria-label={`${r.instrument.code} เปิด${s.name}`}
+                        aria-label={`${STATION_CODES[r.instrument.code] ?? ""} เปิด${s.name}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           open(r);
                         }}
                       >
-                        {r.instrument.code}
+                        {STATION_CODES[r.instrument.code] ?? "–"}
                       </button>
                     </td>
                     <td className="insl__site">{s.name}</td>
@@ -1242,7 +1247,7 @@ function InstrumentList({
             </div>
           )}
         </div>
-        <p className="insl__foot">ค่า PGA และสถานะเป็นข้อมูลจำลอง</p>
+        <p className="insl__foot">รหัสสถานี ค่า PGA และสถานะเป็นข้อมูลจำลอง</p>
       </div>
     </dialog>
   );

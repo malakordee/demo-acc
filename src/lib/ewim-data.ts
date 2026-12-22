@@ -148,6 +148,26 @@ for (const [name, province, office, size, lat, lng, heightM, capacity, year, ins
   });
 }
 
+/** Simulated station codes, by the ACC list's running number, in the form the user gave (22 Dec 2026: "GS.KLTD") until
+ *  RID issues the real ones; none is a code the EWIM register uses (kb "EWIM: เครื่องวัดในภาคสนาม", doc/ewim-uVWtxQTa06).
+ *  GS. + the dam's short form, EWIM's own where it has one and the code stays free, + the place: D on the crest
+ *  (สันเขื่อน), T at the base (ฐานเขื่อน), A on the abutment (ฐานยันเขื่อน). Shown in the instrument list only. */
+export const STATION_CODES: Record<string, string> = {
+  "ACC-01": "GS.MNGA", "ACC-02": "GS.HKWD", "ACC-03": "GS.MSUD", "ACC-04": "GS.MSUA", "ACC-05": "GS.KNT",
+  "ACC-06": "GS.STKT", "ACC-07": "GS.KLTT", "ACC-08": "GS.MSGD", "ACC-09": "GS.MSGT", "ACC-10": "GS.MMKD",
+  "ACC-11": "GS.MMKT", "ACC-12": "GS.MGKD", "ACC-13": "GS.MGKT", "ACC-14": "GS.KNLD", "ACC-15": "GS.KNLT",
+  "ACC-16": "GS.MTHD", "ACC-17": "GS.MTHT", "ACC-18": "GS.HMSD", "ACC-19": "GS.HMST", "ACC-20": "GS.HTPD",
+  "ACC-21": "GS.HTPT", "ACC-22": "GS.HLKD", "ACC-23": "GS.HLKT", "ACC-24": "GS.HLGD", "ACC-25": "GS.HLGT",
+  "ACC-26": "GS.NUND", "ACC-27": "GS.NUNT", "ACC-28": "GS.LPOD", "ACC-29": "GS.LKCD", "ACC-30": "GS.LKCT",
+  "ACC-31": "GS.HWND", "ACC-32": "GS.HDHD", "ACC-33": "GS.HDHT", "ACC-34": "GS.LNRD", "ACC-35": "GS.LNRT",
+  "ACC-36": "GS.MBND", "ACC-37": "GS.LPPD", "ACC-38": "GS.KDPD", "ACC-39": "GS.KDPT", "ACC-40": "GS.PSRD",
+  "ACC-41": "GS.PSRT", "ACC-42": "GS.NBDD", "ACC-43": "GS.NBDT", "ACC-44": "GS.BPRD", "ACC-45": "GS.PSKD",
+  "ACC-46": "GS.KAST", "ACC-47": "GS.TSLT", "ACC-48": "GS.SMTD", "ACC-49": "GS.SMTT", "ACC-50": "GS.LSAT",
+  "ACC-51": "GS.HPKD", "ACC-52": "GS.MPCD", "ACC-53": "GS.KJKD", "ACC-54": "GS.HAHD", "ACC-55": "GS.BKSD",
+  "ACC-56": "GS.HWTD", "ACC-57": "GS.NSID", "ACC-58": "GS.KHGD", "ACC-59": "GS.PPYD", "ACC-60": "GS.KTND",
+  "ACC-61": "GS.KSDD",
+};
+
 export const SITE_BY_ID = new Map(SITES.map((s) => [s.id, s]));
 export const DAM_COUNT = SITES.length;
 /** of them, how many are called เขื่อน and how many อ่างเก็บน้ำ (damWord) */

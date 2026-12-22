@@ -16681,13 +16681,13 @@ button.qcard:hover:not(.is-sel) {
   font-size: 14px;
 }
 .console .insl__h--code {
-  width: 11%;
+  width: 13%;
 }
 .console .insl__h--site {
   width: 24%;
 }
 .console .insl__h--pos {
-  width: 18%;
+  width: 17%;
 }
 .console .insl__h--prov {
   width: 15%;
@@ -16814,7 +16814,7 @@ button.qcard:hover:not(.is-sel) {
 }
 /* narrower than the seven columns: the office goes first */
 @media (max-width: 900px) {
-  .console .insl__tbl :is(th:nth-child(5), .insl__office) {
+  .console .insl__tbl :is(.insl__h--office, .insl__office) {
     display: none;
   }
 }
