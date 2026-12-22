@@ -1849,10 +1849,10 @@ export function MapView(props: {
             const pr = f.properties as RidDam;
             const at = `${pr.district ? `อ.${pr.district} ` : ""}จ.${pr.province}`;
             const facts = [pr.height != null && `สูง ${pr.height} ม.`, pr.cap != null && `ความจุ ${pr.cap.toLocaleString("th-TH", { maximumFractionDigits: 3 })} ล้าน ลบ.ม.`].filter(Boolean).join(" · ");
-            show(`rid:${f.id ?? ""}${pr.name}:${pointOf(f, e)}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, pr.twin ? `${pr.name} / ${pr.twin}` : pr.name, [`เขื่อน${RID_SIZE_TEXT[pr.size]}`, at, ...(pr.twin || !facts ? [] : [facts]), ...(pr.twin || pr.year == null ? [] : [`สร้างเสร็จ พ.ศ. ${pr.year}`]), "ไม่มีเครื่องวัดในระบบนี้"]), ridBox(pr.size));
+            show(`rid:${f.id ?? ""}${pr.name}:${pointOf(f, e)}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, pr.twin ? `${pr.name} / ${pr.twin}` : pr.name, [`เขื่อน/อ่างเก็บน้ำ${RID_SIZE_TEXT[pr.size]}`, at, ...(pr.twin || !facts ? [] : [facts]), ...(pr.twin || pr.year == null ? [] : [`สร้างเสร็จ พ.ศ. ${pr.year}`]), "ไม่มีเครื่องวัดในระบบนี้"]), ridBox(pr.size));
           } else if (lid === "rid-cluster") {
             const pr = f.properties as { cluster_id: number; point_count: number };
-            show(`ridc:${pr.cluster_id}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, `เขื่อน ${pr.point_count} แห่ง`, ["ไม่มีเครื่องวัดในระบบนี้"], "กดหรือซูมเข้าเพื่อดูแยกทีละแห่ง"), dotBox(16));
+            show(`ridc:${pr.cluster_id}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, `เขื่อน/อ่างเก็บน้ำ ${pr.point_count} แห่ง`, ["ไม่มีเครื่องวัดในระบบนี้"], "กดหรือซูมเข้าเพื่อดูแยกทีละแห่ง"), dotBox(16));
           } else if (lid === "site-cluster") {
             const pr = f.properties as { point_count: number; nsum: number; worst: number };
             const cls = CLASS_BY_INDEX[pr.worst % 10] ?? "large";

@@ -16,7 +16,7 @@ const rows = table.slice(2).map((l) => Object.fromEntries(cells(l).map((c, i) =>
 const taken = new Set<(typeof rows)[number]>();
 for (const site of SITES) {
   // name and province: many names repeat across the country
-  const hits = rows.filter((r) => `เขื่อน${r.name}` === site.name && r.province_name_th === site.province);
+  const hits = rows.filter((r) => r.name === site.name && r.province_name_th === site.province);
   if (hits.length !== 1 || distanceKm(site.lat, site.lng, +hits[0].lat, +hits[0].long) > 0.1) throw new Error(`${site.name}: ${hits.length} rows in MIS`);
   taken.add(hits[0]);
 }

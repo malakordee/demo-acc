@@ -3079,7 +3079,8 @@ function SiteSearch({
   useEffect(() => onActive?.(focused || q.trim() !== ""), [focused, q, onActive]);
   const [active, setActive] = useState(0);
   const results = useMemo(() => {
-    const s = q.trim();
+    // names carry no type word (MIS), so one typed before the name is left out
+    const s = q.trim().replace(/^(เขื่อน|อ่างเก็บน้ำ|อ่าง)\s*(?=.)/, "");
     if (!s) return [];
     return SITES.filter(
       (x) =>
@@ -3427,7 +3428,7 @@ function SitePanel({
         <div className="tpanel__ttl">
           <h2 id="spanel-title">{site.name}</h2>
           <p>
-            เขื่อนขนาด{site.size} ·
+            เขื่อน/อ่างเก็บน้ำขนาด{site.size} ·
             จ.{site.province}
           </p>
         </div>
@@ -3786,7 +3787,7 @@ function SymbolKey() {
       </section>
       {/* one drop for every dam (MIS does not tell a dam from a reservoir): its colour says whether it is measured, its grid how large it is */}
       <section className="skey__sec">
-        <h4>เขื่อน</h4>
+        <h4>เขื่อน / อ่างเก็บน้ำ</h4>
         <div className="skey__row">
           <span className="skey__sw">
             <MapSymbol kind="large" />

@@ -131,7 +131,8 @@ export const INSTRUMENTS: Instrument[] = [];
 for (const [name, province, office, size, lat, lng, heightM, capacity, year, ins] of DAMS) {
   const code = (no: number) => `ACC-${String(no).padStart(2, "0")}`;
   const id = code(ins[0][0]).toLowerCase();
-  SITES.push({ id, name: `เขื่อน${name}`, province, office: `สชป.${office}`, lat, lng, size, heightM: heightM ?? undefined, capacity: capacity ?? undefined, year: year ?? undefined });
+  // the name as MIS has it, with no "เขื่อน" or "อ่างเก็บน้ำ" put before it (user, 22 Dec 2026: "เอาใส่ตามที่ข้อมูล MIS")
+  SITES.push({ id, name, province, office: `สชป.${office}`, lat, lng, size, heightM: heightM ?? undefined, capacity: capacity ?? undefined, year: year ?? undefined });
   ins.forEach(([no, position], i) => {
     // the list has no position per instrument: those of one dam are spread a few hundred metres apart
     const dLat = (i - (ins.length - 1) / 2) * 0.0035;

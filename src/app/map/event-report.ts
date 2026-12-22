@@ -120,7 +120,7 @@ function facts(m: ReportModel) {
   }
   if (top && top.pga !== null) {
     narrative.push(
-      `เครื่องวัดแรงสั่นสะเทือนบันทึกเหตุการณ์ได้ชัดเจน ${m.felt} จาก ${m.instruments} เครื่อง ค่าความเร่งสูงสุดของพื้นดิน (PGA) ที่เขื่อนสูงสุดคือ ${fmtG(top.pga)} ที่${top.name} จังหวัด${top.province} ห่างจากศูนย์กลาง ${Math.round(top.dist)} กิโลเมตร อยู่ในระดับ${LEVEL_TEXT[top.level]} (${LEVEL_RULE[top.level]})` +
+      `เครื่องวัดแรงสั่นสะเทือนบันทึกเหตุการณ์ได้ชัดเจน ${m.felt} จาก ${m.instruments} เครื่อง ค่าความเร่งสูงสุดของพื้นดิน (PGA) ที่เขื่อนสูงสุดคือ ${fmtG(top.pga)} ที่เขื่อน/อ่างเก็บน้ำ${top.name} จังหวัด${top.province} ห่างจากศูนย์กลาง ${Math.round(top.dist)} กิโลเมตร อยู่ในระดับ${LEVEL_TEXT[top.level]} (${LEVEL_RULE[top.level]})` +
         (watch + alarm === 0 ? " ไม่มีเขื่อนใดมีค่าเกินเกณฑ์เฝ้าระวัง" : ` มีเขื่อนระดับเฝ้าระวัง ${watch} แห่ง และระดับเตือนภัย ${alarm} แห่ง`),
     );
   } else {
@@ -259,7 +259,7 @@ async function mapSvg(m: ReportModel, f: Facts, font: string): Promise<string> {
     else dots.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="${LEVEL_FILL[d.level]}" stroke="#fff" stroke-width="1.8"/>`);
     taken.push([x - 7, y - 7, x + 7, y + 7]);
     if (named.has(s.name)) {
-      const label = s.name.replace(/^อ่างเก็บน้ำ\s*/, "อ่างฯ ");
+      const label = s.name;
       const w = label.length * 8.2 + 8;
       // right, left, then above or below, wherever the label clears the rest
       const spots: [number, number][] = [[x + 9, y], [x - 9 - w, y], [x - w / 2, y - 22], [x - w / 2, y + 22], [x + 9, y - 22], [x + 9, y + 22], [x - 9 - w, y - 22], [x - 9 - w, y + 22]];
