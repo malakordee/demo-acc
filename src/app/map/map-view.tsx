@@ -138,39 +138,28 @@ type PaintKey = Parameters<MLMap["getPaintProperty"]>[1];
 // badge in a neighbouring tile used to take the spot of a yellow one (user, 13 Dec 2026). With a layer
 // per level, alarm and watch badges are always placed before any green or offline one.
 const SITE_ICON_LAYERS = ["site-icon-alarm", "site-icon-watch", "site-icon"] as const;
-// every badge shows (user, 17 Dec 2026: "สัญลักษณ์ทุกอันบนแผนที่ให้แสดงทั้งหมด ไม่ต้องหายไปแล้ว ถ้าทับกันเองจริงๆ
-// ให้แสดงเป็นตัวเลข พอซูม+ แล้วแสดงแยกออกมา"): the badges come from a clustered copy of the sites
-// ("sites-c"), so the ones that would sit on top of each other merge into one badge with their number
-// (site-cluster); the rest stand on their own, never pushed off by a neighbour. Zooming in splits them.
-const NOT_CLUSTER = ["!", ["has", "point_count"]];
+// every badge shows at every zoom, lying over its neighbours, never merged into a number (user, 22 Dec 2026:
+// "เวลาซูมออกแล้วมันทับกันไม่ต้องใส่เป็นตัวเลขแล้ว ให้แสดงเป็นสัญลักษณ์ซ้อนทับกันไปเลย"; from 17 Dec they merged)
 const SITE_ICON_FILTER: Record<(typeof SITE_ICON_LAYERS)[number], unknown[]> = {
-  "site-icon-alarm": ["all", NOT_CLUSTER, ["==", ["get", "level"], "alarm"]],
-  "site-icon-watch": ["all", NOT_CLUSTER, ["==", ["get", "level"], "watch"]],
-  "site-icon": ["all", NOT_CLUSTER, ["!", ["in", ["get", "level"], ["literal", ["alarm", "watch"]]]]],
+  "site-icon-alarm": ["==", ["get", "level"], "alarm"],
+  "site-icon-watch": ["==", ["get", "level"], "watch"],
+  "site-icon": ["!", ["in", ["get", "level"], ["literal", ["alarm", "watch"]]]],
 };
-/** how close (px) two badges may stand before they merge: their 24px faces overlap by about half */
-const CLUSTER_PX = 18;
-const CLASS_BY_INDEX = ["small", "medium", "large", "sensor"] as const;
-/** a merged badge shows its worst member: key = level rank × 10 + class index, the largest wins */
-const CLUSTER_KEY = ["+", ["*", ["get", "rank"], 10], ["match", ["get", "cls"], "small", 0, "medium", 1, "large", 2, 3]];
-const clusterIcon = (theme: Theme) =>
-  ["concat", `sym-${theme}-`,
-    ["match", ["%", ["get", "worst"], 10], 0, "small", 1, "medium", 2, "large", "sensor"], "-",
-    ["match", ["floor", ["/", ["get", "worst"], 10]], 3, "alarm", 2, "watch", 1, "normal", "offline"], "-0"] as unknown as string;
+/** Which of two overlapping pins lies on top: the worse level, or the larger dam among the blue ones; between equals
+ *  the southern one, as if it stood in front. Also what the pointer picks (topAt). */
+const SITE_ORDER = ["-", ["*", ["get", "rank"], 100], ["get", "y"]] as unknown as number;
+const RID_ORDER = ["-", ["*", ["get", "size"], 100], ["get", "y"]] as unknown as number;
+/** the same order in numbers, from a feature's properties */
+const pinOrder = (p: { rank?: number; size?: number; y?: number }) => (p.rank ?? p.size ?? 0) * 100 - (p.y ?? 0);
 /** The other RID dams (user, 22 Dec 2026): context, not readings. The dam's drop in water blue, never a status
- *  colour, so a dam without an instrument never looks measured. Merged into numbered discs zoomed out. */
-const RID_LAYERS = ["rid-cluster", "rid-cluster-count", "rid-pin"] as const;
-/** pin scale by RID size class (เล็ก 1, กลาง 2, ใหญ่ 3), and how it grows with the zoom like the site badges */
+ *  colour, so a dam without an instrument never looks measured. */
+/** pin scale by RID size class (เล็ก 1, กลาง 2, ใหญ่ 3), and how it grows with the zoom: smaller than the site badges
+ *  zoomed out, where hundreds lie over each other */
 const RID_SCALE: Record<number, number> = { 1: 0.76, 2: 0.86, 3: 0.95 };
-const RID_ZOOM: [number, number][] = [[4, 0.7], [7, 1], [10, 1.15]];
+const RID_ZOOM: [number, number][] = [[4, 0.5], [5.5, 0.62], [7, 0.88], [9, 1.05], [10, 1.15]];
+const ridPin = (far: string) => ["match", ["get", "size"], 3, RID_PINS[3] + far, 2, RID_PINS[2] + far, RID_PINS[1] + far];
 const RID_SIZE_TEXT: Record<number, string> = { 1: "ขนาดเล็ก", 2: "ขนาดกลาง", 3: "ขนาดใหญ่" };
 type RidDam = { name: string; size: number; province: string; district?: string; year?: number; height?: number; cap?: number; twin?: string };
-/** the merged badge's number: the sites it holds, or with statuses filtered the instruments, as the status bar counts */
-/** A merged badge's number is the instruments of all it holds, in its worst level's colour, so every number on the
- *  measured pins means one thing at every zoom and the map adds up to the status bar (user, 22 Dec 2026: "กลัวจะไปซ้ำ
- *  กับการซูมออก"); how many dams it holds is in its tooltip. */
-const clusterCount = (theme: Theme) =>
-  ["concat", `cnt-${theme}-`, ["match", ["floor", ["/", ["get", "worst"], 10]], 3, "alarm", 2, "watch", 1, "normal", "offline"], "-", ["get", "nsum"]] as unknown as string;
 const REVEAL: [string, PaintKey][] = [
   ...[0, 1, 2, 3, 4, 5, 6].map((i) => [`lbl-${i}`, "text-opacity"] as [string, PaintKey]),
   ["quake-dot", "circle-opacity"],
@@ -179,11 +168,6 @@ const REVEAL: [string, PaintKey][] = [
   ["quake-mark", "icon-opacity"],
   ["quake-epi", "icon-opacity"],
   ...SITE_ICON_LAYERS.map((id) => [id, "icon-opacity"] as [string, PaintKey]),
-  ["site-cluster", "icon-opacity"],
-  ["site-cluster-count", "icon-opacity"],
-  ["rid-cluster", "circle-opacity"],
-  ["rid-cluster", "circle-stroke-opacity"],
-  ["rid-cluster-count", "text-opacity"],
   ["rid-pin", "icon-opacity"],
   ["faults", "line-opacity"],
   ["faults-casing", "line-opacity"],
@@ -801,7 +785,7 @@ function siteFC(rs: Reading[], byInstrument = false) {
       return [
         {
           type: "Feature" as const,
-          properties: { siteId: id, cls: siteClass(s), level: v.level, pga: v.pga, n: v.n, src: v.src, rank: LEVEL_RANK[v.level], pole: poleBucket(v.pga, v.level) },
+          properties: { siteId: id, cls: siteClass(s), level: v.level, pga: v.pga, n: v.n, src: v.src, rank: LEVEL_RANK[v.level], y: s.lat, pole: poleBucket(v.pga, v.level) },
           geometry: { type: "Point" as const, coordinates: [s.lng, s.lat] },
         },
       ];
@@ -1218,7 +1202,7 @@ export function MapView(props: {
             },
             // above the fault lines and the ICOLD ring, under every marker, the blue dams included; markers are
             // placed first, so names step around them (user, 22 Dec 2026: "จัดเลเยอร์ให้มันดูเหมาะสม")
-            "rid-cluster",
+            "rid-pin",
           ),
         );
         LABEL_LAYERS.forEach((_, i) => revealLayer(`lbl-${i}`, "text-opacity"));
@@ -1228,15 +1212,6 @@ export function MapView(props: {
       map.addSource("quakes", { type: "geojson", data: empty });
       map.addSource("readings", { type: "geojson", data: empty });
       map.addSource("sites", { type: "geojson", data: empty });
-      map.addSource("sites-c", {
-        type: "geojson",
-        data: empty,
-        cluster: true,
-        clusterRadius: CLUSTER_PX,
-        // past this zoom every badge stands on its own (the instruments take over at SITE_ZOOM)
-        clusterMaxZoom: Math.floor(SITE_ZOOM) - 1,
-        clusterProperties: { worst: ["max", CLUSTER_KEY], nsum: ["+", ["get", "n"]] } as never,
-      });
       for (const t of ["light", "dark"] as const) addSymbols(map, t, SYMBOL_COLOURS[t]);
       map.addSource("columns", { type: "geojson", data: empty });
       map.addSource("icold", { type: "geojson", data: empty });
@@ -1426,38 +1401,21 @@ export function MapView(props: {
       );
       // the other RID dams lie under every reading and event, and under the status-focus dim. The source is
       // empty until the layer is first switched on (350 kB)
-      map.addSource("rid-dams", { type: "geojson", data: empty, cluster: true, clusterRadius: 34, clusterMaxZoom: 8 });
-      map.addLayer({
-        id: "rid-cluster",
-        type: "circle",
-        source: "rid-dams",
-        filter: ["has", "point_count"],
-        layout: { visibility: "none" },
-        paint: { "circle-radius": ["interpolate", ["linear"], ["get", "point_count"], 2, 10, 20, 13, 100, 17.5], "circle-opacity": 0.82, "circle-stroke-width": 1, "circle-stroke-opacity": 0.8, "circle-color": RID_BLUE, "circle-stroke-color": "#ffffff" },
-      }, "focus-dim");
-      map.addLayer({
-        id: "rid-cluster-count",
-        type: "symbol",
-        source: "rid-dams",
-        filter: ["has", "point_count"],
-        layout: { visibility: "none", "text-field": ["to-string", ["get", "point_count"]], "text-size": 14, "text-allow-overlap": true, "text-padding": 4 },
-        // a hair of the same colour round the digits: the map font has one light weight
-        paint: { "text-color": "#ffffff", "text-halo-color": "#ffffff", "text-halo-width": 0.5 },
-      }, "focus-dim");
+      map.addSource("rid-dams", { type: "geojson", data: empty });
       map.addLayer({
         id: "rid-pin",
         type: "symbol",
         source: "rid-dams",
-        filter: NOT_CLUSTER as never,
         layout: {
           visibility: "none",
-          "icon-image": ["match", ["get", "size"], 3, RID_PINS[3], 2, RID_PINS[2], RID_PINS[1]] as never,
+          // small on an ordinary screen: the smoothly reduced picture (half in site-icons.ts)
+          "icon-image": (window.devicePixelRatio < 1.5 ? ["step", ["zoom"], ridPin("-far"), 8, ridPin("")] : ridPin("")) as never,
           "icon-size": ["interpolate", ["linear"], ["zoom"], ...RID_ZOOM.flatMap(([z, k]) => [z, ["match", ["get", "size"], 3, RID_SCALE[3] * k, 2, RID_SCALE[2] * k, RID_SCALE[1] * k]])] as never,
           "icon-allow-overlap": true,
           "icon-pitch-alignment": "viewport",
           "icon-anchor": "bottom",
           "icon-offset": [0, 4],
-          "symbol-sort-key": ["get", "size"],
+          "symbol-sort-key": RID_ORDER,
         },
       }, "focus-dim");
       map.moveLayer("focus-readings-0", "ins-dot");
@@ -1465,14 +1423,13 @@ export function MapView(props: {
       for (const id of SITE_ICON_LAYERS) map.addLayer({
         id,
         type: "symbol",
-        source: "sites-c",
+        source: "sites",
         maxzoom: SITE_ZOOM,
         filter: SITE_ICON_FILTER[id] as never,
         layout: {
           "icon-image": siteIcon(latest.current.theme, latest.current.layers.columns),
           "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.7, ["match", ["get", "cls"], "sensor", 1.04, 1]], 7, ["*", 1, ["match", ["get", "cls"], "sensor", 1.04, 1]], 10, ["*", 1.15, ["match", ["get", "cls"], "sensor", 1.04, 1]]],
-          // no badge hides any more (user, 17 Dec 2026): the ones that would overlap are merged by the
-          // clustered source into site-cluster, so every badge left on its own may stand where it is
+          // no badge hides any more (user, 17 Dec 2026)
           "icon-allow-overlap": true,
           "icon-ignore-placement": false,
           // no padding: the image is already the badge plus its shadow, so badges that do not touch both show
@@ -1480,7 +1437,7 @@ export function MapView(props: {
           "icon-pitch-alignment": "viewport",
           "icon-anchor": "bottom",
           "icon-offset": [0, 4],
-          "symbol-sort-key": ["-", 0, ["get", "rank"]],
+          "symbol-sort-key": SITE_ORDER,
         },
       });
       map.addLayer({
@@ -1517,40 +1474,8 @@ export function MapView(props: {
       });
 
       // dam and station symbols sit above the quake badges; the selected epicentre stays on top of all.
-      // Within the layer the worst ICOLD level is placed first (symbol-sort-key -rank), so when badges
-      // collide zoomed out, red and orange keep their spot and green gives way.
+      // Red lies over yellow, yellow over green, green over grey (SITE_ORDER within a layer).
       for (const id of [...SITE_ICON_LAYERS].reverse()) map.moveLayer(id, "quake-epi");
-      // a merged badge: the worst member's symbol, the number of its instruments where a lone badge has it
-      map.addLayer({
-        id: "site-cluster",
-        type: "symbol",
-        source: "sites-c",
-        maxzoom: SITE_ZOOM,
-        filter: ["has", "point_count"],
-        layout: {
-          "icon-image": clusterIcon(latest.current.theme),
-          "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
-          "icon-allow-overlap": true,
-          "icon-pitch-alignment": "viewport",
-          "icon-anchor": "bottom",
-          "icon-offset": [0, 4],
-        },
-      }, "quake-epi");
-      map.addLayer({
-        id: "site-cluster-count",
-        type: "symbol",
-        source: "sites-c",
-        maxzoom: SITE_ZOOM,
-        filter: ["has", "point_count"],
-        layout: {
-          "icon-image": clusterCount(latest.current.theme),
-          "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
-          "icon-anchor": "left",
-          "icon-offset": [5.2, -31.5],
-          "icon-allow-overlap": true,
-          "icon-pitch-alignment": "viewport",
-        },
-      }, "quake-epi");
 
       // selection: a bright spot on the ground, the light cone, then the risen symbol itself (all above the
       // badges, under the selected epicentre). The picked feature leaves its normal layer while it is risen.
@@ -1666,7 +1591,7 @@ export function MapView(props: {
       };
       const pointOf = (f: { geometry: GeoJSON.Geometry }, e: MapLayerMouseEvent | { lngLat: { lng: number; lat: number } }) =>
         f.geometry.type === "Point" ? (f.geometry.coordinates as [number, number]) : e.lngLat;
-      const HOVER = ["sel-lift-sites", "sel-lift-readings", "ins-dot", ...SITE_ICON_LAYERS, "site-cluster", "quake-mark", "quake-dot", "rid-pin", "rid-cluster"];
+      const HOVER = ["sel-lift-sites", "sel-lift-readings", "ins-dot", ...SITE_ICON_LAYERS, "quake-mark", "quake-dot", "rid-pin"];
       // hover work runs at most once per frame on the latest pointer position: the mouse fires far more
       // often than the screen redraws, and each pass queries the rendered symbols (it made the pointer stutter)
       let hoverEv: MapLayerMouseEvent | null = null;
@@ -1859,10 +1784,8 @@ export function MapView(props: {
         placePin();
       };
 
-      const hover = (e: MapLayerMouseEvent) => {
-        // the pointer is on the fan: keep it (and the dam's tooltip) as they are
-        if ((e.originalEvent?.target as Element | null)?.closest?.(".fan")) return;
-        laterCloseFan();
+      /** The symbol on top under a point, for the tooltip and for a press alike. */
+      const topAt = (point: { x: number; y: number }): MapGeoJSONFeature | undefined => {
         const layers = HOVER.filter((l) => map.getLayer(l));
         // a symbol's hit box is its whole image (40px wide, with the ground shadow under it, and the pole
         // when columns are on), larger than the 32px badge you see; only the badge counts, so the tooltip goes
@@ -1871,17 +1794,29 @@ export function MapView(props: {
         // left that badge with no tooltip (user, 14 Dec 2026)
         const onBadge = (g: MapGeoJSONFeature) => {
           const id = g.layer.id;
-          if (g.geometry.type !== "Point" || id === "ins-dot" || id === "quake-dot" || id === "sel-lift-readings" || id === "rid-cluster") return true;
+          if (g.geometry.type !== "Point" || id === "ins-dot" || id === "quake-dot" || id === "sel-lift-readings") return true;
           const c = map.project(g.geometry.coordinates as [number, number]);
-          const dx = e.point.x - c.x;
-          const dy = e.point.y - c.y;
+          const dx = point.x - c.x;
+          const dy = point.y - c.y;
           const pr = g.properties as { cls: string; pole: number };
           const bx = id === "quake-mark" ? quakeBox() : id === "rid-pin" ? ridBox(Number((g.properties as { size: number }).size)) : id === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0);
           const half = (16 * bx.w) / IMG_W + 2;
           const top = id === "quake-mark" ? -half : bx.top - 2;
           return Math.abs(dx) <= half && dy >= top && dy <= top + 2 * half;
         };
-        const f = layers.length ? map.queryRenderedFeatures(e.point, { layers }).find(onBadge) : undefined;
+        if (!layers.length) return undefined;
+        const hits = map.queryRenderedFeatures([point.x, point.y], { layers }).filter(onBadge);
+        // within a layer the query does not follow the drawing order across tiles: take the pin drawn last
+        const same = hits.filter((g) => g.layer.id === hits[0].layer.id);
+        return hits[0]?.layer.id === "rid-pin" || hits[0]?.layer.id.startsWith("site-icon")
+          ? same.reduce((a, b) => (pinOrder(b.properties) > pinOrder(a.properties) ? b : a))
+          : hits[0];
+      };
+      const hover = (e: MapLayerMouseEvent) => {
+        // the pointer is on the fan: keep it (and the dam's tooltip) as they are
+        if ((e.originalEvent?.target as Element | null)?.closest?.(".fan")) return;
+        laterCloseFan();
+        const f = topAt(e.point);
         if (f) {
           const lid = f.layer.id;
           if (lid === "ins-dot" || lid === "sel-lift-readings") {
@@ -1897,14 +1832,6 @@ export function MapView(props: {
             const at = `${pr.district ? `อ.${pr.district} ` : ""}จ.${pr.province}`;
             const facts = [pr.height != null && `สูง ${pr.height} ม.`, pr.cap != null && `ความจุ ${pr.cap.toLocaleString("th-TH", { maximumFractionDigits: 3 })} ล้าน ลบ.ม.`].filter(Boolean).join(" · ");
             show(`rid:${f.id ?? ""}${pr.name}:${pointOf(f, e)}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, pr.twin ? `${pr.name} / ${pr.twin}` : pr.name, [`เขื่อน/อ่างเก็บน้ำ${RID_SIZE_TEXT[pr.size]}`, at, ...(pr.twin || !facts ? [] : [facts]), ...(pr.twin || pr.year == null ? [] : [`สร้างเสร็จ พ.ศ. ${pr.year}`]), "ไม่มีเครื่องวัดในระบบนี้"]), ridBox(pr.size));
-          } else if (lid === "rid-cluster") {
-            const pr = f.properties as { cluster_id: number; point_count: number };
-            show(`ridc:${pr.cluster_id}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, `เขื่อน/อ่างเก็บน้ำ ${pr.point_count} แห่ง`, ["ไม่มีเครื่องวัดในระบบนี้"], "กดหรือซูมเข้าเพื่อดูแยกทีละแห่ง"), dotBox(16));
-          } else if (lid === "site-cluster") {
-            const pr = f.properties as { point_count: number; nsum: number; worst: number };
-            const cls = CLASS_BY_INDEX[pr.worst % 10] ?? "large";
-            const lv = (["offline", "normal", "watch", "alarm"] as const)[Math.floor(pr.worst / 10)] ?? "normal";
-            show(`cl:${(f.properties as { cluster_id: number }).cluster_id}`, pointOf(f, e), tipCard(levelBadge(lv), `${pr.point_count} จุดตรวจวัดอยู่ใกล้กัน`, [`${pr.nsum} เครื่องวัด · ระดับสูงสุด <b class="mt__lvtx mt__lvtx--${lv}">${LEVEL_TEXT[lv]}</b>`], "กดหรือซูมเข้าเพื่อดูแยกทีละจุด"), siteBox(cls, 0));
           } else {
             const pr = f.properties as { siteId: string; cls: keyof typeof SYMBOL_TEXT; level: keyof typeof LEVEL_TEXT; pga: number; n: number; pole: number; src?: string };
             const site = SITE_BY_ID.get(pr.siteId);
@@ -1961,24 +1888,13 @@ export function MapView(props: {
         provRaf = 0;
         setProv("");
       });
-      // a merged badge opens up: the camera zooms in just far enough for its badges to stand apart
-      map.on("click", "site-cluster", async (e) => {
-        const f = e.features?.[0];
-        if (!f || f.geometry.type !== "Point") return;
-        const id = Number((f.properties as { cluster_id: number }).cluster_id);
-        const z = await (map.getSource("sites-c") as GeoJSONSource).getClusterExpansionZoom(id);
-        map.easeTo({ center: f.geometry.coordinates as [number, number], zoom: Math.min(z + 0.2, SITE_ZOOM - 0.1), duration: latest.current.reducedMotion ? 0 : 700 });
-      });
-      map.on("click", "rid-cluster", async (e) => {
-        const f = e.features?.[0];
-        // a badge or an event lying over the disc takes the press
-        const top = map.queryRenderedFeatures(e.point, { layers: HOVER.filter((l) => map.getLayer(l)) })[0];
-        if (!f || f.geometry.type !== "Point" || top?.layer.id !== "rid-cluster") return;
-        const z = await (map.getSource("rid-dams") as GeoJSONSource).getClusterExpansionZoom(Number((f.properties as { cluster_id: number }).cluster_id));
-        map.easeTo({ center: f.geometry.coordinates as [number, number], zoom: z + 0.2, duration: latest.current.reducedMotion ? 0 : 700 });
-      });
+      // where symbols lie over each other only the one on top takes the press
+      const pressed = (e: MapLayerMouseEvent, id: string) => {
+        const top = topAt(e.point);
+        return top ? (top.layer.id === id ? top : undefined) : e.features?.[0];
+      };
       for (const id of SITE_ICON_LAYERS) map.on("click", id, (e) => {
-        const f = e.features?.[0];
+        const f = pressed(e, id);
         if (f) latest.current.onSelectSite((f.properties as { siteId: string }).siteId);
       });
       map.on("click", "ins-dot", (e) => {
@@ -1988,7 +1904,7 @@ export function MapView(props: {
       });
       for (const id of ["quake-dot", "quake-mark"])
         map.on("click", id, (e) => {
-          const f = e.features?.[0];
+          const f = pressed(e, id);
           if (f) latest.current.onSelectQuake((f.properties as { id: string }).id);
         });
 
@@ -2142,8 +2058,6 @@ export function MapView(props: {
     addSymbols(map, theme, SYMBOL_COLOURS[theme]);
     for (const id of SITE_ICON_LAYERS) map.setLayoutProperty(id, "icon-image", siteIcon(theme, latest.current.layers.columns));
     map.setLayoutProperty("sel-lift-sites", "icon-image", liftIcon(theme));
-    map.setLayoutProperty("site-cluster", "icon-image", clusterIcon(theme));
-    map.setLayoutProperty("site-cluster-count", "icon-image", clusterCount(theme));
     map.setLayoutProperty("quake-epi", "icon-image", quakeIcon(theme));
     map.setLayoutProperty("quake-mark", "icon-image", quakeIcon(theme));
     for (const src of ["sites", "readings"]) {
@@ -2186,8 +2100,7 @@ export function MapView(props: {
     map.setProjection({ type: layers.globe ? "globe" : "mercator" });
   }, [ready, layers]);
 
-  // the other RID dams: fetched once, on the first switch-on. The size filter goes into the source's data, not a
-  // layer filter, so the merged discs count only the sizes on show
+  // the other RID dams: fetched once, on the first switch-on. The size filter goes into the source's data
   const [ridAll, setRidAll] = useState<GeoJSON.FeatureCollection | null>(null);
   useEffect(() => {
     if (!ready || !layers.ridDams || ridAll) return;
@@ -2203,12 +2116,12 @@ export function MapView(props: {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready || !ridAll) return;
-    (map.getSource("rid-dams") as GeoJSONSource).setData({ ...ridAll, features: ridAll.features.filter((f) => !layers.ridHidden.includes(f.properties?.size)) });
+    (map.getSource("rid-dams") as GeoJSONSource).setData({ ...ridAll, features: ridAll.features.filter((f) => !layers.ridHidden.includes(f.properties?.size)).map((f) => ({ ...f, properties: { ...f.properties, y: (f.geometry as GeoJSON.Point).coordinates[1] } })) });
   }, [ready, ridAll, layers.ridHidden]);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    for (const id of RID_LAYERS) map.setLayoutProperty(id, "visibility", layers.ridDams ? "visible" : "none");
+    map.setLayoutProperty("rid-pin", "visibility", layers.ridDams ? "visible" : "none");
   }, [ready, layers.ridDams]);
 
   // data
@@ -2222,9 +2135,7 @@ export function MapView(props: {
     const map = mapRef.current;
     if (!map || !ready) return;
     (map.getSource("readings") as GeoJSONSource).setData(readingFC(readings));
-    const sites = siteFC(readings, !!props.levelFiltered);
-    (map.getSource("sites") as GeoJSONSource).setData(sites);
-    (map.getSource("sites-c") as GeoJSONSource).setData(sites);
+    (map.getSource("sites") as GeoJSONSource).setData(siteFC(readings, !!props.levelFiltered));
     (map.getSource("columns") as GeoJSONSource).setData(columnFC(readings));
   }, [ready, readings, props.levelFiltered]);
 

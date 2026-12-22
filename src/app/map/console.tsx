@@ -1323,10 +1323,6 @@ function RidKey({ hidden, onToggle }: { hidden: number[]; onToggle(size: number)
           </button>
         ))}
       </div>
-      <p className="rid-key__note">
-        <i className="rid-key__n num" aria-hidden="true">12</i>
-        จำนวนเขื่อนที่อยู่ใกล้กัน ซูมเข้าเพื่อแยก
-      </p>
     </div>
   );
 }

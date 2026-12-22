@@ -16184,25 +16184,6 @@ button.qcard:hover:not(.is-sel) {
 .console .rid-key__chip[aria-pressed="false"] .is-on {
   fill: var(--c-ink-3);
 }
-.console .rid-key__note {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 8px 2px 0;
-  color: var(--c-ink-2);
-  font-size: 12.5px;
-}
-.console .rid-key__n {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #1f6fc0;
-  color: #fff;
-  font-size: 11.5px;
-  font-style: normal;
-}
 .mt__rid {
   flex: none;
   align-self: flex-start;

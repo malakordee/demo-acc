@@ -105,7 +105,7 @@ export const W = 36;
 const BADGE = 32;
 const FOOT = 8; // room under the pole for the contact shadow
 
-/** How many instruments a pin has, on a lone dam and on a merged pin alike: a disc (a pill from two digits, growing
+/** How many instruments a dam has, on its pin: a disc (a pill from two digits, growing
  *  to the right) in the level's colour (user, 22 Dec 2026: "กลมๆที่อยู่ที่สัญลักษณ์เขื่อน ลองเปลี่ยนเป็นตัวเลขให้ที"; it
  *  replaced one dot per instrument, tried the same day). */
 const COUNT_R = 6.8;
@@ -131,18 +131,6 @@ function drawCount(g: CanvasRenderingContext2D, cx: number, cy: number, label: s
   g.fillText(label, cx + more / 2, cy + 3.8);
   g.restore();
 }
-/** that number as an image of its own */
-function countChip(n: number, fill: string, ring: string, ink: string): ImageData {
-  const px = 2, label = String(n), H = COUNT_R * 2 + 5, wd = Math.ceil(H + (label.length - 1) * 5.5);
-  const c = document.createElement("canvas");
-  c.width = wd * px;
-  c.height = Math.ceil(H) * px;
-  const g = c.getContext("2d")!;
-  g.scale(px, px);
-  drawCount(g, H / 2, H / 2, label, fill, ring, ink);
-  return g.getImageData(0, 0, c.width, c.height);
-}
-
 function draw(
   kind: SymbolKind,
   fill: string,
@@ -265,7 +253,6 @@ function draw(
     g.strokeStyle = glyphInk;
     g.stroke(glyph);
   }
-  // where site-cluster-count stands on a merged pin
   if (count !== null) drawCount(g, 30.5, 4.5, String(count), fill, ring, ink);
   g.restore();
   return g.getImageData(0, 0, c.width, c.height);
@@ -329,13 +316,33 @@ export const RID_PINS: Record<number, string> = { 1: "sym-rid-small", 2: "sym-ri
 /** the most instruments on one dam: a pin image is drawn for every number up to it */
 const MAX_PER_DAM = Math.max(...Object.values(INSTRUMENTS.reduce<Record<string, number>>((n, i) => ({ ...n, [i.siteId]: (n[i.siteId] ?? 0) + 1 }), {})));
 
+/** The same picture at half the pixels, smoothly reduced. The map shrinks an image with no smoothing of its own, and
+ *  a zoomed-out pin's size grid broke into dashes on an ordinary screen. */
+function half(img: ImageData): ImageData {
+  const from = document.createElement("canvas");
+  from.width = img.width;
+  from.height = img.height;
+  from.getContext("2d")!.putImageData(img, 0, 0);
+  const to = document.createElement("canvas");
+  to.width = Math.round(img.width / 2);
+  to.height = Math.round(img.height / 2);
+  const g = to.getContext("2d")!;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(from, 0, 0, to.width, to.height);
+  return g.getImageData(0, 0, to.width, to.height);
+}
+
 /** Register every symbol for one theme (idempotent). */
 export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
   MAG_CLASSES.forEach((m, i) => {
     if (!map.hasImage(quakeDotId(i))) map.addImage(quakeDotId(i), quakeDot(m.colour), { pixelRatio: 2 });
   });
   for (const kind of ["large", "medium", "small"] as const)
-    if (!map.hasImage(`sym-rid-${kind}`)) map.addImage(`sym-rid-${kind}`, draw(kind, RID_BLUE, "#ffffff", 0), { pixelRatio: 2 });
+    if (!map.hasImage(`sym-rid-${kind}`)) {
+      const pin = draw(kind, RID_BLUE, "#ffffff", 0);
+      map.addImage(`sym-rid-${kind}`, pin, { pixelRatio: 2 });
+      map.addImage(`sym-rid-${kind}-far`, half(pin), { pixelRatio: 1 });
+    }
   for (const kind of ["large", "medium", "small", "sensor"] as const)
     for (const lv of LEVELS)
       POLE.forEach((h, i) => {
@@ -355,11 +362,6 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
               if (!map.hasImage(nid)) map.addImage(nid, draw(kind, col[lv], col.ring, 0, lv === "watch" ? WATCH_INK : "#ffffff", false, !lift, n), { pixelRatio: 2 });
             }
       });
-  for (const lv of LEVELS)
-    for (let n = 2; n <= INSTRUMENTS.length; n++) {
-      const id = `cnt-${theme}-${lv}-${n}`;
-      if (!map.hasImage(id)) map.addImage(id, countChip(n, col[lv], col.ring, lv === "watch" ? WATCH_INK : "#ffffff"), { pixelRatio: 2 });
-    }
   // the selected epicentre takes its magnitude class colour (index = class)
   MAG_CLASSES.forEach((m, i) => {
     const q = symbolId(theme, "quake", "sel", i);
