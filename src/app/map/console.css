@@ -9919,7 +9919,7 @@ button.qcard:hover:not(.is-sel) {
    They grew by width and height, which re-lays-out and repaints on the main thread every frame, so they
    stuttered whenever the map or React was busy. Now they are sized by transform only (the compositor
    runs them), ease out as they spread, and fade on a second, even clock, so each ring melts away at the
-   edge instead of blinking off, the way the unselected rings (.qsoft) do. Three rings, a third of a
+   edge instead of blinking off, the way the latest event's pulse (.qsoft) does. Three rings, a third of a
    cycle apart (WAVES and WAVE_MS in map-view.tsx). */
 .qwave > span {
   top: -102px;
@@ -9955,7 +9955,7 @@ button.qcard:hover:not(.is-sel) {
     opacity: 0;
   }
 }
-/* every event with none selected sends a pulse in its magnitude colour */
+/* with none selected, the latest event sends a pulse in its magnitude colour */
 .qsoft {
   position: relative;
   width: 0;

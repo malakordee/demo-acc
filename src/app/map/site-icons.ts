@@ -216,7 +216,7 @@ export const symbolId = (
 /**
  * An earthquake on the map (user, 17 Dec 2026: "วงกลม แค่วงเดียวพอ เเละมีสีเหมือนเดิม ขอบไม่ต้องหนา เเล้วเป็นคลื่น
  * ออกมา คล้ายอุทกเหนือ"): one solid disc in its magnitude-class colour with a thin dark edge and a soft drop
- * shadow, like อุทกเหนือ's station dots; a disc of the same colour pulses out of it (.qsoft in console.css).
+ * shadow, like อุทกเหนือ's station dots; a disc of the same colour pulses out of the latest one (.qsoft in console.css).
  * Size still tells the magnitude and age still fades it. 40px logical, drawn at 2x; id by class index.
  */
 export const quakeDotId = (i: number) => `quake-dot-${i}`;

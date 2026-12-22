@@ -6,7 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
-import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
+import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
 import { W as IMG_W, GLYPH, SHAPE, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
@@ -742,7 +742,7 @@ function siteFC(rs: Reading[], byInstrument = false) {
 const POLE_ZOOM = 7; // zoomed out: badges only; zoomed in: badges stand on their PGA poles
 const WAVES = 3;
 const WAVE_MS = 3200;
-// the pulse of every event when none is selected, one disc every 1.8s like อุทกเหนือ (.qsoft in console.css)
+// the pulse of the latest event when none is selected, one disc every 1.8s like อุทกเหนือ (.qsoft in console.css)
 const SOFT_RINGS = 1;
 const SOFT_MS = 1800;
 // seismic waves: white rings on a thin dark halo. The shaking field under them runs blue → red, so any
@@ -783,7 +783,7 @@ const PROVINCE_AREAS: GeoJSON.FeatureCollection = {
 };
 
 // Every earthquake is one solid disc in its magnitude-class colour (user, 17 Dec 2026: "วงกลม แค่วงเดียวพอ
-// เเละมีสีเหมือนเดิม"), sized by magnitude, with a pulse of the same colour (.qsoft). The theme stays in the
+// เเละมีสีเหมือนเดิม"), sized by magnitude; the latest one pulses in the same colour (.qsoft). The theme stays in the
 // signature because the theme effect resets the icon through it. Age fades quake-mark through AGE_OPACITY;
 // the selected event (quake-epi) always draws solid, however old.
 const quakeIcon = (_theme: Theme) =>
@@ -2181,33 +2181,33 @@ export function MapView(props: {
     };
     const place = (q: Quake, el: HTMLElement) =>
       markers.push(new Marker({ element: el, pitchAlignment: "map", rotationAlignment: "map" }).setLngLat([q.lng, q.lat]).addTo(map));
-    // the selected event sends white waves; with none selected every event in the list sends small, faint
-    // rings in its magnitude colour (user, 15 Dec 2026), each on its own phase so neighbours don't pulse in step
+    // the selected event sends white waves; with none selected only the latest event pulses, however old it is
+    // (user, 22 Dec 2026: "เปลี่ยนเป็นเฉพาะเหตุการณ์ล่าสุดพอ"; it replaced every event of the last 24 h). Latest of
+    // all events, not of the filtered list: with that one filtered out, nothing pulses
+    const latest = showAllQuakes ? quakes.find((q) => q.id === QUAKES[0].id) : undefined;
     if (selectedQuake) {
       const el = document.createElement("div");
       el.className = "qwave";
       el.setAttribute("aria-hidden", "true");
       for (let i = 0; i < WAVES; i++) ring(el, -(i / WAVES) * WAVE_MS);
       place(selectedQuake, el);
-    } else if (showAllQuakes)
-      for (const q of quakes) {
-        // only events of the last 24 h pulse (user, 17 Dec 2026), so what just happened moves and older ones rest
-        if (now - q.time >= DAY) continue;
-        // a pulse like อุทกเหนือ's station dots (user, 17 Dec 2026: "เป็นคลื่นออกมา คล้ายอุทกเหนือ"): a disc in the
-        // magnitude colour, 12px past the dot each side, swelling from 0.4x to 1.6x and fading
-        let colour: string = MAG_CLASSES[0].colour;
-        for (const m of MAG_CLASSES) if (q.mag >= m.min) colour = m.colour;
-        const el = document.createElement("div");
-        el.className = "qsoft";
-        el.setAttribute("aria-hidden", "true");
-        el.style.setProperty("--c", colour);
-        el.style.setProperty("--d", `${Math.round(30 * quakeSizeAt(q.mag) + 24)}px`);
-        const ph = phaseOf(q.id);
-        for (let i = 0; i < SOFT_RINGS; i++) ring(el, -((ph + i / SOFT_RINGS) % 1) * SOFT_MS);
-        place(q, el);
-      }
+    } else if (latest) {
+      // a pulse like อุทกเหนือ's station dots (user, 17 Dec 2026: "เป็นคลื่นออกมา คล้ายอุทกเหนือ"): a disc in the
+      // magnitude colour, 12px past the dot each side, swelling from 0.4x to 1.6x and fading
+      let colour: string = MAG_CLASSES[0].colour;
+      for (const m of MAG_CLASSES) if (latest.mag >= m.min) colour = m.colour;
+      const el = document.createElement("div");
+      el.className = "qsoft";
+      el.setAttribute("aria-hidden", "true");
+      el.style.setProperty("--c", colour);
+      el.style.setProperty("--d", `${Math.round(30 * quakeSizeAt(latest.mag) + 24)}px`);
+      // the phase also sets the frame reduced motion holds still
+      const ph = phaseOf(latest.id);
+      for (let i = 0; i < SOFT_RINGS; i++) ring(el, -((ph + i / SOFT_RINGS) % 1) * SOFT_MS);
+      place(latest, el);
+    }
     return () => markers.forEach((m) => m.remove());
-  }, [ready, selectedQuake, showAllQuakes, quakes, now]);
+  }, [ready, selectedQuake, showAllQuakes, quakes]);
 
   // shaking field of the selected event
   const shakeOn = layers.heat === "shake";
