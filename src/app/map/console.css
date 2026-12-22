@@ -15036,6 +15036,31 @@ button.qcard:hover:not(.is-sel) {
   }
 }
 
+/* the event list's filter is open (user, 22 Dec 2026: "เวลาเปิดกดฟิลเตอร์ข้างบน ... ให้กล่องรายละเอียดอันนี้หลบไปทางขวา",
+   "ถ้ามีเมนูขวาเปิดอยู่ก็ให้หลบย่อขึ้นไปข้างบน"): the brief slides clear of the popover (--eb-fl, --eb-fw, measured in
+   Console) and a right-hand pane it runs in under ends above it, scrolling inside; both return when it closes.
+   The popover keeps its own height: it stands beside the brief, not over it */
+@media (min-width: 1101px) {
+  .console:has(#ev-filter[data-open="true"]) .ebrief.ebrief {
+    left: var(--eb-fl);
+    width: var(--eb-fw);
+  }
+  .console #tool-panel {
+    transition: max-height 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .console[data-filter-clash]:has(.ebrief):has(#ev-filter[data-open="true"]) #tool-panel {
+    max-height: calc(100dvh - var(--nav-h) - 22px - 24px - var(--brief-h, 300px) - 28px);
+  }
+  .console:has(.ebrief) .lstack .qfilter .qpanel.tpanel {
+    max-height: calc(100dvh - var(--nav-h) - 168px);
+  }
+}
+@media (min-width: 1101px) and (prefers-reduced-motion: reduce) {
+  .console #tool-panel {
+    transition: none;
+  }
+}
+
 /* a larger symbol key (user, 21 Dec 2026: "ขยายสัญลักษณ์บนแผนที่ ... ป๊อปอัพให้ใหญ่กว่านี้หน่อย ตอนนี้มันอ่านไม่ค่อย
    ชัดเจน"): about a quarter larger throughout. Names 16.5px (were 13.5), notes 14.5, group headings 14 and the
    title 17; every row 46px with its badge in a 44×40 box (badges 44px, the earthquake disc 46), so the key's

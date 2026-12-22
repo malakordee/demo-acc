@@ -391,6 +391,9 @@ export function Console() {
         host.style.removeProperty("--hub-dx");
         host.style.removeProperty("--eb-axis");
         host.style.removeProperty("--eb-half");
+        host.style.removeProperty("--eb-fl");
+        host.style.removeProperty("--eb-fw");
+        host.removeAttribute("data-filter-clash");
         return;
       }
       // the capsule stays in the middle of the screen whether the right-hand pane is open or not (user,
@@ -419,6 +422,21 @@ export function Console() {
       // how far the brief may reach either side of that line and keep 20px clear of the column and of the
       // pane or controls; CSS caps it at 940px wide
       host.style.setProperty("--eb-half", `${Math.max(0, Math.round(Math.min(at - colR, right - at) - 20))}px`);
+      // where the brief goes while the event list's filter is open (user, 22 Dec 2026: "เวลาเปิดกดฟิลเตอร์ข้างบน
+      // ... ให้กล่องรายละเอียดอันนี้หลบไปทางขวา"): 20px clear of the popover, up to the map controls. It may run in
+      // under the right-hand pane, which then ends above it ("ถ้ามีเมนูขวาเปิดอยู่ก็ให้หลบย่อขึ้นไปข้างบน").
+      // On screens too tight for 560px beside the popover it keeps 560px against the controls
+      const pop = host.querySelector<HTMLElement>("#ev-filter");
+      if (pop) {
+        const ctlL = ctl ? ctl.getBoundingClientRect().left - host.getBoundingClientRect().left : host.clientWidth;
+        const from = col.offsetLeft + pop.offsetLeft + pop.offsetWidth + 20;
+        const to = ctlL - 20;
+        const w = Math.max(560, Math.min(940, to - from));
+        const l = Math.min(Math.max(from, at - w / 2), to - w);
+        host.style.setProperty("--eb-fl", `${Math.round(l)}px`);
+        host.style.setProperty("--eb-fw", `${Math.round(w)}px`);
+        host.toggleAttribute("data-filter-clash", !!pane && l + w + 16 > pane.offsetLeft);
+      }
     };
     sync();
     const ro = new ResizeObserver(sync);
@@ -1901,6 +1919,9 @@ function EventStack(props: {
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
       if (popRef.current?.contains(t) || fbtnRef.current?.contains(t)) return;
+      // the event brief and the right-hand pane make room for the popover, so a press in them leaves it
+      // open: closing would slide the button away from under the pointer before the click lands
+      if (t instanceof Element && t.closest(".ebrief, #tool-panel")) return;
       setFilterOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
