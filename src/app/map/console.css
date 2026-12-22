@@ -15358,6 +15358,126 @@ button.qcard:hover:not(.is-sel) {
   white-space: nowrap;
 }
 
+/* the brief folds down to a strip on the screen's bottom edge (user, 22 Dec 2026: "ให้สามารถกดแล้วพับลงไปด้านล่างได้ ...
+   หาจุดที่มันเหมาะสมแล้วก็ใส่อนิเมตด้วย"). The box slides on `translate` alone, a drawer going down past the edge, so
+   nothing in it is laid out again, the entrance keeps `transform` to itself, and a press mid-way turns it round from
+   where it is. --eb-peek is its title row, measured in EventBrief. The pull tab stands on the top edge, in the
+   middle: clear of the ✕ on the corner, on the capsule's line, and it rides with the box. */
+.console .ebrief.ebrief {
+  --eb-gap: 24px;
+  translate: 0 0;
+  transition:
+    left 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    width 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    translate 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.console .ebrief.ebrief[data-folded] {
+  translate: 0 calc(100% + var(--eb-gap) - var(--eb-peek, 70px));
+  transition-duration: 0.45s, 0.45s, 0.42s;
+}
+.console .ebrief__fold {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 92px;
+  height: 26px;
+  margin-left: -46px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 12px 12px 0 0;
+  background: rgba(226, 234, 243, 0.96);
+  color: var(--c-navy);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+/* a taller target than the tab looks, upward and outward only: under it is the title row */
+.console .ebrief__fold::before {
+  content: "";
+  position: absolute;
+  inset: -10px -10px 0;
+}
+.console .ebrief__fold svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.6;
+  transition: rotate 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.console .ebrief[data-folded] .ebrief__fold svg {
+  rotate: 180deg;
+}
+.console .ebrief__fold:hover {
+  background: var(--c-navy);
+  color: var(--c-on-blue);
+}
+.console .ebrief__fold:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 2px;
+}
+/* what is past the edge fades as it goes and, once down, is out of the tab order and the accessibility tree */
+.console .ebrief :is(.ebrief__waves, .ebrief__ctl) {
+  transition:
+    opacity 0.3s ease-out,
+    visibility 0s;
+}
+.console .ebrief[data-folded] :is(.ebrief__waves, .ebrief__ctl) {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.2s ease-out 0.1s,
+    visibility 0s 0.42s;
+}
+.console .ebrief[data-folded] .ebrief__head {
+  cursor: pointer;
+}
+.console .ebrief[data-folded] .ebrief__head:hover h2 {
+  color: var(--c-blue);
+}
+/* where the actions wrap under the title they go down past the edge too */
+@container ebrief (max-width: 760px) {
+  .console .ebrief[data-folded] .ebrief__more {
+    visibility: hidden;
+    transition: visibility 0s 0.42s;
+  }
+}
+@media (max-width: 760px) {
+  .console .ebrief.ebrief {
+    --eb-gap: 10px;
+  }
+}
+/* where the event list stops above the brief it leaves room for the pull tab as well */
+@media (max-width: 1100px) {
+  .console:has(.ebrief) .lcol {
+    bottom: calc(24px + var(--brief-h, 300px) + 38px);
+  }
+}
+@media (max-width: 760px) {
+  .console:has(.ebrief) .lcol {
+    bottom: calc(10px + var(--brief-h, 300px) + 34px);
+  }
+}
+/* reduced motion: the box is simply there or not, and only its contents fade */
+.console .ebrief.ebrief.is-still,
+.console .ebrief.is-still .ebrief__fold svg {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .ebrief.ebrief,
+  .console .ebrief__fold svg {
+    transition: none;
+  }
+}
+
 /* spectrum lines in their own colours, and the list of every affected station under the chart (user,
    21 Dec 2026: "ทำไมเส้นมันเยอะจัง เขียนรายละเอียดข้างล่างด้วยว่ามีตัวไหนบ้าง"). A line under the pointer
    thickens and the others fade; the list is a grid of toggles: swatch, code, dam, distance and Sa 0.2 s */

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createPortal, flushSync } from "react-dom";
 import {
   Fragment,
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -361,6 +362,7 @@ export function Console() {
     setPickedId(null);
     setQuakeId(null);
     setEvOpen(false);
+    setBriefFolded(false);
     // once the brief has gone and the map holds the padding without it (two frames: the render, then the
     // map's own padding update), so the fit uses the whole open map
     requestAnimationFrame(() => requestAnimationFrame(() => api.current?.resetView()));
@@ -478,11 +480,15 @@ export function Console() {
   // the brief reports its real height, so a selected event is framed in the middle of the map that is
   // left between the navbar and the brief (user, 15 Dec 2026: the epicentre sat too low)
   const [briefH, setBriefH] = useState(320);
+  // the brief folded down to a strip on the screen's bottom edge (user, 22 Dec 2026: "ให้สามารถกดแล้วพับลงไปด้านล่างได้").
+  // It stays folded while other events are picked, since it was folded to see the map; closing the event ends that, so
+  // the next one opens in full
+  const [briefFolded, setBriefFolded] = useState(false);
   // keep the camera's framing clear of the floating parts
   const padding = useMemo(
     () =>
       vw <= 760
-        ? { top: 120, left: 0, right: 0, bottom: 300 }
+        ? { top: 120, left: 0, right: 0, bottom: briefOpen && briefFolded ? briefH + 10 + 16 : 300 }
         : {
             top: 84,
             left: evOpen
@@ -497,7 +503,7 @@ export function Console() {
             // the status bar moved into the navbar; only the event brief sits over the bottom now
             bottom: briefOpen ? briefH + 24 + 16 : 40,
           },
-    [vw, tool, left, siteId, evOpen, briefOpen, briefH],
+    [vw, tool, left, siteId, evOpen, briefOpen, briefH, briefFolded],
   );
 
   return (
@@ -569,7 +575,7 @@ export function Console() {
         </div>
       </header>
 
-      <MapHint away={briefOpen || evOpen || !!siteId} hidden={evOpen} reopen={hintReq} />
+      <MapHint away={briefOpen || evOpen || !!siteId} hidden={evOpen} reopen={hintReq} briefFolded={briefFolded} />
 
       <div className="lcol" inert={evOpen}>
         {/* the เหตุการณ์ / เครื่องวัด tab bar is off for now (user, 16 Dec 2026: "เอาเครื่องวัดออกก่อน"):
@@ -627,6 +633,8 @@ export function Console() {
       {briefOpen && quake && (
         <EventBrief
           onHeight={setBriefH}
+          folded={briefFolded}
+          onFold={setBriefFolded}
           q={quake}
           reducedMotion={reducedMotion}
           onOpen={() => setEvOpen(true)}
@@ -2617,6 +2625,8 @@ type BriefAxis = (typeof BRIEF_AXES)[number];
  *  status with small dots, no icons and no tinted blocks; "ปิด" clears the event like the card's ✕. */
 function EventBrief({
   onHeight,
+  folded: startFolded,
+  onFold,
   q,
   reducedMotion,
   onOpen,
@@ -2624,6 +2634,9 @@ function EventBrief({
   onSelectSite,
 }: {
   onHeight(h: number): void;
+  /** down to its title row on the screen's bottom edge; the event stays selected */
+  folded: boolean;
+  onFold(folded: boolean): void;
   q: Quake;
   reducedMotion: boolean;
   onOpen(): void;
@@ -2641,11 +2654,19 @@ function EventBrief({
   const [gen, setGen] = useState(0);
   const [stamp, setStamp] = useState("");
   const held = useRef(false);
+  // folded here first, so the box moves on the press; the rest of the console (camera padding, panes) follows in a
+  // transition instead of holding up the first frames
+  const [folded, setFolded] = useState(startFolded);
+  const foldedRef = useRef(folded);
+  const fold = (to: boolean) => {
+    setFolded(to);
+    startTransition(() => onFold(to));
+  };
   useEffect(() => {
     const clock = () => setStamp(fmtClock.format(new Date()));
     clock();
     const t = setInterval(() => {
-      if (document.hidden || held.current) return;
+      if (document.hidden || held.current || foldedRef.current) return;
       setGen((g) => g + 1);
       clock();
     }, 5000);
@@ -2653,7 +2674,12 @@ function EventBrief({
   }, []);
   // the side panes stop above the brief: its height goes on the console as --brief-h
   const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
+  const syncRef = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    foldedRef.current = folded;
+    startTransition(() => syncRef.current());
+  }, [folded]);
+  useLayoutEffect(() => {
     const el = ref.current;
     const host = el?.closest<HTMLElement>(".console");
     if (!el || !host) return;
@@ -2662,14 +2688,23 @@ function EventBrief({
     // brief ends left of the panel, the panel keeps its full length (user, 15 Dec 2026). The panel's
     // place is fixed by CSS (right: --edge + 78px, 340px wide), so it can be worked out while closed.
     const sync = () => {
-      host.style.setProperty("--brief-h", `${el.offsetHeight}px`);
+      // folding only slides the box (translate), so its layout size never changes: what still shows is its first
+      // row, the magnitude and the title. The console adds the open box's gap to --brief-h, so a folded one,
+      // which sits on the edge without that gap, gives it back
+      const row = [...el.querySelectorAll<HTMLElement>(".ebrief__mag, .ebrief__title")];
+      const peek = Math.max(...row.map((x) => x.offsetTop + x.offsetHeight)) + 10;
+      el.style.setProperty("--eb-peek", `${peek}px`);
+      const shown = foldedRef.current ? peek - (host.clientWidth <= 760 ? 10 : 24) : el.offsetHeight;
+      host.style.setProperty("--brief-h", `${shown}px`);
       // only real changes reach the camera (this runs twice a second)
-      const h = Math.round(el.offsetHeight / 8) * 8;
+      const h = Math.round(shown / 8) * 8;
       if (h !== lastH) onHeight((lastH = h));
       const edge = parseFloat(getComputedStyle(host).getPropertyValue("--edge")) || 24;
       const toolLeft = window.innerWidth - edge - 78 - 340;
       host.toggleAttribute("data-brief-clash", el.getBoundingClientRect().right + 16 > toolLeft);
     };
+    syncRef.current = sync;
+    sync();
     const ro = new ResizeObserver(sync);
     ro.observe(el);
     window.addEventListener("resize", sync);
@@ -2689,13 +2724,37 @@ function EventBrief({
   // อยู่หน้าแรก ... ยังมี 2 สถานีอยู่เลย"; it kept to the affected ones); offline ones have no trace to spend a row on, with the detail's window, traces, P/S/PGA marks and band.
   // The brief used to pick the three most shaken dams and draw them itself, so rows, window and marks never matched.
   const recs = useMemo(() => eventRecords(q).filter((r) => r.axes), [q]);
+  // kept as one element, so folding does not draw the traces again
+  const waves = useMemo(
+    () => <RecordSection key={q.id} recs={recs} def="max" mini={{ rows: BRIEF_ROWS, axis, filter, onPick: onSelectSite }} />,
+    [q.id, recs, axis, filter, onSelectSite],
+  );
   return (
     <section
       ref={ref}
       className={`ebrief${reducedMotion ? " is-still" : ""}`}
+      data-folded={folded ? "" : undefined}
       aria-label={`สรุปเหตุการณ์ ${q.place} ขนาด ${q.mag.toFixed(1)}`}
     >
-      <header className="ebrief__head">
+      {/* the pull tab on the box's top edge: it rides down with the box, so the same tab brings it back */}
+      <button
+        type="button"
+        className="ebrief__fold"
+        aria-expanded={!folded}
+        aria-controls="ebrief-waves"
+        onClick={() => fold(!folded)}
+        title={folded ? "ขยายกล่องสรุปขึ้นมาอีกครั้ง" : "ย่อกล่องสรุปลงด้านล่าง เหตุการณ์ยังเลือกอยู่"}
+      >
+        <Icon name="chevronDown" />
+        {folded ? "ขยาย" : "ย่อ"}
+      </button>
+      {/* folded, the whole strip opens the box again; the tab above is the same thing for the keyboard */}
+      <header
+        className="ebrief__head"
+        onClick={(e) => {
+          if (folded && !(e.target as Element).closest("button")) fold(false);
+        }}
+      >
         <span className={`ebrief__mag num mag--${magClass(q.mag)}`} aria-hidden="true">
           {q.mag.toFixed(1)}
         </span>
@@ -2741,6 +2800,7 @@ function EventBrief({
       </header>
 
       <figure
+        id="ebrief-waves"
         className="ebrief__waves"
         onMouseEnter={() => (held.current = true)}
         onMouseLeave={() => (held.current = false)}
@@ -2765,7 +2825,7 @@ function EventBrief({
         {/* .evd puts the detail's record-section styles in reach; .evd--embed drops the panel's own box */}
         <div className="evd evd--embed">
           {/* with no clear record the section shows its own plain-words reason, the same as the detail's */}
-          <RecordSection key={q.id} recs={recs} def="max" mini={{ rows: BRIEF_ROWS, axis, filter, onPick: onSelectSite }} />
+          {waves}
         </div>
       </figure>
     </section>
@@ -3611,7 +3671,7 @@ function HintMouse({ press }: { press: "wheel" | "right" }) {
     </svg>
   );
 }
-function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reopen: number }) {
+function MapHint({ away, hidden, reopen, briefFolded }: { away: boolean; hidden: boolean; reopen: number; briefFolded: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   // asked for from the button, the hint shows even with a panel open, lifted clear of the event brief at
   // the foot of the map (user, 17 Dec 2026: "แนะนำใช้เมาส์ โดยรายละเอียดทับ"); the landing hint still steps
@@ -3728,7 +3788,12 @@ function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reo
     const measure = () => {
       const r = host?.querySelector<HTMLElement>(".ebrief")?.getBoundingClientRect();
       const box = host?.getBoundingClientRect();
-      setLift(r && box && r.height > 0 ? Math.round(box.bottom - r.top + 14) : 0);
+      // over the brief and the 26px pull tab on it; the box may still be sliding, so its resting place is worked
+      // out from what the brief says it shows
+      const el = host?.querySelector<HTMLElement>(".ebrief");
+      const peek = el && el.dataset.folded !== undefined ? parseFloat(el.style.getPropertyValue("--eb-peek")) : NaN;
+      const up = Number.isNaN(peek) ? (box && el ? box.height - el.offsetTop : 0) : peek;
+      setLift(r && box && r.height > 0 ? Math.round(up + 40) : 0);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -3739,7 +3804,7 @@ function MapHint({ away, hidden, reopen }: { away: boolean; hidden: boolean; reo
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [on, away]);
+  }, [on, away, briefFolded]);
   const items: [string, string, string][] = touch
     ? [
         ["zoom", "ใช้ 2 นิ้วถ่าง-หุบ", "ซูมเข้า-ออก"],

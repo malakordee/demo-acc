@@ -532,6 +532,15 @@
   outline-offset: 2px;
 }
 
+/* the brief's pull tab: the pane's own fill, and the close button's lit blue on hover */
+.console[data-theme="dark"] .ebrief__fold {
+  background: var(--pane);
+}
+.console[data-theme="dark"] .ebrief__fold:hover {
+  background: var(--c-blue);
+  color: #0b1a2e;
+}
+
 /* ---------- contrast pass over the event detail (user, 17 Dec 2026: "ตรวจสอบทุกจุด 2ธีม ปรับให้ถูก สีให้ถูก UX") ---------- */
 /* the picked event in the switcher strip is filled with the dark theme's light blue: its words go deep navy
    (white on #8bbcf5 was 2:1) */
