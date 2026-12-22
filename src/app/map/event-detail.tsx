@@ -739,7 +739,8 @@ function groupOf(r: StationRecord) {
 
 /** The record section drawn small in the map's event brief (user, 21 Dec 2026: "คือเอารายละเอียดกราฟของที่ทั้งหมด
  *  อะมาแสดงที่หน้าแรก แค่ให้สเกลมันเล็กลง"): the brief's own axis and filter drive it, its first `rows` rows show,
- *  and the controls and key stay in the brief's head. The window, traces and marks are worked out exactly as here. */
+ *  and the controls and key stay in the brief's head. Traces and marks are worked out exactly as here; the window
+ *  ends where it does here but always opens before the origin. */
 export type RecordMini = {
   rows: number;
   axis: Axis;
@@ -814,7 +815,10 @@ export function RecordSection({
   // too, so a far station's shaking past the fitted end could not be reached at all.
   const fullX0 = -20;
   const fullX1 = win > 0 ? win : Math.max(fullX0 + 10, Math.ceil(tEnd / 50) * 50);
-  const homeX0 = win === -1 ? Math.max(fullX0, fitX0) : fullX0;
+  // the map's brief always opens 3 s before the origin, so the origin line and its name show for every event (user,
+  // 22 Dec 2026: "ปรับให้มีเส้นเหตุการณ์ทั้งหมด"): fitted to the first P, the window of a farther event starts after
+  // 0 s, and the brief has no time navigation to reach back with
+  const homeX0 = win === -1 ? Math.max(fullX0, mini ? Math.min(fitX0, -3) : fitX0) : fullX0;
   const homeX1 = win === -1 ? Math.min(fullX1, Math.max(homeX0 + 10, fitX1)) : fullX1;
   // zoom by buttons only (user, 17 Dec 2026: "กราฟไม่เอา scroll mouse เพื่อซูมเเละคลิกซ้าย + ลาก ให้มีปุ่มกดซูม
   // แต่ละอัน"); panning is the scrollbar under the traces, a sideways trackpad swipe or Shift + wheel, and
@@ -903,6 +907,14 @@ export function RecordSection({
     if (near && d >= -1 && d < S_TAG) return true;
     if (near && d < -1 && d > -S_TAG) return false;
     return X(r.ts) > 86;
+  };
+
+  // in the brief P and S can sit under 40 px apart; with the S tag on the left it would cover the P tag, so P's
+  // goes to the left of its own line
+  // (under 10 px the S tag reaches past the P line, and the right side is clearer)
+  const pOnLeft = (r: StationRecord) => {
+    const gap = ((X(r.ts) - X(r.tp)) / 100) * plotW;
+    return !!mini && r.ts <= x1 && sOnLeft(r) && gap >= 10 && gap < 40;
   };
 
   // where the band's name sits on its foot line (user, 21 Dec 2026: "ให้แสดงอยู่ที่เส้นด้านล่างของช่วงสั่นแรง",
@@ -1174,7 +1186,7 @@ export function RecordSection({
                       <span className="rs__line rs__line--o" style={{ left: `${X(0)}%` }} />
                     )}
                     {inWin(r.tp) && (
-                      <span className={`rs__line rs__line--p${X(r.tp) > 86 ? " is-end" : ""}`} style={{ left: `${X(r.tp)}%` }}>
+                      <span className={`rs__line rs__line--p${X(r.tp) > 86 || pOnLeft(r) ? " is-end" : ""}`} style={{ left: `${X(r.tp)}%` }}>
                         <em>P</em>
                       </span>
                     )}
@@ -1218,7 +1230,9 @@ export function RecordSection({
         </div>
         )}
         <div className="rs__ticks" aria-hidden="true">
-          {ticks.map((t) => (
+          {/* in the narrow brief a number the origin's name would cover (it runs from 14 to about 70 px after the 0)
+              gives way to it */}
+          {ticks.filter((t) => !mini || t <= 0 || x0 > 0 || ((X(t) - X(0)) / 100) * plotW > 82).map((t) => (
             <span
               key={t}
               style={{ left: `${X(t)}%` }}
