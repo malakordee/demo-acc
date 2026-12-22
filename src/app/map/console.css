@@ -16280,16 +16280,6 @@ button.qcard:hover:not(.is-sel) {
   scrollbar-width: thin;
   scrollbar-color: rgb(var(--rgb-ink) / 0.35) transparent;
 }
-.console .skey__sec h5 {
-  margin: 0 0 6px;
-  color: var(--c-ink-2);
-  font-size: 13.5px;
-  font-weight: 700;
-}
-.console #skey-sizes {
-  padding-top: 10px;
-  border-top: 1px solid var(--c-line-2);
-}
 .console #skey-sizes + .skey__sizes {
   margin-top: 0;
   padding-top: 0;
@@ -16308,4 +16298,33 @@ button.qcard:hover:not(.is-sel) {
   top: -6px;
   width: 61px;
   max-width: none;
+}
+
+/* larger labels on the tool tiles (user, 22 Dec 2026: "ปรับดีไซน์ปุ่มให้มันใหญ่ขึ้นเห็นเทกซ์ได้ชัดเจน"): 15px (were 11.5)
+   in tiles as wide as before; แสดงผลแผนที่ takes two lines ("แสดงลงมา 2 บรรทัด ... ไม่ต้องออกข้าง") */
+@media (min-width: 761px) {
+  .console .rail-tools .rtile {
+    gap: 3px;
+    min-height: 72px;
+    padding: 7px 2px 6px;
+    color: var(--c-ink);
+    font-size: 15px;
+    line-height: 1.2;
+    white-space: normal;
+    word-break: keep-all;
+  }
+  .console .rail-tools .rtile[aria-pressed="true"] {
+    color: var(--c-on-blue);
+  }
+  .console .rail-tools .rtile svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (max-width: 760px) {
+  .console .rail-tools .rtile {
+    font-size: 12px;
+    white-space: normal;
+    word-break: keep-all;
+  }
 }

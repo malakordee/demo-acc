@@ -257,9 +257,9 @@ The photo settles from scale 1.07 with blur and dimming over 2.4s. Content block
   - two plain figures split by a 1px hairline: the ICOLD radius in blue and the dams over 0.02 g in a lighter blue. No boxes and no side stripes
   - "เขื่อนที่รับแรงสั่นมากที่สุด" with the top three dams
 - **Bottom: the instrument stats bar (as in อุทกเหนือ).** One glass pill, centred, with segments split by hairlines: total instruments (blue figure, dams and stations beside it), the peak PGA in 24 hours (blue figure), then ปกติ, เฝ้าระวัง, เตือนภัย, ออฟไลน์ with glyph and count. เฝ้าระวัง and เตือนภัย sit on their soft status fills. Each status segment toggles that level on the map; a hidden one turns dashed and faded.
-- **Right: the tool rail (as in อุทกเหนือ).** Three 62px tiles stacked down the right edge: แผนที่, ชั้นข้อมูล, เกณฑ์. The active tile is filled blue, and its 300px panel opens to its left:
+- **Right: the tool rail (as in อุทกเหนือ).** Three 64px-wide tiles with 15px labels (แสดงผลแผนที่ on two lines) stacked down the right edge: แผนที่, แสดงผลแผนที่ (was ชั้นข้อมูล; user, 22 Dec 2026), เกณฑ์. The active tile is filled blue, and its 300px panel opens to its left:
   - แผนที่: a 2×2 basemap grid with small swatches (แผนที่เรียบ, ภูมิประเทศ, ดาวเทียม, ถนน), and switches for ภูมิประเทศ 3 มิติ, ลูกโลก and the watch-area shade
-  - ชั้นข้อมูล: the heatmap (ความรุนแรงการสั่น, on by default, or off) with its colour key, and switches for faults, the ICOLD ring and PGA columns
+  - แสดงผลแผนที่: the heatmap (ความรุนแรงการสั่น, on by default, or off) with its colour key, and switches for faults, the ICOLD ring and PGA columns
   - เกณฑ์ (open by default on desktop): the four ICOLD levels with their PGA rules on soft status fills, the magnitude list (class colour, size and ICOLD radius), the age-fade key, and the heatmap key
 - **Map controls.** Bottom right, under the rail: the zoom pair joined in one 40px column, then หันทิศเหนือ (north up and flat), มุมมองรวมประเทศไทย and เต็มจอ (also on the F key). The scale sits bottom left; credits fold into an (i).
 - **Table sheet.** A modal over the map with tabs ผลกระทบรายเขื่อน (the dam × event matrix, sticky dam column, cells with log-scale bars) and รายการเหตุการณ์ (with CSV export). Escape closes it, then the tool panel, then the dam page.
@@ -453,7 +453,7 @@ The เกณฑ์ panel's legend draws the same silhouettes. Selecting an even
 
 ### Right rail v2 (13 Dec 2026)
 
-- The three tool tiles (แผนที่ / ชั้นข้อมูล / เกณฑ์) sit in one white-glass dock (5px padding, 20px radius, the same edge and shadow as the left tab bar). At rest a tile is transparent: its icon sits in a soft blue disc over a slate label. Hover tints the tile blue-soft and lifts the disc a touch. The open tool fills blue with a white icon on a translucent disc.
+- The three tool tiles (แผนที่ / แสดงผลแผนที่ / เกณฑ์) sit in one white-glass dock (5px padding, 20px radius, the same edge and shadow as the left tab bar). At rest a tile is transparent: its icon sits in a soft blue disc over a slate label. Hover tints the tile blue-soft and lifts the disc a touch. The open tool fills blue with a white icon on a translucent disc.
 - Changing any event filter replays the list's entrance (the list is keyed on the filter) and scrolls it back to the top.
 
 ### Event detail (user, 13 Dec 2026)

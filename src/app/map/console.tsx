@@ -649,7 +649,8 @@ export function Console() {
             }}
           >
             <Icon name={t.icon} />
-            <span>{t.label}</span>
+            {/* two lines, broken between its two words */}
+            <span>{t.id === "layers" ? <>แสดงผล<br />แผนที่</> : t.label}</span>
           </button>
         ))}
       </nav>
@@ -938,7 +939,7 @@ function StatsBar({
 type ToolId = "map" | "layers" | "criteria";
 const TOOLS: { id: ToolId; label: string; icon: IconName }[] = [
   { id: "map", label: "แผนที่", icon: "map" },
-  { id: "layers", label: "ชั้นข้อมูล", icon: "layers" },
+  { id: "layers", label: "แสดงผลแผนที่", icon: "layers" },
   { id: "criteria", label: "เกณฑ์", icon: "info" },
 ];
 const PANEL_LEVELS: Level[] = ["normal", "watch", "alarm", "offline"];
@@ -985,8 +986,8 @@ const TOOL_HEAD: Record<ToolId, { title: string; sub: string; src: string }> = {
     src: "© Esri, HERE, Garmin, Maxar · © OpenStreetMap contributors · OpenTopoMap · Mapzen · Natural Earth",
   },
   layers: {
-    title: "ชั้นข้อมูลแผนที่",
-    sub: "Map layers · ข้อมูลที่วาดทับแผนที่",
+    title: "แสดงผลแผนที่",
+    sub: "Map display · ข้อมูลที่วาดทับแผนที่",
     src: "แบบจำลองการลดทอนแรงสั่น · จำลอง",
   },
   criteria: {
@@ -3853,8 +3854,10 @@ function SymbolKey() {
           </span>
           <b>ไม่มีเครื่องวัด</b>
         </div>
+      </section>
+      <section className="skey__sec">
         {/* says what ใหญ่ กลาง เล็ก are (user, 22 Dec 2026: "เขียนบอกดีๆด้วยว่าขนาดของเขื่อนหรือว่าอะไร") */}
-        <h5 id="skey-sizes">ขนาดเขื่อน / อ่างเก็บน้ำ ดูจากช่องบนหมุด</h5>
+        <h4 id="skey-sizes">ขนาดเขื่อน / อ่างเก็บน้ำ</h4>
         <ul className="skey__sizes" aria-labelledby="skey-sizes">
           {RID_SIZES.map(([size, name, , side]) => (
             <li key={size}>

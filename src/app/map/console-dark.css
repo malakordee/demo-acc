@@ -683,3 +683,14 @@
 .console[data-theme="dark"] .evd .evt tr:has(.evt__lv--offline) .evt__name--code {
   --hl: var(--f-offline);
 }
+
+/* the symbol key's cards, one step up from its ground so each group reads as its own (user, 22 Dec 2026:
+   "ใส่เลเยอร์การ์ดเข้าไป", "ตามสีตามธีมเลย") */
+.console[data-theme="dark"] .symdock .skey__sec,
+.console[data-theme="dark"] .symdock .skey__sec + .skey__sec {
+  border-color: rgb(139 188 245 / 0.2);
+  background: var(--c-surface-2);
+}
+.console[data-theme="dark"] .symdock .skey__sec h4 {
+  color: var(--pane-title);
+}
