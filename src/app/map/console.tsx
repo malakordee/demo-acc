@@ -2607,8 +2607,8 @@ function EventHero({
 
 // ---------------------------------------------------------------- bottom: brief of the selected event
 
-// how many of the detail's record-section rows the brief shows
-const BRIEF_ROWS = 3;
+// how many of the detail's record-section rows the brief shows (two: user, 22 Dec 2026, "ความสูงลดลง ... เหลือแค่ 2 อัน")
+const BRIEF_ROWS = 2;
 const fmtClock = new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const BRIEF_AXES = ["Z", "N", "E"] as const;
 type BriefAxis = (typeof BRIEF_AXES)[number];
