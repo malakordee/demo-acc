@@ -271,6 +271,11 @@ const LABEL_LAYERS: [LabelKind, number[], number, number][] = [
   ["th", [2], 5.4, 24],
   ["th", [3], 6.4, 24],
 ];
+/** where a blocked name may stand, in em from its point: each side close by, then again a little further out */
+const LABEL_STEPS = ["center", [0, 0], ...[0.9, 1.8].flatMap((d) => {
+  const k = d * 0.7;
+  return ["bottom", [0, -d], "top", [0, d], "right", [-d, 0], "left", [d, 0], "bottom-right", [-k, -k], "bottom-left", [k, -k], "top-right", [-k, k], "top-left", [k, k]];
+})] as unknown as [];
 const labelLayout = (theme: Theme) => ({ "text-field": ["format", ["image", labelId(theme)], {}] as unknown as string });
 const labelId = (theme: Theme) => ["concat", `lbl-${theme}-`, ["get", "id"]] as unknown as string;
 const labelFC = {
@@ -1119,9 +1124,9 @@ export function MapView(props: {
               filter: ["all", ["==", ["get", "kind"], kind], ["in", ["get", "tier"], ["literal", tiers]]],
               layout: {
                 ...labelLayout(lt.theme),
-                // a blocked name moves round its point (below, above, sides, corners) before it gives up
-                "text-variable-anchor": ["center", "bottom", "top", "right", "left", "bottom-right", "bottom-left", "top-right", "top-left"],
-                "text-radial-offset": 0.9,
+                // a blocked name moves round its point before it gives up; the main Thai cities never do
+                "text-variable-anchor-offset": LABEL_STEPS,
+                "text-allow-overlap": kind === "th" && tiers.includes(1),
                 "text-padding": 1,
                 "symbol-sort-key": ["get", "tier"],
                 "text-pitch-alignment": "viewport",
@@ -1129,9 +1134,9 @@ export function MapView(props: {
                 visibility: lt.basemap === "plain" || lt.basemap === "satellite" ? "visible" : "none",
               },
             },
-            // above the fault lines and the ICOLD ring, under every marker; markers are placed first,
-            // so names step around them
-            "quake-dot",
+            // above the fault lines and the ICOLD ring, under every marker, the blue dams included; markers are
+            // placed first, so names step around them (user, 22 Dec 2026: "จัดเลเยอร์ให้มันดูเหมาะสม")
+            "rid-cluster",
           ),
         );
         LABEL_LAYERS.forEach((_, i) => revealLayer(`lbl-${i}`, "text-opacity"));
@@ -1349,7 +1354,7 @@ export function MapView(props: {
         type: "symbol",
         source: "rid-dams",
         filter: ["has", "point_count"],
-        layout: { visibility: "none", "text-field": ["to-string", ["get", "point_count"]], "text-size": 12, "text-allow-overlap": true, "text-ignore-placement": true },
+        layout: { visibility: "none", "text-field": ["to-string", ["get", "point_count"]], "text-size": 12, "text-allow-overlap": true, "text-padding": 4 },
         // a hair of the same colour round the digits: the map font has one light weight
         paint: { "text-color": "#ffffff", "text-halo-color": "#ffffff", "text-halo-width": 0.5 },
       }, "focus-dim");
@@ -1363,7 +1368,6 @@ export function MapView(props: {
           "icon-image": ["match", ["get", "size"], 3, RID_PINS[3], 2, RID_PINS[2], RID_PINS[1]] as never,
           "icon-size": ["interpolate", ["linear"], ["zoom"], ...RID_ZOOM.flatMap(([z, k]) => [z, ["match", ["get", "size"], 3, RID_SCALE[3] * k, 2, RID_SCALE[2] * k, RID_SCALE[1] * k]])] as never,
           "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
           "icon-pitch-alignment": "viewport",
           "icon-anchor": "bottom",
           "icon-offset": [0, 4],
@@ -1441,7 +1445,6 @@ export function MapView(props: {
           "icon-image": clusterIcon(latest.current.theme),
           "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
           "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
           "icon-pitch-alignment": "viewport",
           "icon-anchor": "bottom",
           "icon-offset": [0, 4],
@@ -1459,7 +1462,6 @@ export function MapView(props: {
           "icon-anchor": "left",
           "icon-offset": [5.2, -31.5],
           "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
           "icon-pitch-alignment": "viewport",
         },
       }, "quake-epi");
