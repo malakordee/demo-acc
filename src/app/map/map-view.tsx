@@ -7,7 +7,7 @@ import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
 import { ago, assessedPga, heatDams, type HeatFrom, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, fmtG, icoldRadiusKm, readings as eventReadings, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
-import { W as IMG_W, GLYPH, SHAPE, RID_BLUE, RID_PINS, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
+import { W as IMG_W, GLYPH, SHAPE, RID_PINS, RID_PLAIN, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
 
@@ -152,12 +152,20 @@ const RID_ORDER = ["-", ["*", ["get", "size"], 100], ["get", "y"]] as unknown as
 /** the same order in numbers, from a feature's properties */
 const pinOrder = (p: { rank?: number; size?: number; y?: number }) => (p.rank ?? p.size ?? 0) * 100 - (p.y ?? 0);
 /** The other RID dams (user, 22 Dec 2026): context, not readings. The dam's drop in water blue, never a status
- *  colour, so a dam without an instrument never looks measured. */
+ *  colour, so a dam without an instrument never looks measured; smaller, flatter and duller than a measured one, and at
+ *  full strength only under the pointer (rid-hot). */
 /** pin scale by RID size class (เล็ก 1, กลาง 2, ใหญ่ 3), and how it grows with the zoom: smaller than the site badges
  *  zoomed out, where hundreds lie over each other */
-const RID_SCALE: Record<number, number> = { 1: 0.76, 2: 0.86, 3: 0.95 };
+const RID_SCALE: Record<number, number> = { 1: 0.62, 2: 0.7, 3: 0.8 };
 const RID_ZOOM: [number, number][] = [[4, 0.5], [5.5, 0.62], [7, 0.88], [9, 1.05], [10, 1.15]];
 const ridPin = (far: string) => ["match", ["get", "size"], 3, RID_PINS[3] + far, 2, RID_PINS[2] + far, RID_PINS[1] + far];
+/** the size grid shows from this zoom in; further out it is too small to read */
+const RID_GRID_ZOOM = 7;
+/** a blue pin is easier to point at than it is large: this many px from its middle */
+const RID_REACH = 12;
+/** how much larger it is under the pointer */
+const RID_HOT = 1.3;
+const ridSize = (k2: number) => ["interpolate", ["linear"], ["zoom"], ...RID_ZOOM.flatMap(([z, k]) => [z, ["match", ["get", "size"], 3, RID_SCALE[3] * k * k2, 2, RID_SCALE[2] * k * k2, RID_SCALE[1] * k * k2]])];
 const RID_SIZE_TEXT: Record<number, string> = { 1: "ขนาดเล็ก", 2: "ขนาดกลาง", 3: "ขนาดใหญ่" };
 type RidDam = { name: string; size: number; province: string; district?: string; year?: number; height?: number; cap?: number; twin?: string };
 const REVEAL: [string, PaintKey][] = [
@@ -1409,13 +1417,30 @@ export function MapView(props: {
         layout: {
           visibility: "none",
           // small on an ordinary screen: the smoothly reduced picture (half in site-icons.ts)
-          "icon-image": (window.devicePixelRatio < 1.5 ? ["step", ["zoom"], ridPin("-far"), 8, ridPin("")] : ridPin("")) as never,
-          "icon-size": ["interpolate", ["linear"], ["zoom"], ...RID_ZOOM.flatMap(([z, k]) => [z, ["match", ["get", "size"], 3, RID_SCALE[3] * k, 2, RID_SCALE[2] * k, RID_SCALE[1] * k]])] as never,
+          "icon-image": (window.devicePixelRatio < 1.5
+            ? ["step", ["zoom"], `${RID_PLAIN}-far`, RID_GRID_ZOOM, ridPin("-far"), 8, ridPin("")]
+            : ["step", ["zoom"], RID_PLAIN, RID_GRID_ZOOM, ridPin("")]) as never,
+          "icon-size": ridSize(1) as never,
           "icon-allow-overlap": true,
           "icon-pitch-alignment": "viewport",
           "icon-anchor": "bottom",
           "icon-offset": [0, 4],
           "symbol-sort-key": RID_ORDER,
+        },
+      }, "focus-dim");
+      map.addSource("rid-hot", { type: "geojson", data: empty });
+      map.addLayer({
+        id: "rid-hot",
+        type: "symbol",
+        source: "rid-hot",
+        layout: {
+          "icon-image": ridPin("-hot") as never,
+          "icon-size": ridSize(RID_HOT) as never,
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-pitch-alignment": "viewport",
+          "icon-anchor": "bottom",
+          "icon-offset": [0, 4],
         },
       }, "focus-dim");
       map.moveLayer("focus-readings-0", "ins-dot");
@@ -1557,7 +1582,7 @@ export function MapView(props: {
         return { w: IMG_W * k, top: -16 * k, bottom: 24 * k };
       };
       const ridBox = (size: number): Box => {
-        const k = zi(RID_ZOOM) * RID_SCALE[size];
+        const k = zi(RID_ZOOM) * RID_SCALE[size] * RID_HOT;
         return { w: IMG_W * k, top: -36 * k, bottom: 4 * k };
       };
       const dotBox = (r: number): Box => ({ w: 2 * r, top: -r, bottom: r });
@@ -1784,6 +1809,18 @@ export function MapView(props: {
         placePin();
       };
 
+      /** px from a point to the middle of a blue pin's head */
+      const ridOff = (g: MapGeoJSONFeature, point: { x: number; y: number }) => {
+        const c = map.project((g.geometry as GeoJSON.Point).coordinates as [number, number]);
+        return Math.hypot(point.x - c.x, point.y - (c.y - 20 * zi(RID_ZOOM) * RID_SCALE[Number(g.properties.size)]));
+      };
+      let hot = "";
+      const setHot = (f?: MapGeoJSONFeature) => {
+        const key = f?.layer.id === "rid-pin" ? `${f.properties.name}:${f.properties.y}` : "";
+        if (key === hot) return;
+        hot = key;
+        (map.getSource("rid-hot") as GeoJSONSource | undefined)?.setData(key && f ? { type: "Feature", properties: { ...f.properties }, geometry: { type: "Point", coordinates: [...(f.geometry as GeoJSON.Point).coordinates] } } : empty);
+      };
       /** The symbol on top under a point, for the tooltip and for a press alike. */
       const topAt = (point: { x: number; y: number }): MapGeoJSONFeature | undefined => {
         const layers = HOVER.filter((l) => map.getLayer(l));
@@ -1795,11 +1832,12 @@ export function MapView(props: {
         const onBadge = (g: MapGeoJSONFeature) => {
           const id = g.layer.id;
           if (g.geometry.type !== "Point" || id === "ins-dot" || id === "quake-dot" || id === "sel-lift-readings") return true;
+          if (id === "rid-pin") return ridOff(g, point) <= RID_REACH;
           const c = map.project(g.geometry.coordinates as [number, number]);
           const dx = point.x - c.x;
           const dy = point.y - c.y;
           const pr = g.properties as { cls: string; pole: number };
-          const bx = id === "quake-mark" ? quakeBox() : id === "rid-pin" ? ridBox(Number((g.properties as { size: number }).size)) : id === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0);
+          const bx = id === "quake-mark" ? quakeBox() : id === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0);
           const half = (16 * bx.w) / IMG_W + 2;
           const top = id === "quake-mark" ? -half : bx.top - 2;
           return Math.abs(dx) <= half && dy >= top && dy <= top + 2 * half;
@@ -1807,6 +1845,11 @@ export function MapView(props: {
         if (!layers.length) return undefined;
         const hits = map.queryRenderedFeatures([point.x, point.y], { layers }).filter(onBadge);
         // within a layer the query does not follow the drawing order across tiles: take the pin drawn last
+        if (!hits.length && layers.includes("rid-pin")) {
+          // nothing right under it: the nearest blue pin within reach
+          const near = map.queryRenderedFeatures([[point.x - RID_REACH, point.y - RID_REACH], [point.x + RID_REACH, point.y + RID_REACH]], { layers: ["rid-pin"] });
+          return near.filter(onBadge).sort((a, b) => ridOff(a, point) - ridOff(b, point))[0];
+        }
         const same = hits.filter((g) => g.layer.id === hits[0].layer.id);
         return hits[0]?.layer.id === "rid-pin" || hits[0]?.layer.id.startsWith("site-icon")
           ? same.reduce((a, b) => (pinOrder(b.properties) > pinOrder(a.properties) ? b : a))
@@ -1817,6 +1860,7 @@ export function MapView(props: {
         if ((e.originalEvent?.target as Element | null)?.closest?.(".fan")) return;
         laterCloseFan();
         const f = topAt(e.point);
+        setHot(f);
         if (f) {
           const lid = f.layer.id;
           if (lid === "ins-dot" || lid === "sel-lift-readings") {
@@ -1860,6 +1904,7 @@ export function MapView(props: {
         if (ontoFan(e)) return;
         cancelAnimationFrame(hoverRaf);
         hoverRaf = 0;
+        setHot();
         out();
         // off the map altogether
         laterCloseFan();

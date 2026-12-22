@@ -310,8 +310,37 @@ function quakeDot(colour: string): ImageData {
  * same drop with its size grid, in water blue. Never green: green is a level measured by an instrument.
  */
 export const RID_BLUE = "#1f6fc0";
+/** The same water blue held back, for these pins at rest: a dam with no instrument must not stand out like one that
+ *  has some (user, 22 Dec 2026: "ทำให้ไม่ต้องเด่นเท่าเขื่อนที่มีเครื่องวัด"). Opaque, so it reads on every heatmap colour. */
+const RID_QUIET = "#4f7ba8";
+/** A flat drop: a thin soft rim, no bevel, gloss or ground shadow. Same box as draw(). Without a kind, no size grid:
+ *  zoomed out the cells are too small to read. */
+function drawQuiet(kind: DamKind | null): ImageData {
+  const px = 2, H = BADGE + FOOT;
+  const c = document.createElement("canvas");
+  c.width = W * px;
+  c.height = H * px;
+  const g = c.getContext("2d")!;
+  g.scale(px, px);
+  g.translate((W - BADGE) / 2, 0);
+  const shape = new Path2D(SHAPE.large);
+  g.fillStyle = RID_QUIET;
+  g.fill(shape);
+  g.lineJoin = "round";
+  g.lineWidth = 1.6;
+  g.strokeStyle = "rgba(255,255,255,0.72)";
+  g.stroke(shape);
+  if (kind) {
+    g.fillStyle = "rgba(255,255,255,0.2)";
+    g.fill(new Path2D(gridPath(GRID_SIDE[kind], false)));
+    g.fillStyle = "rgba(255,255,255,0.88)";
+    g.fill(new Path2D(GLYPH[kind]));
+  }
+  return g.getImageData(0, 0, c.width, c.height);
+}
 /** by MIS size value: 3 large, 2 medium, 1 small */
 export const RID_PINS: Record<number, string> = { 1: "sym-rid-small", 2: "sym-rid-medium", 3: "sym-rid-large" };
+export const RID_PLAIN = "sym-rid-plain";
 
 /** the most instruments on one dam: a pin image is drawn for every number up to it */
 const MAX_PER_DAM = Math.max(...Object.values(INSTRUMENTS.reduce<Record<string, number>>((n, i) => ({ ...n, [i.siteId]: (n[i.siteId] ?? 0) + 1 }), {})));
@@ -337,12 +366,15 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
   MAG_CLASSES.forEach((m, i) => {
     if (!map.hasImage(quakeDotId(i))) map.addImage(quakeDotId(i), quakeDot(m.colour), { pixelRatio: 2 });
   });
-  for (const kind of ["large", "medium", "small"] as const)
-    if (!map.hasImage(`sym-rid-${kind}`)) {
-      const pin = draw(kind, RID_BLUE, "#ffffff", 0);
-      map.addImage(`sym-rid-${kind}`, pin, { pixelRatio: 2 });
-      map.addImage(`sym-rid-${kind}-far`, half(pin), { pixelRatio: 1 });
-    }
+  for (const kind of ["large", "medium", "small", null] as const) {
+    const id = kind ? `sym-rid-${kind}` : RID_PLAIN;
+    if (map.hasImage(id)) continue;
+    const pin = drawQuiet(kind);
+    map.addImage(id, pin, { pixelRatio: 2 });
+    map.addImage(`${id}-far`, half(pin), { pixelRatio: 1 });
+    // under the pointer it comes up to full strength
+    if (kind) map.addImage(`${id}-hot`, draw(kind, RID_BLUE, "#ffffff", 0), { pixelRatio: 2 });
+  }
   for (const kind of ["large", "medium", "small", "sensor"] as const)
     for (const lv of LEVELS)
       POLE.forEach((h, i) => {
@@ -372,15 +404,15 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
 
 /**
  * The same raised badge the map draws, as an image URL for the symbol key (user, 17 Dec 2026:
- * "สัญลักษณ์ให้เหมือนในแผนที่ด้วย เป็น 3D"): a measured dam in the same blue as one without an instrument, so
- * only its number tells them apart (user, 22 Dec 2026: "เปลี่ยนเป็นสีฟ้าเหมือนไม่มีเครื่องวัด"), the earthquake as
+ * "สัญลักษณ์ให้เหมือนในแผนที่ด้วย เป็น 3D"): a measured dam in blue like one without an instrument, but at
+ * full strength and with its number (user, 22 Dec 2026: "เปลี่ยนเป็นสีฟ้าเหมือนไม่มีเครื่องวัด"), the earthquake as
  * its disc, the other RID dams ("rid") as their blue pin. Browser only; cached per kind.
  */
 const keyUrls = new Map<SymbolKind | "rid", string>();
 export function symbolImageUrl(kind: SymbolKind | "rid"): string {
   const hit = keyUrls.get(kind);
   if (hit) return hit;
-  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("large", RID_BLUE, "#ffffff", 0) : draw(kind, kind === "sensor" ? LEVEL_FILL.normal : RID_BLUE, "#ffffff", 0, "#ffffff", false, true, kind === "sensor" ? null : 2);
+  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? drawQuiet("large") : draw(kind, kind === "sensor" ? LEVEL_FILL.normal : RID_BLUE, "#ffffff", 0, "#ffffff", false, true, kind === "sensor" ? null : 2);
   const c = document.createElement("canvas");
   c.width = img.width;
   c.height = img.height;
