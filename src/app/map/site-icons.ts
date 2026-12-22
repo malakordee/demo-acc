@@ -221,53 +221,42 @@ export const symbolId = (
  */
 export const quakeDotId = (i: number) => `quake-dot-${i}`;
 /**
- * Age fades the disc in three steps that match the list's filter (user, 17 Dec 2026: "ให้มีความจางเข้ม ขึ้นอยู่กับ
- * วันที่ผ่านมาเเล้ว"): within 24 h solid, 1–7 days a lighter fill, 7–30 days a faint fill. Only the fill fades: the
- * edge stays, and on the oldest step it turns to a ring of the disc's own colour, so an old event still reads as
- * a circle on the dark basemap where a dark edge would vanish. The suffix joins quakeDotId(i).
+ * Age fades the whole disc, its colour unchanged (user, 22 Dec 2026: "ให้เหมือนกันทั้งหมด", no special ring on old
+ * events, fading little by little between 24 h and 30 days; it replaced three steps). Solid through the first
+ * day, then evenly down to `min` at 30 days. The one curve for the map (AGE_OPACITY in map-view.tsx), the symbol
+ * key and the criteria card.
  */
-export const QUAKE_AGES = [
-  { suffix: "", fill: 1, max: 1 },
-  { suffix: "-w", fill: 0.55, max: 7 },
-  { suffix: "-o", fill: 0.22, max: 30 },
-] as const;
-function quakeDot(colour: string, fill: number): ImageData {
+export const QUAKE_FADE = { fromDay: 1, toDay: 30, min: 0.35 } as const;
+export function quakeFade(days: number): number {
+  const { fromDay, toDay, min } = QUAKE_FADE;
+  const k = Math.min(1, Math.max(0, (days - fromDay) / (toDay - fromDay)));
+  return 1 - k * (1 - min);
+}
+function quakeDot(colour: string): ImageData {
   const px = 2, S = 40, cx = S / 2;
   const c = document.createElement("canvas");
   c.width = c.height = S * px;
   const g = c.getContext("2d")!;
   g.scale(px, px);
   g.save();
-  g.shadowColor = `rgba(6, 16, 28, ${(0.45 * fill).toFixed(2)})`;
+  g.shadowColor = "rgba(6, 16, 28, 0.45)";
   g.shadowBlur = 3;
   g.shadowOffsetY = 1.5;
   g.beginPath();
   g.arc(cx, cx, 15, 0, Math.PI * 2);
-  g.globalAlpha = fill;
   g.fillStyle = colour;
   g.fill();
   g.restore();
-  if (fill < 0.5) {
-    // the faint step: a ring of its own colour, outlined thinly in dark so it holds on the pale basemap too
-    g.lineWidth = 3.2;
-    g.strokeStyle = "rgba(42, 29, 8, 0.55)";
-    g.stroke();
-    g.lineWidth = 2;
-    g.strokeStyle = colour;
-    g.stroke();
-  } else {
-    g.lineWidth = 1.3;
-    g.strokeStyle = "rgba(42, 29, 8, 0.75)";
-    g.stroke();
-  }
+  g.lineWidth = 1.3;
+  g.strokeStyle = "rgba(42, 29, 8, 0.75)";
+  g.stroke();
   return g.getImageData(0, 0, c.width, c.height);
 }
 
 /** Register every symbol for one theme (idempotent). */
 export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
   MAG_CLASSES.forEach((m, i) => {
-    for (const a of QUAKE_AGES)
-      if (!map.hasImage(quakeDotId(i) + a.suffix)) map.addImage(quakeDotId(i) + a.suffix, quakeDot(m.colour, a.fill), { pixelRatio: 2 });
+    if (!map.hasImage(quakeDotId(i))) map.addImage(quakeDotId(i), quakeDot(m.colour), { pixelRatio: 2 });
   });
   for (const kind of ["dam", "reservoir", "sensor"] as const)
     for (const lv of LEVELS)
@@ -298,7 +287,7 @@ const keyUrls = new Map<SymbolKind, string>();
 export function symbolImageUrl(kind: SymbolKind): string {
   const hit = keyUrls.get(kind);
   if (hit) return hit;
-  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour, 1) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0);
+  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0);
   const c = document.createElement("canvas");
   c.width = img.width;
   c.height = img.height;

@@ -49,7 +49,7 @@ import {
   type Reading,
   type Site,
 } from "@/lib/ewim-data";
-import { GLYPH, QUAKE_AGES, SHAPE, SYMBOL_TEXT, symbolImageUrl, type SymbolKind } from "./site-icons";
+import { GLYPH, QUAKE_FADE, SHAPE, SYMBOL_TEXT, quakeFade, symbolImageUrl, type SymbolKind } from "./site-icons";
 import { Icon, LevelGlyph, type IconName } from "./icons";
 import {
   MapView,
@@ -1131,18 +1131,9 @@ function ToolPanel(props: {
                   );
                 })}
               </ul>
-              <ul
-                className="age-key age-key--panel"
-                aria-label="ความเข้มของจุดตามเวลา"
-              >
-                {/* age fades the disc's fill, as on the map (QUAKE_AGES in site-icons.ts) */}
-                {QUAKE_AGES.map((a, i) => (
-                  <li key={a.suffix}>
-                    <QuakeDot size={14} colour={MAG_CLASSES[2].colour} fill={a.fill} />
-                    {["24 ชม.", "7 วัน", "30 วัน"][i]}
-                  </li>
-                ))}
-              </ul>
+              <div className="age-key age-key--panel">
+                <AgeFade size={14} />
+              </div>
             </TCard>
             <TCard title="Heatmap ความรุนแรงการสั่น">
               <ShakeKey />
@@ -1160,14 +1151,31 @@ function ToolPanel(props: {
 }
 
 /** The map's earthquake disc (quakeDot in site-icons.ts): its magnitude colour, a thin dark edge. */
-function QuakeDot({ size, colour, fill = 1, className }: { size?: number; colour: string; fill?: number; className?: string }) {
-  // the faintest age step draws a ring of its own colour on a thin dark line, as quakeDot does
-  const ring = fill < 0.5;
+function QuakeDot({ size, colour, fade = 1, className }: { size?: number; colour: string; fade?: number; className?: string }) {
   return (
-    <svg className={className} viewBox="4 4 32 32" width={size} height={size} style={{ flex: "none" }} aria-hidden="true">
-      <circle cx="20" cy="20" r="15" fill={colour} fillOpacity={fill} stroke={ring ? "rgba(42,29,8,0.55)" : "rgba(42,29,8,0.75)"} strokeWidth={ring ? 3.2 : 1.3} />
-      {ring && <circle cx="20" cy="20" r="15" fill="none" stroke={colour} strokeWidth="2" />}
+    <svg className={className} viewBox="4 4 32 32" width={size} height={size} style={{ flex: "none", opacity: fade }} aria-hidden="true">
+      <circle cx="20" cy="20" r="15" fill={colour} stroke="rgba(42,29,8,0.75)" strokeWidth="1.3" />
     </svg>
+  );
+}
+
+/** How age fades an event (user, 22 Dec 2026): one disc in one colour, repeated from 24 h (solid) to 30 days
+ *  (faintest) along the map's own curve, with only the two ends named. */
+const AGE_DOTS = 7;
+function AgeFade({ size }: { size: number }) {
+  const { fromDay, toDay } = QUAKE_FADE;
+  return (
+    <div className="agefade" role="group" aria-label="ความเข้มของจุดตามเวลา">
+      <span className="agefade__dots" aria-hidden="true">
+        {Array.from({ length: AGE_DOTS }, (_, i) => (
+          <QuakeDot key={i} size={size} colour={MAG_CLASSES[2].colour} fade={quakeFade(fromDay + ((toDay - fromDay) * i) / (AGE_DOTS - 1))} />
+        ))}
+      </span>
+      <span className="agefade__ends">
+        <span>{RANGE_TEXT["24h"]} เข้มสุด</span>
+        <span>{RANGE_TEXT["30d"]} จางสุด</span>
+      </span>
+    </div>
   );
 }
 
@@ -3680,8 +3688,10 @@ function SymbolKey() {
           <span className="skey__two">
             <b>{SYMBOL_TEXT.quake}</b>
             <span className="skey__dim">ขนาดจุดตามความแรง</span>
+            <span className="skey__dim">สีเดิม ยิ่งนานยิ่งจาง</span>
           </span>
         </div>
+        <AgeFade size={20} />
       </section>
       <section className="skey__sec">
         <h4>จุดตรวจวัด</h4>

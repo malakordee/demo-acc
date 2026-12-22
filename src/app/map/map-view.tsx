@@ -7,7 +7,7 @@ import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
 import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
-import { W as IMG_W, GLYPH, SHAPE, WATCH_INK, quakeDotId, QUAKE_AGES, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
+import { W as IMG_W, GLYPH, SHAPE, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
 
@@ -353,10 +353,10 @@ const SYMBOL_COLOURS: Record<Theme, SymbolColours> = {
   dark: { ...LEVEL_FILL, ring: "#ffffff" },
 };
 
-// quake dots: colour by magnitude class. The visible disc (quake-mark) fades by age in its icon (QUAKE_AGES);
-// AGE_OPACITY still dims the plain circle under it and the selected event's ripples
+// quake dots: colour by magnitude class. Age fades the disc and the plain circle under it
+// along one curve, quakeFade in site-icons.ts, written here as a map expression
 const MAG_COLOUR = ["step", ["get", "mag"], MAG_CLASSES[0].colour, ...MAG_CLASSES.slice(1).flatMap((m) => [m.min, m.colour])] as unknown as string;
-const AGE_OPACITY = ["step", ["get", "age"], 0.95, DAY, 0.82, 7 * DAY, 0.55] as unknown as number;
+const AGE_OPACITY = ["interpolate", ["linear"], ["get", "age"], QUAKE_FADE.fromDay * DAY, 1, QUAKE_FADE.toDay * DAY, QUAKE_FADE.min] as unknown as number;
 
 // ---------- shaking field ----------
 // Estimated PGA around the selected event. Thailand (whose dams are assessed) gets the field at full
@@ -784,14 +784,10 @@ const PROVINCE_AREAS: GeoJSON.FeatureCollection = {
 
 // Every earthquake is one solid disc in its magnitude-class colour (user, 17 Dec 2026: "วงกลม แค่วงเดียวพอ
 // เเละมีสีเหมือนเดิม"), sized by magnitude, with a pulse of the same colour (.qsoft). The theme stays in the
-// signature because the theme effect resets the icon through it. `aged` picks the disc's age step (QUAKE_AGES);
+// signature because the theme effect resets the icon through it. Age fades quake-mark through AGE_OPACITY;
 // the selected event (quake-epi) always draws solid, however old.
-const quakeIcon = (_theme: Theme, aged = true) => {
-  const byMag = ["step", ["get", "mag"], quakeDotId(0), ...MAG_CLASSES.slice(1).flatMap((m, i) => [m.min, quakeDotId(i + 1)])];
-  if (!aged) return byMag as unknown as string;
-  const byAge = ["step", ["get", "age"], QUAKE_AGES[0].suffix, ...QUAKE_AGES.slice(1).flatMap((a, i) => [QUAKE_AGES[i].max * DAY, a.suffix])];
-  return ["concat", byMag, byAge] as unknown as string;
-};
+const quakeIcon = (_theme: Theme) =>
+  ["step", ["get", "mag"], quakeDotId(0), ...MAG_CLASSES.slice(1).flatMap((m, i) => [m.min, quakeDotId(i + 1)])] as unknown as string;
 /** Disc size by magnitude (USGS steps roughly 6–26px), scaled a little with zoom. */
 const QUAKE_SIZE_STOPS: [number, number][] = [[1.5, 0.4], [3, 0.52], [4, 0.64], [5, 0.78], [6, 0.92], [7, 1.08], [8, 1.26]];
 const QUAKE_SIZE_BY_MAG = ["interpolate", ["linear"], ["get", "mag"], ...QUAKE_SIZE_STOPS.flat()];
@@ -1380,8 +1376,7 @@ export function MapView(props: {
           "icon-pitch-alignment": "viewport",
           "symbol-sort-key": ["get", "mag"],
         },
-        // age lives in the icon itself (QUAKE_AGES: the fill fades, the edge stays), not in icon-opacity
-        paint: { "icon-opacity": 1 },
+        paint: { "icon-opacity": AGE_OPACITY },
       });
       map.addLayer({
         id: "quake-epi",
@@ -1389,7 +1384,7 @@ export function MapView(props: {
         source: "quakes",
         filter: ["==", ["get", "id"], ""],
         layout: {
-          "icon-image": quakeIcon(latest.current.theme, false),
+          "icon-image": quakeIcon(latest.current.theme),
           "icon-size": QUAKE_SIZE,
           "icon-anchor": "center",
           "icon-allow-overlap": true,
@@ -2026,7 +2021,7 @@ export function MapView(props: {
     for (const id of SITE_ICON_LAYERS) map.setLayoutProperty(id, "icon-image", siteIcon(theme, latest.current.layers.columns));
     map.setLayoutProperty("sel-lift-sites", "icon-image", liftIcon(theme));
     map.setLayoutProperty("site-cluster", "icon-image", clusterIcon(theme));
-    map.setLayoutProperty("quake-epi", "icon-image", quakeIcon(theme, false));
+    map.setLayoutProperty("quake-epi", "icon-image", quakeIcon(theme));
     map.setLayoutProperty("quake-mark", "icon-image", quakeIcon(theme));
     for (const src of ["sites", "readings"]) {
       map.setLayoutProperty(`sel-beam-${src}`, "icon-image", `sel-beam-${theme}`);
