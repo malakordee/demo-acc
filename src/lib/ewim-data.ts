@@ -236,8 +236,10 @@ const BIG: { id?: string; place: string; lat: number; lng: number; depthKm: numb
   { place: "ภาคเหนือของประเทศเวียดนาม", lat: 21.55, lng: 103.2, depthKm: 12, mag: 3.9, daysAgo: 17.5, source: "EMSC" },
   // written to be the mockup's one alarm (user, 17 Dec 2026): a shallow M5.5 on the พะเยา fault beside
   // อ่างเก็บน้ำแม่ต๋ำ, whose EWIM instrument read over 0.2 g. The ACC set has none there: since 22 Dec
-  // 2026 the nearest measured dam is แม่สอง, 65 km off, 0.016 g at its base; the alarm is now q-sukhothai's
-  { id: "q-maetam", place: "อ.เมืองพะเยา จ.พะเยา", lat: 19.015, lng: 99.95, depthKm: 3, mag: 5.5, daysAgo: 0.21, source: "TMD" },
+  // 2026 the alarm is q-sukhothai's, and this one shows what the heatmap's reading choice does (user, 22 Dec 2026:
+  // "ถ้าเป็นฐานเขื่อนมันจะเขียว แต่ถ้าสันเขื่อนมันจะเหลือง"): M5.7 (was 5.5), moved 10 km north-west in the same district, so แม่สอง
+  // and แม่สรวย read under 0.015 g at the base (green) and just over 0.02 g at their highest instrument (yellow)
+  { id: "q-maetam", place: "อ.เมืองพะเยา จ.พะเยา", lat: 19.09, lng: 99.89, depthKm: 3, mag: 5.7, daysAgo: 0.21, source: "TMD" },
   // one event that shows the whole heatmap scale at once (user, 22 Dec 2026: "เพิ่มเหตุการณ์ mock up ที่มันเห็น heat map
   // ชัดเจนที", "เอาไปอยู่จุดที่มันมีเครื่องวัดเยอะๆเลย"): among the สุโขทัย–ลำปาง–ตาก dams, 6 measured ones within 100 km and
   // 3 within 50. แม่กองค่าย reads 0.30 g, the mockup's one alarm; แม่มอก 0.11 g and four more are on watch. Placed for the
