@@ -976,6 +976,70 @@ function StatsBar({
   );
 }
 
+type InsKey = "code" | "site" | "pos" | "prov" | "office" | "pga" | "level";
+type InsSort = { key: InsKey; dir: "asc" | "desc" };
+const INS_COLS: { key: InsKey; label: string }[] = [
+  { key: "code", label: "รหัส" },
+  { key: "site", label: "ติดตั้งที่" },
+  { key: "pos", label: "ตำแหน่ง" },
+  { key: "prov", label: "จังหวัด" },
+  { key: "office", label: "สำนักงาน" },
+  { key: "pga", label: "PGA สูงสุด" },
+  { key: "level", label: "สถานะ" },
+];
+const thai = new Intl.Collator("th", { numeric: true });
+/** what a column sorts by; null = nothing to compare, which stays last in both directions */
+function insValue(r: Reading, key: InsKey): string | number | null {
+  const s = SITE_BY_ID.get(r.instrument.siteId)!;
+  switch (key) {
+    case "code":
+      return r.instrument.code;
+    case "site":
+      return s.name;
+    case "pos":
+      return r.instrument.position;
+    case "prov":
+      return s.province;
+    case "office":
+      return s.office;
+    case "pga":
+      return r.level === "offline" ? null : r.pga;
+    case "level":
+      // by severity; an offline instrument has none
+      return r.level === "offline" ? null : -LEVEL_ORDER[r.level];
+  }
+}
+function sortReadings(rs: Reading[], { key, dir }: InsSort) {
+  const sign = dir === "asc" ? 1 : -1;
+  return [...rs].sort((a, b) => {
+    const x = insValue(a, key);
+    const y = insValue(b, key);
+    if (x === null || y === null) {
+      if (x !== y) return x === null ? 1 : -1;
+    } else {
+      const d = typeof x === "number" ? x - (y as number) : thai.compare(x, y as string);
+      if (d) return d * sign;
+    }
+    return thai.compare(a.instrument.code, b.instrument.code);
+  });
+}
+const ALL = "all";
+const opts = (values: string[], label = (v: string) => v) => [
+  { value: ALL, label: "ทั้งหมด" },
+  ...values.map((v) => ({ value: v, label: label(v) })),
+];
+/** the filters' choices, only what the instruments really have */
+const INS_PROVS = opts([...new Set(SITES.map((s) => s.province))].sort(thai.compare));
+const INS_OFFICES = opts([...new Set(SITES.map((s) => s.office))].sort(thai.compare));
+const INS_LEVELS = opts(LEVELS, (l) => LEVEL_TEXT[l as Level]);
+/** crest or base: the list's finer names (ฐานยันเขื่อน, สันเขื่อน ช่องปิดเขาต่ำ) all begin with one of the two */
+const INS_POS = [
+  { value: ALL, label: "ทั้งหมด" },
+  { value: "สัน", label: "สันเขื่อน" },
+  { value: "ฐาน", label: "ฐานเขื่อน" },
+];
+const NO_INS_FILTER = { q: "", level: ALL, pos: ALL, prov: ALL, office: ALL };
+
 /** Every instrument in one large modal (user, 22 Dec 2026), in the order of their codes, which keeps those of one
  *  dam together. It lists all of them whatever status the bar shows alone on the map; PGA and level are the ones
  *  the bar counts. Instruments' own coordinates are left out: the source list has only the dams'. */
@@ -991,6 +1055,39 @@ function InstrumentList({
   onSelectSite(id: string, ins?: string): void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const [f, setF] = useState(NO_INS_FILTER);
+  const [sort, setSort] = useState<InsSort>({ key: "code", dir: "asc" });
+  const filtered = Object.values(f).some((v) => v.trim() !== "" && v !== ALL);
+  const rows = useMemo(() => {
+    const q = f.q.trim().toLowerCase();
+    return sortReadings(
+      readings.filter((r) => {
+        const s = SITE_BY_ID.get(r.instrument.siteId)!;
+        return (
+          (!q || r.instrument.code.toLowerCase().includes(q) || s.name.includes(q)) &&
+          (f.level === ALL || r.level === f.level) &&
+          (f.pos === ALL || r.instrument.position.startsWith(f.pos)) &&
+          (f.prov === ALL || s.province === f.prov) &&
+          (f.office === ALL || s.office === f.office)
+        );
+      }),
+      sort,
+    );
+  }, [readings, f, sort]);
+  // a new order or a new filter starts from its first row
+  useEffect(() => {
+    scroll.current?.scrollTo({ top: 0 });
+  }, [f, sort]);
+  // PGA and status open on their strongest, the rest on their first; the same column again turns it round
+  const firstDir = (key: InsKey) => (key === "pga" || key === "level" ? "desc" : "asc");
+  const sortBy = (key: InsKey) =>
+    setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: firstDir(key) }));
+  const clear = () => {
+    setF(NO_INS_FILTER);
+    search.current?.focus();
+  };
   // a native modal: the page behind goes inert, Tab stays inside, Esc closes, focus returns to the button
   useEffect(() => {
     if (ref.current && !ref.current.open) ref.current.showModal();
@@ -1017,31 +1114,92 @@ function InstrumentList({
           <div>
             <h2 id="insl-title">รายการเครื่องวัด</h2>
             <p className="num">
-              ทั้งหมด {readings.length} เครื่อง · {LARGE_COUNT} เขื่อน {RESERVOIR_COUNT} อ่างเก็บน้ำ
+              {LARGE_COUNT} เขื่อน {RESERVOIR_COUNT} อ่างเก็บน้ำ · ค่า PGA {scopeText}
             </p>
           </div>
           <button type="button" className="insl__close" aria-label="ปิด" onClick={() => ref.current?.close()}>
             <Icon name="close" />
           </button>
         </header>
-        <div className="insl__scroll">
+        <div className="insl__filters" role="search" aria-label="กรองรายการเครื่องวัด">
+          <label className="insl__search">
+            <Icon name="search" />
+            <input
+              ref={search}
+              type="text"
+              enterKeyHint="search"
+              autoComplete="off"
+              value={f.q}
+              placeholder="ค้นหารหัสหรือชื่อ"
+              aria-label="ค้นหารหัสเครื่องวัดหรือชื่อที่ติดตั้ง"
+              onChange={(e) => setF({ ...f, q: e.target.value })}
+              onKeyDown={(e) => {
+                // Esc empties the field first, then closes the list
+                if (e.key === "Escape" && f.q) {
+                  e.preventDefault();
+                  setF({ ...f, q: "" });
+                }
+              }}
+            />
+          </label>
+          <Dropdown label="สถานะ" value={f.level} options={INS_LEVELS} onChange={(level) => setF({ ...f, level })} />
+          <Dropdown label="ตำแหน่ง" value={f.pos} options={INS_POS} onChange={(pos) => setF({ ...f, pos })} align="end" />
+          <Dropdown label="จังหวัด" value={f.prov} options={INS_PROVS} onChange={(prov) => setF({ ...f, prov })} />
+          <Dropdown label="สำนักงาน" value={f.office} options={INS_OFFICES} onChange={(office) => setF({ ...f, office })} align="end" />
+        </div>
+        <div className="insl__bar">
+          <p className="num" role="status">
+            {filtered ? `พบ ${rows.length} จาก ${readings.length}` : `ทั้งหมด ${readings.length}`}
+            <span className={filtered ? "insl__unit" : undefined}> เครื่อง</span>
+          </p>
+          {filtered && (
+            <button type="button" className="insl__clear" onClick={clear}>
+              ล้างตัวกรอง
+            </button>
+          )}
+          {/* phones show no column heads, so the order is picked here */}
+          <div className="insl__order">
+            <Dropdown
+              label="เรียงตาม"
+              value={sort.key}
+              options={INS_COLS.map((c) => ({ value: c.key, label: c.label }))}
+              onChange={(key) => setSort({ key, dir: firstDir(key) })}
+              align="end"
+            />
+            <button
+              type="button"
+              aria-label={sort.dir === "asc" ? "เรียงจากน้อยไปมาก กดเพื่อกลับลำดับ" : "เรียงจากมากไปน้อย กดเพื่อกลับลำดับ"}
+              onClick={() => sortBy(sort.key)}
+            >
+              <Icon name={sort.dir === "asc" ? "chevronUp" : "chevronDown"} />
+            </button>
+          </div>
+        </div>
+        <div className="insl__scroll" ref={scroll}>
           <table className="insl__tbl">
             <caption className="sr-only">เครื่องวัดทั้งหมด ค่า PGA {scopeText}</caption>
             <thead>
               <tr>
-                <th scope="col">รหัส</th>
-                <th scope="col">ติดตั้งที่</th>
-                <th scope="col">ตำแหน่ง</th>
-                <th scope="col">จังหวัด</th>
-                <th scope="col">สำนักงาน</th>
-                <th scope="col" className="r">
-                  PGA สูงสุด
-                </th>
-                <th scope="col">สถานะ</th>
+                {INS_COLS.map(({ key, label }) => {
+                  const on = sort.key === key;
+                  return (
+                    <th
+                      key={key}
+                      scope="col"
+                      className={`insl__h--${key}`}
+                      aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
+                    >
+                      <button type="button" onClick={() => sortBy(key)}>
+                        {label}
+                        <Icon name={on ? (sort.dir === "asc" ? "chevronUp" : "chevronDown") : "sort"} />
+                      </button>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
-              {readings.map((r) => {
+              {rows.map((r) => {
                 const s = SITE_BY_ID.get(r.instrument.siteId)!;
                 return (
                   <tr key={r.instrument.id} onClick={() => open(r)}>
@@ -1075,8 +1233,16 @@ function InstrumentList({
               })}
             </tbody>
           </table>
+          {rows.length === 0 && (
+            <div className="insl__empty">
+              <p>ไม่พบเครื่องวัดที่ตรงกับตัวกรอง</p>
+              <button type="button" className="btn-ghost" onClick={clear}>
+                ล้างตัวกรอง
+              </button>
+            </div>
+          )}
         </div>
-        <p className="insl__foot">ค่า PGA {scopeText} · ค่าและสถานะเป็นข้อมูลจำลอง</p>
+        <p className="insl__foot">ค่า PGA และสถานะเป็นข้อมูลจำลอง</p>
       </div>
     </dialog>
   );

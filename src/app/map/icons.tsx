@@ -20,6 +20,8 @@ const paths = {
   check: "m5 12.5 4.5 4.5L19 7.5",
   expand: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
   chevronDown: "m6 9 6 6 6-6",
+  // a column that can be sorted but is not
+  sort: "m8 9.5 4-4 4 4M8 14.5l4 4 4-4",
   download: "M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15",
   back: "M15 5l-7 7 7 7",
   pin: "M12 21s7-6.1 7-11.5a7 7 0 1 0-14 0C5 14.9 12 21 12 21Zm0-8.6a2.9 2.9 0 1 0 0-5.8 2.9 2.9 0 0 0 0 5.8Z",

@@ -16492,7 +16492,127 @@ button.qcard:hover:not(.is-sel) {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 16px 14px 24px;
+  padding: 16px 24px 12px;
+}
+/* one row of equal boxes from the title's edge to the close button's; a field added later takes one more column */
+.console .insl__filters {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1.35fr);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+  padding: 0 24px;
+}
+.console .insl__search {
+  position: relative;
+  display: block;
+}
+.console .insl__search svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 17px;
+  height: 17px;
+  translate: 0 -50%;
+  color: var(--c-blue);
+  pointer-events: none;
+}
+.console .insl__search input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px 0 37px;
+  border: 1px solid rgb(var(--rgb-ink) / 0.16);
+  border-radius: 10px;
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font: inherit;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.console .insl__search input::placeholder {
+  color: var(--c-ink-3);
+  opacity: 1;
+}
+.console .insl__search input:hover {
+  border-color: rgb(var(--rgb-blue) / 0.45);
+}
+.console .insl__search input:focus {
+  border-color: var(--c-blue);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--rgb-blue) / 0.14);
+}
+.console .insl .dd__btn {
+  width: 100%;
+  height: 42px;
+  background: var(--c-surface);
+  font-size: 14px;
+}
+.console .insl .dd__btn:focus-visible {
+  border-color: var(--c-blue);
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
+}
+.console .insl .dd__list {
+  min-width: max(100%, 200px);
+  /* the list ends inside the modal, which clips what leaves it */
+  max-height: min(320px, calc(100dvh - 240px));
+}
+/* set again: the shared .dd__list comes after its --end and puts every list on the left */
+.console .insl .dd__list--end {
+  right: 0;
+  left: auto;
+}
+.console .insl__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 40px;
+  padding: 4px 24px 0;
+  color: var(--c-ink-2);
+  font-size: 14px;
+}
+.console .insl__bar p {
+  margin: 0;
+}
+.console .insl__clear {
+  height: 32px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  /* the word, not its press area, stands on the filters' right edge */
+  margin-right: -10px;
+  background: none;
+  color: var(--c-blue);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.console .insl__clear:hover {
+  background: var(--c-blue-soft);
+}
+.console .insl__clear:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: 1px;
+}
+.console .insl__order {
+  display: none;
+}
+.console .insl__empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 64px 24px;
+  color: var(--c-ink-2);
+  font-size: 15px;
+}
+.console .insl__empty p {
+  margin: 0;
 }
 .console .insl__head h2 {
   margin: 0;
@@ -16543,6 +16663,8 @@ button.qcard:hover:not(.is-sel) {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  /* its room is kept when a filter leaves too few rows to scroll, so the columns do not shift */
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: rgb(var(--rgb-ink) / 0.35) transparent;
 }
@@ -16554,13 +16676,75 @@ button.qcard:hover:not(.is-sel) {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
+  /* fixed, so the columns stand still while the filters change the rows */
+  table-layout: fixed;
   font-size: 14px;
+}
+.console .insl__h--code {
+  width: 11%;
+}
+.console .insl__h--site {
+  width: 24%;
+}
+.console .insl__h--pos {
+  width: 18%;
+}
+.console .insl__h--prov {
+  width: 15%;
+}
+.console .insl__h--office {
+  width: 11%;
+}
+/* the head is the sort button: the arrow of the sorted column is blue, the others wait in grey */
+.console .insl__tbl th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.console .insl__tbl th svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
+  opacity: 0.6;
+}
+.console .insl__tbl th[aria-sort] {
+  color: var(--c-blue);
+}
+.console .insl__tbl th[aria-sort] svg {
+  stroke-width: 2.6;
+  opacity: 1;
+}
+.console .insl__tbl th button:hover {
+  background: rgb(var(--rgb-blue) / 0.08);
+  color: var(--c-blue);
+}
+.console .insl__tbl th button:focus-visible {
+  outline: 2px solid var(--c-blue);
+  outline-offset: -1px;
+}
+/* over right-set figures the arrow leads, so the word ends where they do */
+.console .insl__tbl .insl__h--pga {
+  text-align: right;
+}
+.console .insl__h--pga button {
+  flex-direction: row-reverse;
 }
 .console .insl__tbl th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 8px 12px;
+  padding: 4px 12px;
   border-bottom: 1.5px solid rgb(var(--rgb-blue) / 0.22);
   background: var(--c-surface);
   color: var(--c-ink-3);
@@ -16644,8 +16828,66 @@ button.qcard:hover:not(.is-sel) {
     border-radius: 16px 16px 0 0;
   }
   .console .insl__head {
-    padding: 12px 12px 12px 16px;
+    padding: 12px 16px 10px;
+  }
+  /* the search over two even columns */
+  .console .insl__filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+    gap: 8px;
+    padding: 0 16px;
+  }
+  .console .insl__search {
+    grid-column: 1 / -1;
+  }
+  .console :is(.insl__search input, .insl .dd__btn) {
+    height: 44px;
+  }
+  /* 16px, or iOS zooms the page when the field takes focus */
+  .console .insl__search input {
+    font-size: 16px;
+  }
+  .console .insl__bar {
+    flex-wrap: wrap;
+    min-height: 52px;
+    padding: 8px 16px;
     border-bottom: 1px solid var(--c-line);
+  }
+  .console .insl__clear {
+    height: 44px;
+    margin: 0 -10px;
+    white-space: nowrap;
+  }
+  /* the count, the clear button and the order share one line */
+  .console .insl__unit {
+    display: none;
+  }
+  .console .insl__order {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .console .insl__order .dd__label {
+    display: none;
+  }
+  .console .insl__order > button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid rgb(var(--rgb-ink) / 0.16);
+    border-radius: 10px;
+    background: var(--c-surface);
+    color: var(--c-blue);
+  }
+  .console .insl__order > button svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 2.4;
+  }
+  .console .insl__order > button:focus-visible {
+    outline: 2px solid var(--c-blue);
+    outline-offset: 1px;
   }
   .console .insl__tbl,
   .console .insl__tbl tbody {

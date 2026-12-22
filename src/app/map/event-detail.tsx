@@ -1986,6 +1986,8 @@ export function Dropdown<T extends string | number>({
             else if (e.key === "End") setAct(options.length - 1);
             else if (e.key === "Enter" || e.key === " ") choose(act);
             else if (e.key === "Escape") {
+              // prevented too, so inside a modal <dialog> the list closes and the dialog stays
+              e.preventDefault();
               e.stopPropagation();
               setOpen(false);
               btn.current?.focus();
