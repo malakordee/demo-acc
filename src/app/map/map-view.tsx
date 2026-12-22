@@ -444,9 +444,9 @@ const SHAKE_Y0 = mercY(SHAKE_BOX.n), SHAKE_Y1 = mercY(SHAKE_BOX.s);
 const SHAKE_H = Math.round((SHAKE_W * (SHAKE_Y0 - SHAKE_Y1)) / (((SHAKE_BOX.e - SHAKE_BOX.w) * Math.PI) / 180));
 const shakeX = (lng: number) => ((lng - SHAKE_BOX.w) / (SHAKE_BOX.e - SHAKE_BOX.w)) * SHAKE_W;
 const shakeY = (lat: number) => ((SHAKE_Y0 - mercY(lat)) / (SHAKE_Y0 - SHAKE_Y1)) * SHAKE_H;
-type ShakeField = { field: HTMLCanvasElement; from: [number, number] };
+type ShakeField = { field: HTMLCanvasElement; from: [number, number][]; reach: number };
 const shakeFields = new Map<string, ShakeField>(); // one small colour field per event and choice of reading, kept
-/** The colours of one event, coarse, and the dam that shook most, where they start to spread from. */
+/** The colours of one event, coarse, the dams they spread out from, and how far each must reach to fill the country. */
 function shakeField(q: Quake, heatFrom: HeatFrom): ShakeField {
   const key = `${q.id}:${heatFrom}`;
   const had = shakeFields.get(key);
@@ -467,14 +467,23 @@ function shakeField(q: Quake, heatFrom: HeatFrom): ShakeField {
       img.data.set(shakeRgba(row(SHAKE_BOX.w + (((x + 0.5) * SHAKE_CELL) / SHAKE_W) * (SHAKE_BOX.e - SHAKE_BOX.w))), (y * field.width + x) * 4);
   }
   g.putImageData(img, 0, 0);
-  const top = dams.reduce((a, b) => (b.pga > a.pga ? b : a));
-  const made: ShakeField = { field, from: [shakeX(top.lng), shakeY(top.lat)] };
+  const from = dams.map((d): [number, number] => [shakeX(d.lng), shakeY(d.lat)]);
+  // the farthest any point of the country's outline lies from its nearest dam
+  let reach = 0;
+  for (const ring of THAI_RINGS)
+    for (const [lng, lat] of ring) {
+      const x = shakeX(lng), y = shakeY(lat);
+      reach = Math.max(reach, Math.min(...from.map((p) => Math.hypot(p[0] - x, p[1] - y))));
+    }
+  const made: ShakeField = { field, from, reach };
   shakeFields.set(key, made);
   return made;
 }
 let thaiPath: Path2D | null = null;
-/** Draws the surface on the canvas the map shows, spread k (0–1) of the way over the country from the strongest dam. */
-function drawShake(canvas: HTMLCanvasElement, { field, from }: ShakeField, k: number) {
+let shakeMask: HTMLCanvasElement | null = null; // the spreading fronts, at a quarter of the size: they are soft anyway
+const MASK = 4;
+/** Draws the surface on the canvas the map shows, spread k (0–1) of the way over the country from every measured dam at once. */
+function drawShake(canvas: HTMLCanvasElement, { field, from, reach }: ShakeField, k: number) {
   if (!thaiPath) {
     thaiPath = new Path2D();
     for (const ring of THAI_RINGS) {
@@ -489,20 +498,30 @@ function drawShake(canvas: HTMLCanvasElement, { field, from }: ShakeField, k: nu
   g.imageSmoothingQuality = "high";
   g.drawImage(field, 0, 0, field.width * SHAKE_CELL, field.height * SHAKE_CELL);
   if (k < 1) {
-    // a soft front: solid up to 70% of its reach, gone at the edge
-    const far = Math.hypot(Math.max(from[0], SHAKE_W - from[0]), Math.max(from[1], SHAKE_H - from[1])) / 0.7;
-    const r = Math.max(1, far * k);
-    const front = g.createRadialGradient(from[0], from[1], 0, from[0], from[1], r);
-    front.addColorStop(0, "rgba(0,0,0,1)");
-    front.addColorStop(0.7, "rgba(0,0,0,1)");
-    front.addColorStop(1, "rgba(0,0,0,0)");
+    // a circle grows from each dam and they run together: solid up to 75% of its reach, gone at the edge
+    if (!shakeMask) {
+      shakeMask = document.createElement("canvas");
+      shakeMask.width = Math.ceil(SHAKE_W / MASK);
+      shakeMask.height = Math.ceil(SHAKE_H / MASK);
+    }
+    const m = shakeMask.getContext("2d")!;
+    m.clearRect(0, 0, shakeMask.width, shakeMask.height);
+    const r = Math.max(0.5, ((reach + 8) / 0.75 / MASK) * k);
+    for (const [px, py] of from) {
+      const x = px / MASK, y = py / MASK;
+      const front = m.createRadialGradient(x, y, 0, x, y, r);
+      front.addColorStop(0, "rgba(0,0,0,1)");
+      front.addColorStop(0.75, "rgba(0,0,0,1)");
+      front.addColorStop(1, "rgba(0,0,0,0)");
+      m.fillStyle = front;
+      m.fillRect(x - r, y - r, r * 2, r * 2);
+    }
     g.globalCompositeOperation = "destination-in";
-    g.fillStyle = front;
-    g.fillRect(0, 0, SHAKE_W, SHAKE_H);
+    g.drawImage(shakeMask, 0, 0, shakeMask.width * MASK, shakeMask.height * MASK);
   }
   g.restore();
 }
-const SHAKE_SPREAD_MS = 1100;
+const SHAKE_SPREAD_MS = 2600;
 const LEVEL_RANK: Record<Level, number> = { offline: 0, normal: 1, watch: 2, alarm: 3 };
 const TERRAIN_ZOOM = 8; // 3D terrain from here in
 const SITE_ZOOM = 10.5; // below this one symbol per site; above it the individual instruments
@@ -2298,9 +2317,11 @@ export function MapView(props: {
     return () => markers.forEach((m) => m.remove());
   }, [ready, selectedQuake, showAllQuakes, quakes]);
 
-  // shaking surface of the selected event. It starts on the press and spreads over the country from the dam that shook
-  // most (user, 22 Dec 2026: "ให้กดแล้วแสดงเลยได้ไหม หรือไม่ก็ค่อยๆแผ่ออกมาเต็มประเทศก็ได้"); a change of reading on
-  // the same event, or reduced motion, shows it whole at once
+  // shaking surface of the selected event: the last event's colours go on the press, the camera finishes its flight,
+  // then the colours spread out from every measured dam until they fill the country (user, 22 Dec 2026: "ให้ซูมเข้ามา
+  // ให้เสร็จก่อน ... แล้วค่อยแผ่ฮีทแมป", "แผ่ออกมาจากตัวเขื่อนนั้นๆ ให้เห็นชัดว่าค่อยๆออกมา"). They are worked out before
+  // the flight, so nothing is waited for when it lands. A change of reading on the same event, or reduced motion,
+  // shows them whole at once
   const shakeOn = layers.heat === "shake";
   const shakeShown = useRef<string | null>(null);
   useEffect(() => {
@@ -2315,23 +2336,45 @@ export function MapView(props: {
     const canvas = src.getCanvas();
     const surface = shakeField(selectedQuake, layers.heatFrom);
     const spread = shakeShown.current !== selectedQuake.id && !reducedMotion;
-    shakeShown.current = selectedQuake.id;
     let raf = 0;
     let t0 = 0;
-    drawShake(canvas, surface, spread ? 0 : 1);
-    map.setLayoutProperty("shake", "visibility", "visible");
-    src.play();
     const step = (t: number) => {
       t0 ||= t;
       const p = spread ? Math.min(1, (t - t0) / SHAKE_SPREAD_MS) : 1;
-      if (spread) drawShake(canvas, surface, 1 - (1 - p) ** 2);
+      if (spread) drawShake(canvas, surface, p * p * (3 - 2 * p));
       if (p < 1) raf = requestAnimationFrame(step);
       // the whole surface is on the map: stop copying the canvas every frame
       else map.once("render", () => src.pause());
       map.triggerRepaint();
     };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    const start = () => {
+      shakeShown.current = selectedQuake.id;
+      drawShake(canvas, surface, spread ? 0 : 1);
+      map.setLayoutProperty("shake", "visibility", "visible");
+      src.play();
+      raf = requestAnimationFrame(step);
+    };
+    // a drag in the middle of the flight takes over: the colours then start once the map rests
+    // (a flight can be followed at once by a small correction for the brief's height, so it must stay at rest a moment)
+    let rest = 0;
+    const landed = () => {
+      window.clearTimeout(rest);
+      rest = window.setTimeout(() => {
+        if (map.isMoving()) return;
+        map.off("moveend", landed);
+        start();
+      }, 120);
+    };
+    if (spread && map.isMoving()) {
+      shakeShown.current = null;
+      map.setLayoutProperty("shake", "visibility", "none");
+      map.on("moveend", landed);
+    } else start();
+    return () => {
+      map.off("moveend", landed);
+      window.clearTimeout(rest);
+      cancelAnimationFrame(raf);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, shakeOn, selectedQuake, layers.heatFrom]);
 
