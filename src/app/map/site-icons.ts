@@ -370,14 +370,15 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
 
 /**
  * The same raised badge the map draws, as an image URL for the symbol key (user, 17 Dec 2026:
- * "สัญลักษณ์ให้เหมือนในแผนที่ด้วย เป็น 3D"): sites in the normal level colour with no pole, the earthquake as
+ * "สัญลักษณ์ให้เหมือนในแผนที่ด้วย เป็น 3D"): a measured dam in the same blue as one without an instrument, so
+ * only its number tells them apart (user, 22 Dec 2026: "เปลี่ยนเป็นสีฟ้าเหมือนไม่มีเครื่องวัด"), the earthquake as
  * its disc, the other RID dams ("rid") as their blue pin. Browser only; cached per kind.
  */
 const keyUrls = new Map<SymbolKind | "rid", string>();
 export function symbolImageUrl(kind: SymbolKind | "rid"): string {
   const hit = keyUrls.get(kind);
   if (hit) return hit;
-  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("large", RID_BLUE, "#ffffff", 0) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0, "#ffffff", false, true, kind === "sensor" ? null : 2);
+  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("large", RID_BLUE, "#ffffff", 0) : draw(kind, kind === "sensor" ? LEVEL_FILL.normal : RID_BLUE, "#ffffff", 0, "#ffffff", false, true, kind === "sensor" ? null : 2);
   const c = document.createElement("canvas");
   c.width = img.width;
   c.height = img.height;

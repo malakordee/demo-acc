@@ -3846,7 +3846,7 @@ function SymbolKey() {
           <span className="skey__two">
             <b>มีเครื่องวัด</b>
             <span className="skey__dim">ตัวเลข = จำนวนเครื่อง</span>
-            <span className="skey__dim">สีตามระดับผลกระทบ</span>
+            <span className="skey__dim">สีหมุดเปลี่ยนตามผลกระทบ</span>
           </span>
         </div>
         <div className="skey__row">
