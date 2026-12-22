@@ -1231,33 +1231,45 @@ function MapSymbol({ kind }: { kind: SymbolKind }) {
 }
 
 /** The other RID dams' blue pin, as the map draws it (the canvas exists only in the browser). */
-function RidPin({ size }: { size?: number }) {
+function RidPin() {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => setUrl(symbolImageUrl("rid")), []);
-  return url ? <img className="sym sym--img" src={url} alt="" aria-hidden="true" draggable={false} style={size ? { width: size, height: "auto" } : undefined} /> : null;
+  return url ? <img className="sym sym--img" src={url} alt="" aria-hidden="true" draggable={false} /> : null;
 }
 
-/** The other RID dams by RID's own size class (project_size_name in MIS): size value, name, how many, pin px.
+/** The other RID dams by RID's own size class (project_size_name in MIS): size value, name, how many, and
+ *  how many cells a side its grid icon fills.
  *  The counts are what scripts/build-rid-dams.ts wrote. */
 const RID_SIZES = [
-  [3, "ใหญ่", 9, 28],
-  [2, "กลาง", 434, 23],
-  [1, "เล็ก", 908, 18],
+  [3, "ใหญ่", 9, 3],
+  [2, "กลาง", 434, 2],
+  [1, "เล็ก", 908, 1],
 ] as const;
-/** Size filter and key in one: each chip carries its pin as on the map and switches that size off and on. */
+/** A 3×3 grid filled from its lower left corner: nine cells for large, four for medium, one for small. */
+function SizeGrid({ side }: { side: number }) {
+  return (
+    <svg className="rid-key__grid" viewBox="0 0 20 20" aria-hidden="true">
+      {Array.from({ length: 9 }, (_, i) => {
+        const x = i % 3;
+        const y = Math.floor(i / 3);
+        return <rect key={i} x={1 + x * 6.5} y={1 + y * 6.5} width="5" height="5" rx="1" className={x < side && y > 2 - side ? "is-on" : undefined} />;
+      })}
+    </svg>
+  );
+}
+/** Size filter: three pills after RID's Data Pooling site (user, 22 Dec 2026, a picture of its size buttons), each
+ *  switching its size off and on. Their colours name the size here only; on the map every one of these is blue. */
 function RidKey({ hidden, onToggle }: { hidden: number[]; onToggle(size: number): void }) {
   return (
     <div className="rid-key" role="group" aria-label="กรองเขื่อนตามขนาด">
       <div className="rid-key__chips">
-        {RID_SIZES.map(([size, name, n, d]) => (
-          <button key={size} type="button" className="rid-key__chip" aria-pressed={!hidden.includes(size)} onClick={() => onToggle(size)}>
-            <span className="rid-key__pin">
-              <RidPin size={d} />
+        {RID_SIZES.map(([size, name, n, side]) => (
+          <button key={size} type="button" className="rid-key__chip" data-size={size} aria-pressed={!hidden.includes(size)} onClick={() => onToggle(size)}>
+            <span className="rid-key__disc">
+              <SizeGrid side={side} />
             </span>
-            <span>
-              {name}
-              <small className="num">{n.toLocaleString("th-TH")} แห่ง</small>
-            </span>
+            ขนาด{name}
+            <small className="num">{n.toLocaleString("th-TH")} แห่ง</small>
           </button>
         ))}
       </div>

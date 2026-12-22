@@ -16123,59 +16123,81 @@ button.qcard:hover:not(.is-sel) {
 }
 .console .rid-key__chips {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
-/* on: a blue wash and the blue pin; off: no fill, a faded grey pin and quieter text, so it never rests on colour alone */
+/* the size buttons of RID's Data Pooling site: a solid pill with a white disc and a 3x3 grid. Its blue and orange are
+   a shade deeper here so the white text holds 4.5:1 */
 .console .rid-key__chip {
+  --sz: #2f6fe4;
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 48px;
-  padding: 5px 6px 5px 4px;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 14px 4px 5px;
   border: 0;
-  border-radius: 10px;
-  background: rgb(var(--rgb-blue) / 0.13);
-  box-shadow: inset 0 0 0 1px rgb(var(--rgb-blue) / 0.45);
-  color: var(--c-ink);
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.2;
+  border-radius: 20px;
+  background: var(--sz);
+  color: #fff;
+  font-size: 14.5px;
+  font-weight: 700;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.15s, box-shadow 0.15s;
+  transition: background-color 0.15s, box-shadow 0.15s, color 0.15s;
+}
+.console .rid-key__chip[data-size="2"] {
+  --sz: #076d0b;
+}
+.console .rid-key__chip[data-size="1"] {
+  --sz: #bd5400;
 }
 .console .rid-key__chip small {
-  display: block;
-  color: var(--c-ink-2);
-  font-size: 12px;
-  font-weight: 400;
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
 }
 .console .rid-key__chip:hover {
-  background: rgb(var(--rgb-blue) / 0.2);
+  background: color-mix(in srgb, var(--sz) 88%, #000);
 }
 .console .rid-key__chip:focus-visible {
   outline: 2px solid var(--c-blue);
   outline-offset: 2px;
 }
+.console .rid-key__disc {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fff;
+}
+.console .rid-key__grid {
+  width: 18px;
+  height: 18px;
+  fill: #d5dade;
+}
+.console .rid-key__grid .is-on {
+  fill: var(--sz);
+}
+/* off: an empty outlined pill with a grey grid, so it never rests on colour alone */
 .console .rid-key__chip[aria-pressed="false"] {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--c-line-2);
   color: var(--c-ink-2);
+  font-weight: 500;
 }
 .console .rid-key__chip[aria-pressed="false"]:hover {
-  background: rgb(var(--rgb-blue) / 0.07);
+  background: rgb(var(--rgb-ink) / 0.06);
 }
-.console .rid-key__pin {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
+.console .rid-key__chip[aria-pressed="false"] .rid-key__disc {
+  background: rgb(var(--rgb-ink) / 0.08);
 }
-.console .rid-key__chip[aria-pressed="false"] .sym--img {
-  filter: grayscale(1);
-  opacity: 0.5;
+.console .rid-key__chip[aria-pressed="false"] .rid-key__grid {
+  fill: rgb(var(--rgb-ink) / 0.16);
+}
+.console .rid-key__chip[aria-pressed="false"] .is-on {
+  fill: var(--c-ink-3);
 }
 .console .rid-key__note {
   display: flex;
