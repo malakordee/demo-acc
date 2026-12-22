@@ -7,7 +7,7 @@ import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
 import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
-import { W as IMG_W, GLYPH, SHAPE, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
+import { W as IMG_W, GLYPH, SHAPE, RID_BLUE, RID_PIN, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
 
@@ -153,14 +153,12 @@ const clusterIcon = (theme: Theme) =>
     ["match", ["%", ["get", "worst"], 10], 0, "dam", 1, "reservoir", "sensor"], "-",
     ["match", ["floor", ["/", ["get", "worst"], 10]], 3, "alarm", 2, "watch", 1, "normal", "offline"], "-0"] as unknown as string;
 const COUNT_MAX = 30;
-/** The other RID dams (user, 22 Dec 2026): context, not readings. Plain water-blue dots, no badge and no status
+/** The other RID dams (user, 22 Dec 2026): context, not readings. The reservoir's pin in water blue, never a status
  *  colour, so a dam without an instrument never looks measured. Merged into numbered discs zoomed out. */
-const RID_LAYERS = ["rid-cluster", "rid-cluster-count", "rid-dot"] as const;
-const RID_COLOUR: Record<Theme, { fill: string; ring: string; text: string }> = {
-  light: { fill: "#1d5fa8", ring: "#ffffff", text: "#ffffff" },
-  dark: { fill: "#7fb0e8", ring: "#0e151d", text: "#0e151d" },
-};
-/** dot radius by RID size class: เล็ก 1, กลาง 2, ใหญ่ 3 */
+const RID_LAYERS = ["rid-cluster", "rid-cluster-count", "rid-pin"] as const;
+/** pin scale by RID size class (เล็ก 1, กลาง 2, ใหญ่ 3), and how it grows with the zoom like the site badges */
+const RID_SCALE: Record<number, number> = { 1: 0.62, 2: 0.78, 3: 0.95 };
+const RID_ZOOM: [number, number][] = [[4, 0.7], [7, 1], [10, 1.15]];
 const RID_SIZE_TEXT: Record<number, string> = { 1: "ขนาดเล็ก", 2: "ขนาดกลาง", 3: "ขนาดใหญ่" };
 type RidDam = { name: string; size: number; province: string; district?: string; year?: number; height?: number; cap?: number; twin?: string };
 /** the merged badge's number: the sites it holds, or with statuses filtered the instruments, as the status bar counts */
@@ -179,8 +177,7 @@ const REVEAL: [string, PaintKey][] = [
   ["rid-cluster", "circle-opacity"],
   ["rid-cluster", "circle-stroke-opacity"],
   ["rid-cluster-count", "text-opacity"],
-  ["rid-dot", "circle-opacity"],
-  ["rid-dot", "circle-stroke-opacity"],
+  ["rid-pin", "icon-opacity"],
   ["faults", "line-opacity"],
   ["faults-casing", "line-opacity"],
   ["icold-fill", "fill-opacity"],
@@ -1367,7 +1364,7 @@ export function MapView(props: {
         source: "rid-dams",
         filter: ["has", "point_count"],
         layout: { visibility: "none" },
-        paint: { "circle-radius": ["interpolate", ["linear"], ["get", "point_count"], 2, 8, 20, 11, 100, 15], "circle-opacity": 0.82, "circle-stroke-width": 1, "circle-stroke-opacity": 0.8 },
+        paint: { "circle-radius": ["interpolate", ["linear"], ["get", "point_count"], 2, 8, 20, 11, 100, 15], "circle-opacity": 0.82, "circle-stroke-width": 1, "circle-stroke-opacity": 0.8, "circle-color": RID_BLUE, "circle-stroke-color": "#ffffff" },
       }, "focus-dim");
       map.addLayer({
         id: "rid-cluster-count",
@@ -1375,15 +1372,25 @@ export function MapView(props: {
         source: "rid-dams",
         filter: ["has", "point_count"],
         layout: { visibility: "none", "text-field": ["to-string", ["get", "point_count"]], "text-size": 12, "text-allow-overlap": true, "text-ignore-placement": true },
-        paint: { "text-halo-width": 0.5 },
+        // a hair of the same colour round the digits: the map font has one light weight
+        paint: { "text-color": "#ffffff", "text-halo-color": "#ffffff", "text-halo-width": 0.5 },
       }, "focus-dim");
       map.addLayer({
-        id: "rid-dot",
-        type: "circle",
+        id: "rid-pin",
+        type: "symbol",
         source: "rid-dams",
         filter: NOT_CLUSTER as never,
-        layout: { visibility: "none", "circle-sort-key": ["get", "size"] },
-        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, ["match", ["get", "size"], 3, 4.5, 2, 3.4, 2.4], 10, ["match", ["get", "size"], 3, 8, 2, 6, 4.5]], "circle-stroke-width": 1.2 },
+        layout: {
+          visibility: "none",
+          "icon-image": RID_PIN,
+          "icon-size": ["interpolate", ["linear"], ["zoom"], ...RID_ZOOM.flatMap(([z, k]) => [z, ["match", ["get", "size"], 3, RID_SCALE[3] * k, 2, RID_SCALE[2] * k, RID_SCALE[1] * k]])] as never,
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-pitch-alignment": "viewport",
+          "icon-anchor": "bottom",
+          "icon-offset": [0, 4],
+          "symbol-sort-key": ["get", "size"],
+        },
       }, "focus-dim");
       map.moveLayer("focus-readings-0", "ins-dot");
       map.moveLayer("focus-readings-1", "ins-dot");
@@ -1577,6 +1584,10 @@ export function MapView(props: {
         const k = zi([[4, 0.64], [7, 0.92], [10, 1.06]]);
         return { w: IMG_W * k, top: -16 * k, bottom: 24 * k };
       };
+      const ridBox = (size: number): Box => {
+        const k = zi(RID_ZOOM) * RID_SCALE[size];
+        return { w: IMG_W * k, top: -36 * k, bottom: 4 * k };
+      };
       const dotBox = (r: number): Box => ({ w: 2 * r, top: -r, bottom: r });
       const GAP = 6;
       const offsets = (b: Box) => {
@@ -1608,7 +1619,7 @@ export function MapView(props: {
       };
       const pointOf = (f: { geometry: GeoJSON.Geometry }, e: MapLayerMouseEvent | { lngLat: { lng: number; lat: number } }) =>
         f.geometry.type === "Point" ? (f.geometry.coordinates as [number, number]) : e.lngLat;
-      const HOVER = ["sel-lift-sites", "sel-lift-readings", "ins-dot", ...SITE_ICON_LAYERS, "site-cluster", "quake-mark", "quake-dot", "rid-dot", "rid-cluster"];
+      const HOVER = ["sel-lift-sites", "sel-lift-readings", "ins-dot", ...SITE_ICON_LAYERS, "site-cluster", "quake-mark", "quake-dot", "rid-pin", "rid-cluster"];
       // hover work runs at most once per frame on the latest pointer position: the mouse fires far more
       // often than the screen redraws, and each pass queries the rendered symbols (it made the pointer stutter)
       let hoverEv: MapLayerMouseEvent | null = null;
@@ -1813,12 +1824,12 @@ export function MapView(props: {
         // left that badge with no tooltip (user, 14 Dec 2026)
         const onBadge = (g: MapGeoJSONFeature) => {
           const id = g.layer.id;
-          if (g.geometry.type !== "Point" || id === "ins-dot" || id === "quake-dot" || id === "sel-lift-readings" || id === "rid-dot" || id === "rid-cluster") return true;
+          if (g.geometry.type !== "Point" || id === "ins-dot" || id === "quake-dot" || id === "sel-lift-readings" || id === "rid-cluster") return true;
           const c = map.project(g.geometry.coordinates as [number, number]);
           const dx = e.point.x - c.x;
           const dy = e.point.y - c.y;
           const pr = g.properties as { cls: string; pole: number };
-          const bx = id === "quake-mark" ? quakeBox() : id === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0);
+          const bx = id === "quake-mark" ? quakeBox() : id === "rid-pin" ? ridBox(Number((g.properties as { size: number }).size)) : id === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0);
           const half = (16 * bx.w) / IMG_W + 2;
           const top = id === "quake-mark" ? -half : bx.top - 2;
           return Math.abs(dx) <= half && dy >= top && dy <= top + 2 * half;
@@ -1834,12 +1845,11 @@ export function MapView(props: {
           } else if (lid === "quake-mark" || lid === "quake-dot") {
             const pr = f.properties as { id: string; mag: number; place: string; depth: number; time: number };
             show(`q:${pr.id}`, pointOf(f, e), tipCard(magBadge(pr.mag), pr.place, [`${thaiDateTime(pr.time)}`, `ลึก ${pr.depth} กม.`], "กดเพื่อดูเหตุการณ์นี้"), lid === "quake-mark" ? quakeBox() : dotBox(8));
-          } else if (lid === "rid-dot") {
+          } else if (lid === "rid-pin") {
             const pr = f.properties as RidDam;
             const at = `${pr.district ? `อ.${pr.district} ` : ""}จ.${pr.province}`;
             const facts = [pr.height != null && `สูง ${pr.height} ม.`, pr.cap != null && `ความจุ ${pr.cap.toLocaleString("th-TH", { maximumFractionDigits: 3 })} ล้าน ลบ.ม.`].filter(Boolean).join(" · ");
-            const r = zi([[5, pr.size === 3 ? 4.5 : pr.size === 2 ? 3.4 : 2.4], [10, pr.size === 3 ? 8 : pr.size === 2 ? 6 : 4.5]]);
-            show(`rid:${f.id ?? ""}${pr.name}:${pointOf(f, e)}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, pr.twin ? `${pr.name} / ${pr.twin}` : pr.name, [`เขื่อน/อ่างเก็บน้ำ${RID_SIZE_TEXT[pr.size]}`, at, ...(pr.twin || !facts ? [] : [facts]), ...(pr.twin || pr.year == null ? [] : [`สร้างเสร็จ พ.ศ. ${pr.year}`]), "ไม่มีเครื่องวัดในระบบนี้"]), dotBox(r + 1.2));
+            show(`rid:${f.id ?? ""}${pr.name}:${pointOf(f, e)}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, pr.twin ? `${pr.name} / ${pr.twin}` : pr.name, [`เขื่อน/อ่างเก็บน้ำ${RID_SIZE_TEXT[pr.size]}`, at, ...(pr.twin || !facts ? [] : [facts]), ...(pr.twin || pr.year == null ? [] : [`สร้างเสร็จ พ.ศ. ${pr.year}`]), "ไม่มีเครื่องวัดในระบบนี้"]), ridBox(pr.size));
           } else if (lid === "rid-cluster") {
             const pr = f.properties as { cluster_id: number; point_count: number };
             show(`ridc:${pr.cluster_id}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, `เขื่อน/อ่างเก็บน้ำ ${pr.point_count} แห่ง`, ["ไม่มีเครื่องวัดในระบบนี้"], "กดหรือซูมเข้าเพื่อดูแยกทีละแห่ง"), dotBox(16));
@@ -2149,15 +2159,7 @@ export function MapView(props: {
     const map = mapRef.current;
     if (!map || !ready) return;
     for (const id of RID_LAYERS) map.setLayoutProperty(id, "visibility", layers.ridDams ? "visible" : "none");
-    const c = RID_COLOUR[theme];
-    for (const id of ["rid-cluster", "rid-dot"]) {
-      map.setPaintProperty(id, "circle-color", c.fill);
-      map.setPaintProperty(id, "circle-stroke-color", c.ring);
-    }
-    map.setPaintProperty("rid-cluster-count", "text-color", c.text);
-    // a hair of the same colour round the digits: the map font has one light weight
-    map.setPaintProperty("rid-cluster-count", "text-halo-color", c.text);
-  }, [ready, layers.ridDams, theme]);
+  }, [ready, layers.ridDams]);
 
   // data
   useEffect(() => {

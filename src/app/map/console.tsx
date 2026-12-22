@@ -1231,22 +1231,29 @@ function MapSymbol({ kind }: { kind: SymbolKind }) {
   );
 }
 
-/** The other RID dams by RID's own size class (project_size_name in MIS): size value, name, how many, dot px.
+/** The other RID dams' blue pin, as the map draws it (the canvas exists only in the browser). */
+function RidPin({ size }: { size?: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => setUrl(symbolImageUrl("rid")), []);
+  return url ? <img className="sym sym--img" src={url} alt="" aria-hidden="true" draggable={false} style={size ? { width: size, height: "auto" } : undefined} /> : null;
+}
+
+/** The other RID dams by RID's own size class (project_size_name in MIS): size value, name, how many, pin px.
  *  The counts are what scripts/build-rid-dams.ts wrote. */
 const RID_SIZES = [
-  [3, "ใหญ่", 18, 14],
-  [2, "กลาง", 433, 11],
-  [1, "เล็ก", 907, 8],
+  [3, "ใหญ่", 18, 28],
+  [2, "กลาง", 433, 23],
+  [1, "เล็ก", 907, 18],
 ] as const;
-/** Size filter and key in one: each chip carries its dot as on the map and switches that size off and on. */
+/** Size filter and key in one: each chip carries its pin as on the map and switches that size off and on. */
 function RidKey({ hidden, onToggle }: { hidden: number[]; onToggle(size: number): void }) {
   return (
     <div className="rid-key" role="group" aria-label="กรองเขื่อนตามขนาด">
       <div className="rid-key__chips">
         {RID_SIZES.map(([size, name, n, d]) => (
           <button key={size} type="button" className="rid-key__chip" aria-pressed={!hidden.includes(size)} onClick={() => onToggle(size)}>
-            <span className="rid-key__dot" aria-hidden="true">
-              <i style={{ width: d, height: d }} />
+            <span className="rid-key__pin">
+              <RidPin size={d} />
             </span>
             <span>
               {name}
@@ -3781,6 +3788,15 @@ function SymbolKey() {
             <b>{name}</b>
           </div>
         ))}
+      </section>
+      <section className="skey__sec">
+        <h4>เขื่อนที่ไม่มีเครื่องวัด</h4>
+        <div className="skey__row">
+          <span className="skey__sw">
+            <RidPin />
+          </span>
+          <b>เขื่อนอื่นของกรมชลประทาน</b>
+        </div>
       </section>
     </div>
   );

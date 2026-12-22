@@ -253,11 +253,20 @@ function quakeDot(colour: string): ImageData {
   return g.getImageData(0, 0, c.width, c.height);
 }
 
+/**
+ * The other RID dams, with no instrument here (user, 22 Dec 2026: "สัญลักษณ์เขื่อนทำเป็นสัญลักษณ์เหมือนเดิม"): the
+ * reservoir's own pin, in water blue. Never green: green is a level measured by an instrument. RID MIS files
+ * every row as "เขื่อน / อ่างเก็บน้ำ", so all of them wear the one pin.
+ */
+export const RID_BLUE = "#1f6fc0";
+export const RID_PIN = "sym-rid";
+
 /** Register every symbol for one theme (idempotent). */
 export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
   MAG_CLASSES.forEach((m, i) => {
     if (!map.hasImage(quakeDotId(i))) map.addImage(quakeDotId(i), quakeDot(m.colour), { pixelRatio: 2 });
   });
+  if (!map.hasImage(RID_PIN)) map.addImage(RID_PIN, draw("reservoir", RID_BLUE, "#ffffff", 0), { pixelRatio: 2 });
   for (const kind of ["dam", "reservoir", "sensor"] as const)
     for (const lv of LEVELS)
       POLE.forEach((h, i) => {
@@ -281,13 +290,13 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
 /**
  * The same raised badge the map draws, as an image URL for the symbol key (user, 17 Dec 2026:
  * "สัญลักษณ์ให้เหมือนในแผนที่ด้วย เป็น 3D"): sites in the normal level colour with no pole, the earthquake as
- * its disc. Browser only; cached per kind.
+ * its disc, the other RID dams ("rid") as their blue pin. Browser only; cached per kind.
  */
-const keyUrls = new Map<SymbolKind, string>();
-export function symbolImageUrl(kind: SymbolKind): string {
+const keyUrls = new Map<SymbolKind | "rid", string>();
+export function symbolImageUrl(kind: SymbolKind | "rid"): string {
   const hit = keyUrls.get(kind);
   if (hit) return hit;
-  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0);
+  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("reservoir", RID_BLUE, "#ffffff", 0) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0);
   const c = document.createElement("canvas");
   c.width = img.width;
   c.height = img.height;
