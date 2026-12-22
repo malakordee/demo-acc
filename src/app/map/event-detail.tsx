@@ -75,6 +75,8 @@ function PgaBar({ pga, level }: { pga: number; level: Level }) {
   );
 }
 
+const NONE: StationRecord[] = [];
+
 interface DamRow {
   id: string;
   name: string;
@@ -87,12 +89,28 @@ interface DamRow {
   total: number;
   best: string | null;
   computed: number;
+  /** a clear record, or inside the ICOLD radius */
+  affected: boolean;
+  /** the highest value when every record is under S/N 3: shown quietly, never counted */
+  weakPga: number | null;
 }
 
-/** the line above the traces, spectra and tables: how many the event reached. Every tab keeps to those alone
- * (user, 21 Dec 2026: "ข้อมูลต่างๆแต่ละแท็บ ... แสดงเฉพาะเซ็นเซอร์หรือสถานีที่ได้รับผลกระทบทั้งหมด"); the check box
- * that brought back the rest is gone */
-function AffectedScope({ unit, total, felt }: { unit: "เครื่อง" | "เขื่อน"; total: number; felt: number }) {
+/** the line above the traces, spectra and tables: how many the event reached, and the one check box that keeps
+ * every tab to those. Off at first, so every station shows (user, 22 Dec 2026: "ให้สามารถดูเอ่อสถานีทั้งหมดได้แต่ว่า
+ * ให้มีติ๊กเลือกเฉพาะอันที่ได้รับผลกระทบ") */
+function AffectedScope({
+  unit,
+  total,
+  felt,
+  only,
+  onOnly,
+}: {
+  unit: "เครื่อง" | "เขื่อน";
+  total: number;
+  felt: number;
+  only: boolean;
+  onOnly(v: boolean): void;
+}) {
   return (
     <div className="evd__sub evd__sub--scope">
       {/* plain words, the S/N rule kept for those who want it in the tooltip (user, 21 Dec 2026: "เทคมันอ่านแล้วงง") */}
@@ -111,6 +129,10 @@ function AffectedScope({ unit, total, felt }: { unit: "เครื่อง" | 
             ? " · ไม่มีเครื่องไหนจับแรงสั่นได้ชัดกว่าเสียงรบกวน"
             : " · นับเฉพาะเครื่องที่จับแรงสั่นได้ชัดกว่าเสียงรบกวน"}
       </p>
+      <label className="evd__check">
+        <input type="checkbox" checked={only} onChange={(e) => onOnly(e.target.checked)} />
+        เฉพาะที่ได้รับผลกระทบ
+      </label>
     </div>
   );
 }
@@ -140,13 +162,16 @@ export function EventDetail({
   // Everything keys to what the event reached (user, 17 Dec 2026: "เเสดงเฉพาะที่ได้รับผลกระทบได้ไหม สเปกตรัมด้วย",
   // then "ข้อมูลทุกอย่าง ให้อิงจากผลกระทบของเเต่ละเหตุการณ์"): an instrument counts when it recorded the event
   // clear of the noise (S/N 3 or more); a dam when one of its instruments did, or the ICOLD radius reaches it.
-  // Traces, spectra, both tables, the head's figures keep to those; the rest, weak or offline, wait
-  // behind one check box
+  // The head's figures and the report keep to those. The tabs show every station, weak and offline too, until
+  // the check box, shared by all four, narrows them (user, 22 Dec 2026)
   const felt = useMemo(() => (recs ?? []).filter((r) => r.axes && !r.weak), [recs]);
+  const weak = useMemo(() => (recs ?? []).filter((r) => r.axes && r.weak), [recs]);
+  const [onlyFelt, setOnlyFelt] = useState(false);
+  const scope = onlyFelt ? felt : (recs ?? felt);
   const src = eventSource(q);
   const R = icoldRadiusKm(q.mag);
 
-  const dams = useMemo<DamRow[]>(() => {
+  const allDams = useMemo<DamRow[]>(() => {
     if (!recs) return [];
     return SITES.filter((s) => s.kind === "dam")
       .map((s) => {
@@ -157,29 +182,45 @@ export function EventDetail({
         const best = a?.item ?? null;
         const pga = a?.pga ?? null;
         const dist = distanceKm(q.lat, q.lng, s.lat, s.lng);
+        const inRadius = R > 0 && dist <= R;
+        const faint = pga === null ? assessedPga(mine.filter((r) => r.axes), (r) => r.ins, (r) => pgaOf(r, def)) : null;
         return {
           id: s.id,
           name: s.name,
           province: s.province,
           dist,
-          inRadius: R > 0 && dist <= R,
+          inRadius,
           pga,
           level: pga === null ? ("offline" as Level) : levelFor(pga),
           live: live.length,
           total: mine.length,
           best: best?.ins.code ?? null,
           computed: q.time + (4 * 60 + Math.round(dist / 3)) * 1000,
+          affected: pga !== null || inRadius,
+          weakPga: faint?.pga ?? null,
         };
       })
-      .filter((d) => d.pga !== null || d.inRadius)
-      .sort((a, b) => (b.pga ?? -1) - (a.pga ?? -1));
+      // the affected ones lead, so a noisy instrument never ranks above a clear record
+      .sort(
+        (a, b) =>
+          Number(b.affected) - Number(a.affected) ||
+          (b.pga ?? -1) - (a.pga ?? -1) ||
+          (b.weakPga ?? -1) - (a.weakPga ?? -1),
+      );
   }, [recs, def, q, R]);
+  const dams = useMemo(() => allDams.filter((d) => d.affected), [allDams]);
   const damsTotal = SITES.filter((s) => s.kind === "dam").length;
 
   const inRadius = dams.filter((d) => d.inRadius).length;
   const watch = dams.filter((d) => d.level === "watch").length;
   const alarm = dams.filter((d) => d.level === "alarm").length;
   const top = dams[0];
+
+  // a tab opens at its top, where the count and the check box are; the full lists are long enough to scroll them away
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [tab]);
 
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => closeRef.current?.focus(), []);
@@ -412,6 +453,7 @@ export function EventDetail({
       </div>
 
       <div
+        ref={bodyRef}
         className="evd__body"
         id="evd-panel"
         role="tabpanel"
@@ -425,15 +467,15 @@ export function EventDetail({
         ) : (
           <>
             {tab === "dams" ? (
-              <AffectedScope unit="เขื่อน" total={damsTotal} felt={dams.length} />
+              <AffectedScope unit="เขื่อน" total={damsTotal} felt={dams.length} only={onlyFelt} onOnly={setOnlyFelt} />
             ) : (
-              <AffectedScope unit="เครื่อง" total={recs.length} felt={felt.length} />
+              <AffectedScope unit="เครื่อง" total={recs.length} felt={felt.length} only={onlyFelt} onOnly={setOnlyFelt} />
             )}
-            {tab === "dams" && <DamTable rows={dams} R={R} onSelectSite={onSelectSite} />}
-            {tab === "wave" && <RecordSection key={q.id} recs={felt} def={def} />}
-            {tab === "pga" && <StationTable recs={felt} def={def} onSelectSite={onSelectSite} />}
+            {tab === "dams" && <DamTable rows={onlyFelt ? dams : allDams} R={R} onSelectSite={onSelectSite} />}
+            {tab === "wave" && <RecordSection key={q.id} recs={scope} def={def} />}
+            {tab === "pga" && <StationTable recs={scope} def={def} onSelectSite={onSelectSite} />}
             {tab === "spec" && (
-              <Spectrum key={q.id} recs={felt} weak={(recs ?? []).filter((r) => r.axes && r.weak)} def={def} />
+              <Spectrum key={q.id} recs={felt} weak={onlyFelt ? NONE : weak} def={def} />
             )}
           </>
         )}
@@ -467,7 +509,7 @@ function DamTable({
     <>
       <div className="evd__sub">
         <p className="num">
-          {shown.length} เขื่อน · เรียงตาม PGA สูงสุด · กดแถวเพื่อเปิดเขื่อน
+          {shown.length} เขื่อน · {shown[0]?.affected && shown.some((d) => !d.affected) ? "ที่ได้รับผลกระทบอยู่บนสุด แล้วเรียงตาม PGA" : "เรียงตาม PGA สูงสุด"} · กดแถวเพื่อเปิดเขื่อน
         </p>
         <label className="evd__check">
           <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />
@@ -475,7 +517,9 @@ function DamTable({
         </label>
       </div>
       {shown.length === 0 ? (
-        <p className="evd__empty">ไม่มีเขื่อนในรัศมี ICOLD และไม่มีเขื่อนที่เกิน 0.02 g</p>
+        <p className="evd__empty">
+          {only ? "ไม่มีเขื่อนในรัศมี ICOLD และไม่มีเขื่อนที่เกิน 0.02 g" : "ไม่มีเขื่อนที่ได้รับผลกระทบจากเหตุการณ์นี้"}
+        </p>
       ) : (
         <table className="evt">
           <thead>
@@ -516,7 +560,16 @@ function DamTable({
                 </td>
                 <td className="r num">
                   {d.pga === null ? (
-                    <span className="evd__muted">–</span>
+                    d.weakPga === null ? (
+                      <span className="evd__muted">–</span>
+                    ) : (
+                      <>
+                        <span className="evd__muted">{g5(d.weakPga)} g</span>
+                        <small className="evt__weak" title="S/N ต่ำกว่า 3: ค่านี้ใกล้ระดับสัญญาณรบกวน ไม่นับเป็นเขื่อนที่ได้รับผลกระทบ">
+                          ใกล้สัญญาณรบกวน
+                        </small>
+                      </>
+                    )
                   ) : (
                     <span className="evt__pga">
                       <PgaBar pga={d.pga} level={d.level} />
@@ -525,7 +578,7 @@ function DamTable({
                     </span>
                   )}
                 </td>
-                <td>{chip(d.level)}</td>
+                <td>{chip(d.weakPga === null ? d.level : levelFor(d.weakPga))}</td>
                 <td className="r num">
                   {d.live}/{d.total}
                   {d.best && <small>{d.best}</small>}
@@ -573,6 +626,9 @@ function StationTable({
           </button>
         </div>
       </div>
+      {recs.length === 0 ? (
+        <p className="evd__empty">ไม่มีเครื่องวัดที่จับแรงสั่นของเหตุการณ์นี้ได้ชัด</p>
+      ) : (
       <table className="evt">
         <thead>
           <tr>
@@ -644,6 +700,7 @@ function StationTable({
           })}
         </tbody>
       </table>
+      )}
     </>
   );
 }
@@ -713,12 +770,18 @@ export function RecordSection({
   const filter = mini?.filter ?? ownFilter;
   const [win, setWin] = useState(-1);
 
-  const [off, setOff] = useState<Set<string>>(new Set());
+  const [offPick, setOff] = useState<Set<string>>(new Set());
   const groups = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of recs) m.set(groupOf(r), (m.get(groupOf(r)) ?? 0) + 1);
     return [...m];
   }, [recs]);
+  // only groups in the current scope count as switched off; if that would hide every one of them (the check box
+  // above can take the others away), all show
+  const off = useMemo(() => {
+    const s = new Set(groups.map(([g]) => g).filter((g) => offPick.has(g)));
+    return s.size === groups.length ? new Set<string>() : s;
+  }, [groups, offPick]);
   const rows = useMemo(() => recs.filter((r) => !off.has(groupOf(r))), [recs, off]);
   const live = useMemo(() => rows.filter((r) => r.axes), [rows]);
   const tEnd = live.length
@@ -727,8 +790,11 @@ export function RecordSection({
   // fitted to the nearest live stations (rows run near to far; those within 1.6× the nearest distance,
   // at least 60 km): a station hundreds of kilometres out would otherwise stretch the window and flatten
   // every near trace; its own ⤢ button fits the axis to it
-  const reach = live.length ? Math.max(60, live[0].distKm * 1.6) : 0;
-  const near = live.filter((r, i) => i === 0 || r.distKm <= reach).slice(0, 6);
+  // clear records lead the fit: a weak one is noise to its last sample and would stretch the window to the end
+  const clear = live.filter((r) => !r.weak);
+  const fitTo = clear.length ? clear : live;
+  const reach = fitTo.length ? Math.max(60, fitTo[0].distKm * 1.6) : 0;
+  const near = fitTo.filter((r, i) => i === 0 || r.distKm <= reach).slice(0, 6);
   const fitX0 = near.length ? Math.floor(Math.min(...near.map((r) => r.tp)) - 4) : -20;
   // the end of strong shaking on the shown axis: the last sample above 15% of the trace peak
   const shakeEnd = (r: StationRecord) => {
@@ -825,7 +891,7 @@ export function RecordSection({
     const ro = new ResizeObserver(() => setPlotW(el.clientWidth || 700));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [axis, filter, win, off.size]);
+  }, [axis, filter, win, off.size, recs]);
   // the S tag sits right of its line; when the PGA line falls where that tag would be, it moves to the
   // left side instead, and stays right when PGA comes just before S (user, 17 Dec 2026: "S ให้หลบซ้ายขวา
   // ไม่ให้เส้นทับ"). Near the right edge it starts on the left as before.
@@ -1182,7 +1248,7 @@ function Spectrum({ recs, weak, def }: { recs: StationRecord[]; weak: StationRec
     [recs, def],
   );
   const [view, setView] = useState<"sa" | "amp">("sa");
-  const cur = live[0];
+  const cur = live[0] ?? weak[0];
 
   // default amplification pair: crest against base in the most shaken dam that has both
   const pair = useMemo(() => {
@@ -1199,7 +1265,7 @@ function Spectrum({ recs, weak, def }: { recs: StationRecord[]; weak: StationRec
   const a = live.find((r) => r.ins.id === aId);
   const b = live.find((r) => r.ins.id === bId);
 
-  if (!cur) return <p className="evd__empty">ไม่มีเครื่องวัดที่มีข้อมูลของเหตุการณ์นี้</p>;
+  if (!cur) return <p className="evd__empty">ไม่มีเครื่องวัดที่จับแรงสั่นของเหตุการณ์นี้ได้ชัด</p>;
   return (
     <div className="spec">
       {SHOW_AMP && <div className="evd__sub">
@@ -1313,13 +1379,15 @@ const SC_FIRST = 6;
  */
 function SpecChart({ felt, weak, def }: { felt: StationRecord[]; weak: StationRecord[]; def: PgaDef }) {
   const [scale, setScale] = useState<"lin" | "log">("lin");
-  // the stations under S/N 3 wait behind a check box, listed after the clear ones, their lines dashed and
-  // unfilled (user, 21 Dec 2026: "เพิ่มเรื่องสถานีที่คลื่นสัญญาณอ่อนเข้าไปด้วย")
-  const [withWeak, setWithWeak] = useState(false);
+  // the stations under S/N 3 are listed after the clear ones, their lines dashed and unfilled (user, 21 Dec 2026:
+  // "เพิ่มเรื่องสถานีที่คลื่นสัญญาณอ่อนเข้าไปด้วย"); the detail's own check box takes them away, so `weak` comes empty then
   const weakSorted = useMemo(() => [...weak].sort((a, b) => pgaOf(b, def) - pgaOf(a, def)), [weak, def]);
-  const recs = useMemo(() => (withWeak ? [...felt, ...weakSorted] : felt), [withWeak, felt, weakSorted]);
-  const [hot, setHot] = useState<number | null>(null);
-  const [on, setOn] = useState<Set<string>>(() => new Set(recs.slice(0, SC_FIRST).map((r) => r.ins.id)));
+  const recs = useMemo(() => [...felt, ...weakSorted], [felt, weakSorted]);
+  const [hotAt, setHot] = useState<number | null>(null);
+  const hot = hotAt !== null && hotAt < recs.length ? hotAt : null;
+  // picks outlive the check box: only those in the current list count, and the rest return with their stations
+  const [picked, setOn] = useState<Set<string>>(() => new Set(recs.slice(0, SC_FIRST).map((r) => r.ins.id)));
+  const on = useMemo(() => new Set(recs.map((r) => r.ins.id).filter((id) => picked.has(id))), [recs, picked]);
   const svgRef = useRef<SVGSVGElement>(null);
   const gid = useId().replace(/:/g, "");
   const curves = useMemo(() => recs.map((r) => PERIODS.map((T) => sa(r, T, def))), [recs, def]);
@@ -1395,11 +1463,6 @@ function SpecChart({ felt, weak, def }: { felt: StationRecord[]; weak: StationRe
   const isFirst = on.size === firstSet.length && firstSet.every((id) => on.has(id));
   const isAll = on.size === recs.length;
   const isWeak = (k: number) => k >= felt.length;
-  const showWeak = (v: boolean) => {
-    setHot(null);
-    setWithWeak(v);
-    if (!v) setOn((s) => new Set([...s].filter((id) => !weak.some((w) => w.ins.id === id))));
-  };
   return (
     <figure className="sc">
       <figcaption className="sc__head">
@@ -1413,8 +1476,8 @@ function SpecChart({ felt, weak, def }: { felt: StationRecord[]; weak: StationRe
             </>
           ) : (
             <span className="sc__hint">
-              แสดง {shown.length} จาก {felt.length} สถานีที่ได้รับผลกระทบ
-              {withWeak && weak.length > 0 && ` และ ${weak.length} สถานีสัญญาณอ่อน`} · ชี้ที่เส้นหรือชื่อด้านล่างเพื่อดูค่า
+              แสดง {shown.length} จาก {recs.length} สถานี
+              {weak.length > 0 ? ` (ได้รับผลกระทบ ${felt.length} · สัญญาณอ่อน ${weak.length})` : "ที่ได้รับผลกระทบ"} · ชี้ที่เส้นหรือชื่อด้านล่างเพื่อดูค่า
             </span>
           )}
         </p>
@@ -1578,12 +1641,6 @@ function SpecChart({ felt, weak, def }: { felt: StationRecord[]; weak: StationRe
           </button>
         </div>
       </div>
-      {weak.length > 0 && (
-        <label className="evd__check sc__weakcheck">
-          <input type="checkbox" checked={withWeak} onChange={(e) => showWeak(e.target.checked)} />
-          รวมสถานีสัญญาณอ่อน {weak.length} สถานี (S/N ต่ำกว่า 3)
-        </label>
-      )}
       <ul className="sc__list">
         {recs.map((x, k) => {
           const vis = on.has(x.ins.id);
