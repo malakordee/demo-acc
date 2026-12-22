@@ -1869,8 +1869,9 @@ function Marquee({ text }: { text: string }) {
   );
 }
 
-/** Order of the event cards: biggest first (default), newest first, or shallowest first. */
+/** Order of the event cards: newest first (default; user, 22 Dec 2026), biggest first, or shallowest first. */
 type Order = "mag" | "time" | "depth";
+const DEFAULT_ORDER: Order = "time";
 const ORDER: Record<Order, { label: string; short: string; cmp(a: Quake, b: Quake): number }> = {
   mag: { label: "ขนาดใหญ่", short: "ขนาด", cmp: (a, b) => b.mag - a.mag || b.time - a.time },
   time: { label: "ล่าสุด", short: "เวลาล่าสุด", cmp: (a, b) => b.time - a.time },
@@ -1983,13 +1984,13 @@ function EventFilterBody(props: {
         <button
           type="button"
           className="qfilter__reset"
-          disabled={!filtered && (!order || order === "mag")}
+          disabled={!filtered && (!order || order === DEFAULT_ORDER)}
           onClick={() => {
             setRange(DEFAULT_RANGE);
             setDays(null);
             setCalOpen(false);
             setMinMag(0);
-            setOrder?.("mag");
+            setOrder?.(DEFAULT_ORDER);
           }}
         >
           ล้างตัวกรอง
@@ -2055,7 +2056,7 @@ function EventStack(props: {
     };
   }, [filterOpen]);
   const [detail, setDetail] = useState(false);
-  const [order, setOrder] = useState<Order>("mag");
+  const [order, setOrder] = useState<Order>(DEFAULT_ORDER);
   const selId = pickedId;
   const firstId = useRef(selId);
   useEffect(() => {
@@ -2116,7 +2117,7 @@ function EventStack(props: {
               setRange(DEFAULT_RANGE);
               setDays(null);
               setMinMag(0);
-              setOrder("mag");
+              setOrder(DEFAULT_ORDER);
               fbtnRef.current?.focus();
             }}
           >
@@ -2178,7 +2179,7 @@ function EventStack(props: {
                 setRange(DEFAULT_RANGE);
                 setDays(null);
                 setMinMag(0);
-                setOrder("mag");
+                setOrder(DEFAULT_ORDER);
               }}
             >
               ล้างตัวกรอง
