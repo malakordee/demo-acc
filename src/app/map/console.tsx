@@ -17,7 +17,6 @@ import {
   DAM_COUNT,
   FAULT_ZONES,
   DEMO_NOW,
-  NETWORK_STATION_COUNT,
   INSTRUMENTS,
   LEVEL_RULE,
   LEVEL_TEXT,
@@ -141,7 +140,7 @@ const TOGGLES: {
   hint: string;
 }[] = [
   // the count is what scripts/build-rid-dams.ts wrote: the MIS list less the dams already on the map
-  { key: "ridDams", label: "เขื่อนอื่นของกรมชลประทาน", hint: "1,358 แห่ง ไม่มีเครื่องวัด · RID MIS" },
+  { key: "ridDams", label: "เขื่อนอื่นของกรมชลประทาน", hint: "1,351 แห่ง ไม่มีเครื่องวัด · RID MIS" },
   { key: "faults", label: "รอยเลื่อนมีพลัง", hint: "16 กลุ่ม · กรมทรัพยากรธรณี 2562" },
   { key: "icold", label: "รัศมี ICOLD", hint: "รอบเหตุการณ์ที่เลือก" },
   {
@@ -870,7 +869,7 @@ function StatsBar({
         data-lv="all"
         aria-pressed={!solo}
         aria-label={`ทั้งหมด ${INSTRUMENTS.length} เครื่อง`}
-        title={`เครื่องวัดทั้งหมด ${INSTRUMENTS.length} เครื่อง · ${DAM_COUNT} เขื่อน · ${NETWORK_STATION_COUNT} สถานี · กดเพื่อแสดงทุกสถานะ`}
+        title={`เครื่องวัดทั้งหมด ${INSTRUMENTS.length} เครื่อง · ${DAM_COUNT} เขื่อน · กดเพื่อแสดงทุกสถานะ`}
         onClick={() => setHidden(() => new Set())}
       >
         <span className="hstats__lbl">ทั้งหมด</span>
@@ -1241,9 +1240,9 @@ function RidPin({ size }: { size?: number }) {
 /** The other RID dams by RID's own size class (project_size_name in MIS): size value, name, how many, pin px.
  *  The counts are what scripts/build-rid-dams.ts wrote. */
 const RID_SIZES = [
-  [3, "ใหญ่", 18, 28],
-  [2, "กลาง", 433, 23],
-  [1, "เล็ก", 907, 18],
+  [3, "ใหญ่", 9, 28],
+  [2, "กลาง", 434, 23],
+  [1, "เล็ก", 908, 18],
 ] as const;
 /** Size filter and key in one: each chip carries its pin as on the map and switches that size off and on. */
 function RidKey({ hidden, onToggle }: { hidden: number[]; onToggle(size: number): void }) {
@@ -2221,7 +2220,7 @@ function GaugeStack({
               <span className="gcard__body">
                 <strong>เครื่องวัดทั้งหมด</strong>
                 <small className="num">
-                  {DAM_COUNT} เขื่อน/อ่างเก็บน้ำ · {NETWORK_STATION_COUNT} สถานี
+                  {DAM_COUNT} เขื่อน/อ่างเก็บน้ำ
                 </small>
               </span>
               <span className="gcard__n">
@@ -2813,7 +2812,7 @@ function Matrix(props: {
       <div
         className="statuses"
         role="group"
-        aria-label="สถานะ 24 ชม. ของเขื่อนและสถานี กดเพื่อซ่อนหรือแสดง"
+        aria-label="สถานะ 24 ชม. ของเขื่อน กดเพื่อซ่อนหรือแสดง"
       >
         {LEVELS.map((l) => (
           <button
@@ -2839,7 +2838,7 @@ function Matrix(props: {
       <div className="matrix-scroll" ref={scroller}>
         <table className="matrix">
           <caption className="sr-only">
-            ค่าความเร่งสูงสุด (g) ที่เขื่อนและสถานีแต่ละแห่งได้รับจากเหตุการณ์แผ่นดินไหว
+            ค่าความเร่งสูงสุด (g) ที่เขื่อนแต่ละแห่งได้รับจากเหตุการณ์แผ่นดินไหว
             เรียงตามเหตุการณ์ที่เลือก
           </caption>
           <thead>
@@ -2888,9 +2887,7 @@ function Matrix(props: {
                     <span>
                       {s.name}
                       <small>
-                        {s.kind === "dam"
-                          ? `จ.${s.province}`
-                          : `${s.network} · จ.${s.province}`}
+                        จ.{s.province}
                       </small>
                     </span>
                   </button>
@@ -3076,7 +3073,6 @@ function SiteSearch({
       (x) =>
         x.name.includes(s) ||
         x.province.includes(s) ||
-        (x.network ?? "").includes(s) ||
         INSTRUMENTS.some(
           (i) => i.siteId === x.id && i.code.toLowerCase() === s.toLowerCase(),
         ),
@@ -3134,13 +3130,11 @@ function SiteSearch({
               onMouseDown={() => pick(s.id)}
               onMouseEnter={() => setActive(i)}
             >
-              <Icon name={s.kind === "dam" ? "dam" : "wave"} />
+              <Icon name="dam" />
               <span>
                 {s.name}
                 <small>
-                  {s.kind === "dam"
-                    ? `จ.${s.province}`
-                    : `${s.network} · จ.${s.province}`}
+                  จ.{s.province}
                 </small>
               </span>
             </li>
@@ -3416,12 +3410,12 @@ function SitePanel({
     <div className="spanel" aria-labelledby="spanel-title">
       <header className="tpanel__head">
         <span className="tpanel__icon" aria-hidden="true">
-          <Icon name={site.kind === "dam" ? "dam" : "wave"} />
+          <Icon name="dam" />
         </span>
         <div className="tpanel__ttl">
           <h2 id="spanel-title">{site.name}</h2>
           <p>
-            {site.kind === "dam" ? "เขื่อน / อ่างเก็บน้ำ" : `สถานีใน${site.network}`} ·
+            เขื่อน / อ่างเก็บน้ำขนาด{site.size} ·
             จ.{site.province}
           </p>
         </div>
@@ -3437,22 +3431,28 @@ function SitePanel({
       <button className="spanel__back" onClick={onBack}>
         <Icon name="back" /> กลับไปเหตุการณ์ขนาด {contextQuake.mag.toFixed(1)}
       </button>
-      <TCard title={site.kind === "dam" ? "ข้อมูลเขื่อน" : "ข้อมูลสถานี"}>
+      <TCard title="ข้อมูลเขื่อน">
         <div className={`spanel__state lv-${overall}`}>
           <span>สถานะรวม</span>
           <LevelChip level={overall} />
         </div>
       <dl className="facts">
-        {site.type && (
-          <div>
-            <dt>ประเภท</dt>
-            <dd>{site.type}</dd>
-          </div>
-        )}
         {site.heightM && (
           <div>
             <dt>ความสูงเขื่อน</dt>
             <dd className="num">{site.heightM} ม.</dd>
+          </div>
+        )}
+        {site.capacity != null && (
+          <div>
+            <dt>ความจุ</dt>
+            <dd className="num">{site.capacity.toLocaleString("th-TH")} ล้าน ลบ.ม.</dd>
+          </div>
+        )}
+        {site.year && (
+          <div>
+            <dt>สร้างเสร็จ</dt>
+            <dd className="num">พ.ศ. {site.year}</dd>
           </div>
         )}
         <div>
@@ -3772,30 +3772,23 @@ function SymbolKey() {
         </div>
         <AgeFade size={20} />
       </section>
+      {/* one pin for every dam (MIS does not tell a dam from a reservoir); its colour says whether it is measured */}
       <section className="skey__sec">
-        <h4>จุดตรวจวัด</h4>
-        {(
-          [
-            ["dam", "เขื่อน"],
-            ["reservoir", "อ่างเก็บน้ำ"],
-            ["sensor", "สถานีตรวจวัดแผ่นดินไหว"],
-          ] as [SymbolKind, string][]
-        ).map(([k, name]) => (
-          <div className="skey__row" key={k}>
-            <span className="skey__sw">
-              <MapSymbol kind={k} />
-            </span>
-            <b>{name}</b>
-          </div>
-        ))}
-      </section>
-      <section className="skey__sec">
-        <h4>เขื่อนที่ไม่มีเครื่องวัด</h4>
+        <h4>เขื่อน / อ่างเก็บน้ำ</h4>
+        <div className="skey__row">
+          <span className="skey__sw">
+            <MapSymbol kind="reservoir" />
+          </span>
+          <span className="skey__two">
+            <b>มีเครื่องวัด</b>
+            <span className="skey__dim">สีตามระดับผลกระทบ</span>
+          </span>
+        </div>
         <div className="skey__row">
           <span className="skey__sw">
             <RidPin />
           </span>
-          <b>เขื่อนอื่นของกรมชลประทาน</b>
+          <b>ไม่มีเครื่องวัด</b>
         </div>
       </section>
     </div>

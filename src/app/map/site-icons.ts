@@ -14,7 +14,7 @@ export type SiteClass = Exclude<SymbolKind, "quake">;
 export const SYMBOL_TEXT: Record<SymbolKind, string> = {
   quake: "จุดศูนย์กลางแผ่นดินไหว",
   dam: "เขื่อน",
-  reservoir: "อ่างเก็บน้ำ",
+  reservoir: "เขื่อน/อ่างเก็บน้ำ",
   sensor: "สถานีตรวจวัดแผ่นดินไหว",
 };
 
@@ -59,9 +59,10 @@ export function poleBucket(pga: number, level: Level): number {
   return 5;
 }
 
-export function siteClass(s: Site): SiteClass {
-  if (s.kind === "network") return "sensor";
-  return s.name.startsWith("อ่างเก็บน้ำ") ? "reservoir" : "dam";
+/** Every site wears the one pin (22 Dec 2026): RID MIS files all of them as "เขื่อน / อ่างเก็บน้ำ" and does not tell a
+ *  dam from a reservoir, and there are no network stations in the ACC set. */
+export function siteClass(_s: Site): SiteClass {
+  return "reservoir";
 }
 
 export interface SymbolColours {

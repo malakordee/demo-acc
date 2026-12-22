@@ -1801,7 +1801,7 @@ export function MapView(props: {
         }
         pinSite = "";
         const site = siteId ? SITE_BY_ID.get(siteId) : undefined;
-        if (!siteId || !site || site.kind === "network") return;
+        if (!siteId || !site) return;
         const el = buildFan(siteId);
         if (!el) return;
         el.classList.add("fan--pinned");
@@ -1862,7 +1862,7 @@ export function MapView(props: {
             const pr = f.properties as { siteId: string; cls: keyof typeof SYMBOL_TEXT; level: keyof typeof LEVEL_TEXT; pga: number; n: number; pole: number; src?: string };
             const site = SITE_BY_ID.get(pr.siteId);
             const val = pr.level === "offline" ? "ไม่มีข้อมูล" : `PGA สูงสุด ${fmtG(pr.pga)}`;
-            show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${SYMBOL_TEXT[pr.cls]} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], site?.kind === "network" ? "กดเพื่อดูรายละเอียดสถานี" : "กดเพื่อดูรายละเอียดเขื่อน", srcFor(pr.level, pr.src)), lid === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0));
+            show(`site:${pr.siteId}`, pointOf(f, e), tipCard(levelBadge(pr.level), site?.name ?? "", [`${SYMBOL_TEXT[pr.cls]}ขนาด${site?.size ?? ""} · ${pr.n} เครื่องวัด`, `<b class="mt__lvtx mt__lvtx--${pr.level}">${LEVEL_TEXT[pr.level]}</b> · ${val}`], "กดเพื่อดูรายละเอียดเขื่อน", srcFor(pr.level, pr.src)), lid === "sel-lift-sites" ? liftBox(pr.cls) : siteBox(pr.cls, Number(pr.pole) || 0));
             if (pr.cls !== "sensor" && pr.siteId !== pinSite) openFan(pr.siteId, pointOf(f, e));
           }
           return;

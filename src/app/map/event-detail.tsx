@@ -173,7 +173,7 @@ export function EventDetail({
 
   const allDams = useMemo<DamRow[]>(() => {
     if (!recs) return [];
-    return SITES.filter((s) => s.kind === "dam")
+    return SITES
       .map((s) => {
         const mine = recs.filter((r) => r.site.id === s.id);
         const live = mine.filter((r) => r.axes && !r.weak);
@@ -209,7 +209,7 @@ export function EventDetail({
       );
   }, [recs, def, q, R]);
   const dams = useMemo(() => allDams.filter((d) => d.affected), [allDams]);
-  const damsTotal = SITES.filter((s) => s.kind === "dam").length;
+  const damsTotal = SITES.length;
 
   const inRadius = dams.filter((d) => d.inRadius).length;
   const watch = dams.filter((d) => d.level === "watch").length;
@@ -736,10 +736,6 @@ const BUCKETS = 700;
 const MIN_SPAN = 4;
 const NICE = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
 
-function groupOf(r: StationRecord) {
-  return r.site.kind === "dam" ? "เขื่อน" : (r.site.network ?? "สถานีอื่น").replace("โครงข่าย", "");
-}
-
 /** The record section drawn small in the map's event brief (user, 21 Dec 2026: "คือเอารายละเอียดกราฟของที่ทั้งหมด
  *  อะมาแสดงที่หน้าแรก แค่ให้สเกลมันเล็กลง"): the brief's own axis and filter drive it, its first `rows` rows show,
  *  and the controls and key stay in the brief's head. Traces and marks are worked out exactly as here; the window
@@ -774,19 +770,7 @@ export function RecordSection({
   const filter = mini?.filter ?? ownFilter;
   const [win, setWin] = useState(-1);
 
-  const [offPick, setOff] = useState<Set<string>>(new Set());
-  const groups = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const r of recs) m.set(groupOf(r), (m.get(groupOf(r)) ?? 0) + 1);
-    return [...m];
-  }, [recs]);
-  // only groups in the current scope count as switched off; if that would hide every one of them (the check box
-  // above can take the others away), all show
-  const off = useMemo(() => {
-    const s = new Set(groups.map(([g]) => g).filter((g) => offPick.has(g)));
-    return s.size === groups.length ? new Set<string>() : s;
-  }, [groups, offPick]);
-  const rows = useMemo(() => recs.filter((r) => !off.has(groupOf(r))), [recs, off]);
+  const rows = recs;
   const live = useMemo(() => rows.filter((r) => r.axes), [rows]);
   const tEnd = live.length
     ? Math.max(...live.map((r) => r.t0 + r.axes![axis].length / r.hz))
@@ -890,7 +874,7 @@ export function RecordSection({
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
     // live.length: the section first paints before the records arrive, with no scrollbar yet
-  }, [axis, filter, win, off.size, live.length, timeNav]);
+  }, [axis, filter, win, live.length, timeNav]);
   // the traces' width in pixels, so a tag can tell whether a nearby mark would run through it
   const [plotW, setPlotW] = useState(700);
   useEffect(() => {
@@ -899,7 +883,7 @@ export function RecordSection({
     const ro = new ResizeObserver(() => setPlotW(el.clientWidth || 700));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [axis, filter, win, off.size, recs]);
+  }, [axis, filter, win, recs]);
   // the S tag sits right of its line; when the PGA line falls where that tag would be, it moves to the
   // left side instead, and stays right when PGA comes just before S (user, 17 Dec 2026: "S ให้หลบซ้ายขวา
   // ไม่ให้เส้นทับ"). Near the right edge it starts on the left as before.
@@ -1070,36 +1054,12 @@ export function RecordSection({
         <span className="rs__hint" aria-label="วิธีใช้กราฟ" role="img" title={timeNav ? "ซูมเวลาด้วยปุ่มด้านบน · เลื่อนด้วยแถบใต้กราฟ ปัดซ้ายขวาบนทัชแพด หรือ Shift + ล้อเมาส์ · เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง" : "เรียงจากใกล้ไปไกล แต่ละแถวปรับสเกลของตัวเอง"}>
           <Icon name="info" />
         </span>
-        <div className="rs__groups" role="group" aria-label="กลุ่มเครื่องวัด (เขื่อน หรือโครงข่าย)">
-          {groups.map(([g, n]) => {
-            // the last group still on stays on, so the chart never goes blank by a stray click
-            const lastOn = !off.has(g) && off.size === groups.length - 1;
-            return (
-              <button
-                key={g}
-                aria-pressed={!off.has(g)}
-                aria-disabled={lastOn || undefined}
-                title={lastOn ? "ต้องเปิดไว้อย่างน้อยหนึ่งกลุ่ม" : undefined}
-                onClick={() => {
-                  if (lastOn) return;
-                  const s = new Set(off);
-                  if (s.has(g)) s.delete(g);
-                  else s.add(g);
-                  setOff(s);
-                }}
-              >
-                {!off.has(g) && <Icon name="check" />}
-                {g} <span className="num">{n}</span>
-              </button>
-            );
-          })}
-        </div>
       </div>
       </>)}
       <div
         ref={rowsRef}
         className={`rs__rows${view ? " is-zoomed" : ""}`}
-        key={`${axis}|${filter}|${win}|${off.size}`}
+        key={`${axis}|${filter}|${win}`}
       >
         {(mini ? rows.slice(0, mini.rows) : rows).map((r, ri) => {
           const pts = traces.get(r.ins.id);

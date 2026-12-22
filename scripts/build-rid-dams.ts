@@ -1,7 +1,7 @@
 // Builds public/data/rid-dams.geojson, the map's "all RID dams" layer, from the kb page
 // "รายชื่อเขื่อนและอ่างเก็บน้ำทั้งหมด (RID MIS)" (https://kb.ma-la-kor.com/doc/rid-mis-RJRrxL8fYH) saved as Markdown:
 //   bun scripts/build-rid-dams.ts <page.md>
-// Dams that already stand on the map with instruments (DAMS in ewim-data.ts) are left out, so none shows twice.
+// Dams with an ACC instrument (DAMS in ewim-data.ts, MIS rows too) are left out, so none shows twice.
 import { readFileSync, writeFileSync } from "node:fs";
 import { SITES, distanceKm } from "../src/lib/ewim-data";
 
@@ -13,25 +13,11 @@ const table = readFileSync(src, "utf8").split("\n").filter((l) => l.startsWith("
 const head = cells(table[0]);
 const rows = table.slice(2).map((l) => Object.fromEntries(cells(l).map((c, i) => [head[i], c])));
 
-/** instrumented dams whose MIS row cannot be found by name and distance: id → [name, province] in MIS */
-const BY_HAND: Record<string, [string, string]> = {
-  "nam-chun": ["แม่จุน", "พะเยา"], // 0.16 km apart, another name
-  "huai-khian": ["ห้วยเคียน", "พะเยา"], // the demo's own position is ~80 km off
-};
-/** not in the MIS list at all */
-const NOT_IN_MIS = new Set(["huai-pa-rai", "pa-la-u"]);
-
 const taken = new Set<(typeof rows)[number]>();
-for (const site of SITES.filter((s) => s.kind === "dam")) {
-  if (NOT_IN_MIS.has(site.id)) continue;
-  const hand = BY_HAND[site.id];
-  const name = site.name.replace(/^(อ่างเก็บน้ำ|เขื่อน)/, "");
-  const hits = rows.filter((r) =>
-    hand
-      ? r.name === hand[0] && r.province_name_th === hand[1]
-      : (r.name.includes(name) || name.includes(r.name)) && distanceKm(site.lat, site.lng, +r.lat, +r.long) < 2,
-  );
-  if (hits.length !== 1) throw new Error(`${site.id}: ${hits.length} rows in MIS, expected 1`);
+for (const site of SITES) {
+  // name and province: many names repeat across the country
+  const hits = rows.filter((r) => `เขื่อน${r.name}` === site.name && r.province_name_th === site.province);
+  if (hits.length !== 1 || distanceKm(site.lat, site.lng, +hits[0].lat, +hits[0].long) > 0.1) throw new Error(`${site.name}: ${hits.length} rows in MIS`);
   taken.add(hits[0]);
 }
 

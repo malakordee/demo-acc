@@ -7847,30 +7847,6 @@ button.qcard:hover:not(.is-sel) {
 .evt--compact th {
   padding: 7px 10px;
 }
-.rs__groups button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid rgb(var(--rgb-ink) / 0.16);
-  border-radius: 8px;
-  background: #fff;
-  font: inherit;
-  font-size: 13px;
-  color: var(--c-ink-3);
-  cursor: pointer;
-}
-.rs__groups [aria-pressed="true"] {
-  border-color: transparent;
-  background: var(--c-blue-soft);
-  color: var(--c-blue);
-  font-weight: 600;
-}
-.rs__groups svg {
-  width: 13px;
-  height: 13px;
-}
 /* no clear record: a short headline, then the reason in one plain line */
 .rs__empty {
   display: grid;
@@ -7887,16 +7863,6 @@ button.qcard:hover:not(.is-sel) {
   font-size: 13px;
   line-height: 1.55;
   text-wrap: pretty;
-}
-/* the one group left on cannot be switched off */
-.rs__groups [aria-disabled="true"] {
-  cursor: not-allowed;
-}
-/* an off chip on the dark map: the panel's own tone, not a white tile */
-.console[data-theme="dark"] .rs__groups button:not([aria-pressed="true"]) {
-  border-color: var(--c-line);
-  background: var(--c-surface-2);
-  color: var(--c-ink-3);
 }
 .rs__k {
   display: inline-block;
@@ -9489,6 +9455,10 @@ button.qcard:hover:not(.is-sel) {
   background: var(--c-inset);
 }
 .console .spanel .facts > .facts__wide {
+  grid-column: 1 / -1;
+}
+/* an odd count of half-width facts leaves no hole before the wide one */
+.facts > div:nth-child(odd):has(+ .facts__wide) {
   grid-column: 1 / -1;
 }
 .console .spanel .facts dt {

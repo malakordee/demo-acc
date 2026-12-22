@@ -240,7 +240,7 @@ async function mapSvg(m: ReportModel, f: Facts, font: string): Promise<string> {
   // the key goes in whichever right-hand corner holds fewer dams (the scale bar and the north arrow keep the left)
   const lgW = 222;
   const lgH = 34 + 24 * (R > 0 ? 7 : 6) - 6;
-  const damsInView = SITES.filter((s) => s.kind === "dam" && inView(s.lng, s.lat, -6));
+  const damsInView = SITES.filter((s) => inView(s.lng, s.lat, -6));
   const inBox = (x0: number, y0: number) => damsInView.filter((s) => X(s.lng) > x0 - 120 && Y(s.lat) > y0 - 10 && Y(s.lat) < y0 + lgH + 10).length;
   const lgX = MAP_W - lgW - 14;
   const lgY = inBox(lgX, 14) < inBox(lgX, MAP_H - lgH - 14) ? 14 : MAP_H - lgH - 14;
