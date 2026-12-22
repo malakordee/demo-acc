@@ -105,29 +105,9 @@ export const W = 36;
 const BADGE = 32;
 const FOOT = 8; // room under the pole for the contact shadow
 
-/** A dam's instruments as dots round its upper right shoulder, one each, in the level's colour (user, 22 Dec 2026:
- *  "เปลี่ยนตัวเลขที่บอกจำนวนเครื่องวัดของแต่ละเขื่อนเป็นจุดกลมๆแทนดีกว่า"). Far enough out to clear the size grid. */
-function drawDots(g: CanvasRenderingContext2D, n: number, fill: string, ring: string) {
-  const ORBIT = 13.8, R = 3.7, STEP = 37;
-  for (let i = 0; i < n; i++) {
-    const a = ((-45 + (i - (n - 1) / 2) * STEP) * Math.PI) / 180;
-    g.save();
-    g.beginPath();
-    g.arc(16 + ORBIT * Math.cos(a), 11.6 + ORBIT * Math.sin(a), R, 0, Math.PI * 2);
-    g.shadowColor = "rgba(6, 16, 28, 0.5)";
-    g.shadowBlur = 2;
-    g.shadowOffsetY = 1;
-    g.lineWidth = 2.4;
-    g.strokeStyle = ring;
-    g.stroke();
-    g.shadowColor = "transparent";
-    g.fillStyle = fill;
-    g.fill();
-    g.restore();
-  }
-}
-/** A merged pin's number of instruments, more than dots can show: a disc (a pill from two digits, growing to the
- *  right) in the level's colour. */
+/** How many instruments a pin has, on a lone dam and on a merged pin alike: a disc (a pill from two digits, growing
+ *  to the right) in the level's colour (user, 22 Dec 2026: "กลมๆที่อยู่ที่สัญลักษณ์เขื่อน ลองเปลี่ยนเป็นตัวเลขให้ที"; it
+ *  replaced one dot per instrument, tried the same day). */
 const COUNT_R = 6.8;
 const COUNT_PAD = { side: 7, top: 6 };
 function drawCount(g: CanvasRenderingContext2D, cx: number, cy: number, label: string, fill: string, ring: string, ink: string) {
@@ -175,14 +155,14 @@ function draw(
   // the contact shadow on the ground; off for the picked badge, which rises off the map and would carry its
   // shadow up with it (user, 21 Dec 2026: "เงาของสัญลักษณ์ที่มันลอยขึ้นลงอยู่เอาออกด้วย")
   ground = true,
-  // how many instruments the dam has, on its pin (user, 22 Dec 2026: drawDots)
+  // how many instruments the dam has, on its pin (user, 22 Dec 2026: drawCount)
   count: number | null = null,
 ): ImageData {
   const px = 2;
   const neck = pole > 0 ? pole : 0;
   const H = BADGE + neck + FOOT;
   const c = document.createElement("canvas");
-  // a pin with dots needs room for them past the drop's shoulder: on both sides, so the point stays centred
+  // a pin with its number needs room for it past the drop's shoulder: on both sides, so the point stays centred
   const side = count === null ? 0 : COUNT_PAD.side, top = count === null ? 0 : COUNT_PAD.top;
   c.width = (W + side * 2) * px;
   c.height = (H + top) * px;
@@ -285,7 +265,8 @@ function draw(
     g.strokeStyle = glyphInk;
     g.stroke(glyph);
   }
-  if (count !== null) drawDots(g, count, fill, ring);
+  // where site-cluster-count stands on a merged pin
+  if (count !== null) drawCount(g, 30.5, 4.5, String(count), fill, ring, ink);
   g.restore();
   return g.getImageData(0, 0, c.width, c.height);
 }
@@ -366,7 +347,7 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
         // the risen copy of a picked badge: no pole, no contact shadow
         if (i === 0 && !map.hasImage(`${id}-lift`))
           map.addImage(`${id}-lift`, draw(kind, col[lv], col.ring, 0, lv === "watch" ? WATCH_INK : "#ffffff", false, false), { pixelRatio: 2 });
-        // a dam on its own: the same badge with its instruments as dots (id + "-n2")
+        // a dam on its own: the same badge with its number of instruments (id + "-n2")
         if (i === 0 && kind !== "sensor")
           for (let n = 1; n <= MAX_PER_DAM; n++)
             for (const lift of [false, true]) {
