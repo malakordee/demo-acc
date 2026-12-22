@@ -15001,7 +15001,7 @@ button.qcard:hover:not(.is-sel) {
   .console:has(#tool-panel) .ebrief,
   .console:not(:has(#tool-panel)) .ebrief {
     --eb-w2: max(560px, min(940px, calc(2 * var(--eb-half, 450px))));
-    left: max(var(--eb-lo), calc(var(--eb-axis, 50%) - var(--eb-w2) / 2));
+    left: max(var(--eb-lo), calc(var(--eb-at, var(--eb-axis, 50%)) - var(--eb-w2) / 2));
     width: var(--eb-w2);
   }
 }
@@ -16285,38 +16285,6 @@ button.qcard:hover:not(.is-sel) {
   color: var(--c-ink-2);
   font-size: 13.5px;
   font-weight: 700;
-}
-.console .skey__nums {
-  margin: 10px 0;
-  padding-top: 10px;
-  border-top: 1px solid var(--c-line-2);
-}
-.console .skey__nums p {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 0 0;
-  font-size: 14px;
-}
-.console .skey__n {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #1f6fc0;
-  color: #fff;
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 700;
-}
-.console .skey__n--ins {
-  background: var(--f-normal);
-  box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgb(0 0 0 / 0.4);
-  width: 20px;
-  height: 20px;
-  margin: 2px;
 }
 .console #skey-sizes {
   padding-top: 10px;

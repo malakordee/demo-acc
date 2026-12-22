@@ -400,7 +400,6 @@ const SHAKE_CELL = 8; // px per computed cell, about 6 km: the colour is smooth,
 const SHAKE_NEAR_KM = 60; // a dam's own circle: at this distance 37% of it is left over the colour around
 const SHAKE_WIDE_KM = 160; // the colour around: a loose mean of the dams about this near
 const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
-const BLANK_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const SHAKE_RGB = SHAKE_STOPS.map(([v, c]) => {
   const n = parseInt(c.slice(1), 16);
   return [Math.log10(v), (n >> 16) & 255, (n >> 8) & 255, n & 255] as const;
@@ -440,53 +439,70 @@ function shakeSurface(dams: { lng: number; lat: number; pga: number }[]) {
     };
   };
 }
-const shakeUrls = new Map<string, Promise<string>>(); // one image per event and choice of reading, kept: going back to an event is instant
-function shakeImage(q: Quake, from: HeatFrom): Promise<string> {
-  const key = `${q.id}:${from}`;
-  const had = shakeUrls.get(key);
+// rows are spaced in Web-Mercator y so the surface lines up exactly with the map
+const SHAKE_Y0 = mercY(SHAKE_BOX.n), SHAKE_Y1 = mercY(SHAKE_BOX.s);
+const SHAKE_H = Math.round((SHAKE_W * (SHAKE_Y0 - SHAKE_Y1)) / (((SHAKE_BOX.e - SHAKE_BOX.w) * Math.PI) / 180));
+const shakeX = (lng: number) => ((lng - SHAKE_BOX.w) / (SHAKE_BOX.e - SHAKE_BOX.w)) * SHAKE_W;
+const shakeY = (lat: number) => ((SHAKE_Y0 - mercY(lat)) / (SHAKE_Y0 - SHAKE_Y1)) * SHAKE_H;
+type ShakeField = { field: HTMLCanvasElement; from: [number, number] };
+const shakeFields = new Map<string, ShakeField>(); // one small colour field per event and choice of reading, kept
+/** The colours of one event, coarse, and the dam that shook most, where they start to spread from. */
+function shakeField(q: Quake, heatFrom: HeatFrom): ShakeField {
+  const key = `${q.id}:${heatFrom}`;
+  const had = shakeFields.get(key);
   if (had) return had;
-  const dams = heatDams(eventReadings(DAY, q), from).flatMap(({ siteId, pga }) => {
+  const dams = heatDams(eventReadings(DAY, q), heatFrom).flatMap(({ siteId, pga }) => {
     const s = SITE_BY_ID.get(siteId);
     return s ? [{ lng: s.lng, lat: s.lat, pga }] : [];
   });
   const at = shakeSurface(dams);
-  const { w, e, s, n } = SHAKE_BOX;
-  // rows are spaced in Web-Mercator y so the image lines up exactly with the map
-  const y0 = mercY(n), y1 = mercY(s);
-  const W = SHAKE_W;
-  const H = Math.round((W * (y0 - y1)) / (((e - w) * Math.PI) / 180));
   const field = document.createElement("canvas");
-  field.width = Math.ceil(W / SHAKE_CELL);
-  field.height = Math.ceil(H / SHAKE_CELL);
-  const fg = field.getContext("2d")!;
-  const img = fg.createImageData(field.width, field.height);
+  field.width = Math.ceil(SHAKE_W / SHAKE_CELL);
+  field.height = Math.ceil(SHAKE_H / SHAKE_CELL);
+  const g = field.getContext("2d")!;
+  const img = g.createImageData(field.width, field.height);
   for (let y = 0; y < field.height; y++) {
-    const row = at((Math.atan(Math.sinh(y0 - (((y + 0.5) * SHAKE_CELL) / H) * (y0 - y1))) * 180) / Math.PI);
+    const row = at((Math.atan(Math.sinh(SHAKE_Y0 - (((y + 0.5) * SHAKE_CELL) / SHAKE_H) * (SHAKE_Y0 - SHAKE_Y1))) * 180) / Math.PI);
     for (let x = 0; x < field.width; x++)
-      img.data.set(shakeRgba(row(w + (((x + 0.5) * SHAKE_CELL) / W) * (e - w))), (y * field.width + x) * 4);
+      img.data.set(shakeRgba(row(SHAKE_BOX.w + (((x + 0.5) * SHAKE_CELL) / SHAKE_W) * (SHAKE_BOX.e - SHAKE_BOX.w))), (y * field.width + x) * 4);
   }
-  fg.putImageData(img, 0, 0);
-  const out = document.createElement("canvas");
-  out.width = W;
-  out.height = H;
-  const g = out.getContext("2d")!;
-  const path = new Path2D();
-  for (const ring of THAI_RINGS) {
-    ring.forEach(([lng, lat], i) => {
-      const px = ((lng - w) / (e - w)) * W, py = ((y0 - mercY(lat)) / (y0 - y1)) * H;
-      if (i) path.lineTo(px, py);
-      else path.moveTo(px, py);
-    });
-    path.closePath();
+  g.putImageData(img, 0, 0);
+  const top = dams.reduce((a, b) => (b.pga > a.pga ? b : a));
+  const made: ShakeField = { field, from: [shakeX(top.lng), shakeY(top.lat)] };
+  shakeFields.set(key, made);
+  return made;
+}
+let thaiPath: Path2D | null = null;
+/** Draws the surface on the canvas the map shows, spread k (0–1) of the way over the country from the strongest dam. */
+function drawShake(canvas: HTMLCanvasElement, { field, from }: ShakeField, k: number) {
+  if (!thaiPath) {
+    thaiPath = new Path2D();
+    for (const ring of THAI_RINGS) {
+      ring.forEach(([lng, lat], i) => (i ? thaiPath!.lineTo(shakeX(lng), shakeY(lat)) : thaiPath!.moveTo(shakeX(lng), shakeY(lat))));
+      thaiPath.closePath();
+    }
   }
-  g.clip(path, "evenodd");
+  const g = canvas.getContext("2d")!;
+  g.clearRect(0, 0, SHAKE_W, SHAKE_H);
+  g.save();
+  g.clip(thaiPath, "evenodd");
   g.imageSmoothingQuality = "high";
   g.drawImage(field, 0, 0, field.width * SHAKE_CELL, field.height * SHAKE_CELL);
-  // encoded off the main thread, so picking an event never stalls the flight
-  const url = new Promise<string>((done) => out.toBlob((b) => done(b ? URL.createObjectURL(b) : BLANK_PNG)));
-  shakeUrls.set(key, url);
-  return url;
+  if (k < 1) {
+    // a soft front: solid up to 70% of its reach, gone at the edge
+    const far = Math.hypot(Math.max(from[0], SHAKE_W - from[0]), Math.max(from[1], SHAKE_H - from[1])) / 0.7;
+    const r = Math.max(1, far * k);
+    const front = g.createRadialGradient(from[0], from[1], 0, from[0], from[1], r);
+    front.addColorStop(0, "rgba(0,0,0,1)");
+    front.addColorStop(0.7, "rgba(0,0,0,1)");
+    front.addColorStop(1, "rgba(0,0,0,0)");
+    g.globalCompositeOperation = "destination-in";
+    g.fillStyle = front;
+    g.fillRect(0, 0, SHAKE_W, SHAKE_H);
+  }
+  g.restore();
 }
+const SHAKE_SPREAD_MS = 1100;
 const LEVEL_RANK: Record<Level, number> = { offline: 0, normal: 1, watch: 2, alarm: 3 };
 const TERRAIN_ZOOM = 8; // 3D terrain from here in
 const SITE_ZOOM = 10.5; // below this one symbol per site; above it the individual instruments
@@ -1170,7 +1186,11 @@ export function MapView(props: {
       map.addSource("columns", { type: "geojson", data: empty });
       map.addSource("icold", { type: "geojson", data: empty });
 
-      map.addSource("shake", { type: "image", url: BLANK_PNG, coordinates: SHAKE_CORNERS });
+      // a canvas, not an image file: encoding and decoding a PNG held the colours back 1.3–3 s (measured 22 Dec 2026)
+      const shakeCanvas = document.createElement("canvas");
+      shakeCanvas.width = SHAKE_W;
+      shakeCanvas.height = SHAKE_H;
+      map.addSource("shake", { type: "canvas", canvas: shakeCanvas, animate: false, coordinates: SHAKE_CORNERS } as never);
       map.addLayer(
         {
           id: "shake",
@@ -2278,24 +2298,41 @@ export function MapView(props: {
     return () => markers.forEach((m) => m.remove());
   }, [ready, selectedQuake, showAllQuakes, quakes]);
 
-  // shaking surface of the selected event
+  // shaking surface of the selected event. It starts on the press and spreads over the country from the dam that shook
+  // most (user, 22 Dec 2026: "ให้กดแล้วแสดงเลยได้ไหม หรือไม่ก็ค่อยๆแผ่ออกมาเต็มประเทศก็ได้"); a change of reading on
+  // the same event, or reduced motion, shows it whole at once
   const shakeOn = layers.heat === "shake";
+  const shakeShown = useRef<string | null>(null);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
     if (!shakeOn || !selectedQuake) {
       map.setLayoutProperty("shake", "visibility", "none");
+      shakeShown.current = null;
       return;
     }
-    let live = true;
-    shakeImage(selectedQuake, layers.heatFrom).then((url) => {
-      if (!live || mapRef.current !== map) return;
-      (map.getSource("shake") as unknown as { updateImage(o: { url: string; coordinates: Corners }): void }).updateImage({ url, coordinates: SHAKE_CORNERS });
-      map.setLayoutProperty("shake", "visibility", "visible");
-    });
-    return () => {
-      live = false;
+    const src = map.getSource("shake") as unknown as { getCanvas(): HTMLCanvasElement; play(): void; pause(): void };
+    const canvas = src.getCanvas();
+    const surface = shakeField(selectedQuake, layers.heatFrom);
+    const spread = shakeShown.current !== selectedQuake.id && !reducedMotion;
+    shakeShown.current = selectedQuake.id;
+    let raf = 0;
+    let t0 = 0;
+    drawShake(canvas, surface, spread ? 0 : 1);
+    map.setLayoutProperty("shake", "visibility", "visible");
+    src.play();
+    const step = (t: number) => {
+      t0 ||= t;
+      const p = spread ? Math.min(1, (t - t0) / SHAKE_SPREAD_MS) : 1;
+      if (spread) drawShake(canvas, surface, 1 - (1 - p) ** 2);
+      if (p < 1) raf = requestAnimationFrame(step);
+      // the whole surface is on the map: stop copying the canvas every frame
+      else map.once("render", () => src.pause());
+      map.triggerRepaint();
     };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, shakeOn, selectedQuake, layers.heatFrom]);
 
   // the picked dam's instruments, fanned out under it; rebuilt in place when the readings or theme change

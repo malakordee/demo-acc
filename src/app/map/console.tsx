@@ -402,6 +402,7 @@ export function Console() {
         host.style.removeProperty("--hub-dx");
         host.style.removeProperty("--eb-axis");
         host.style.removeProperty("--eb-half");
+        host.style.removeProperty("--eb-at");
         host.style.removeProperty("--eb-fl");
         host.style.removeProperty("--eb-fw");
         host.removeAttribute("data-filter-clash");
@@ -413,6 +414,7 @@ export function Console() {
       // between the event column and the pane, or the map controls, allows on both sides of it
       const colR = col.offsetLeft + col.offsetWidth;
       const ctl = host.querySelector<HTMLElement>(".mapctl");
+      const key = Number(host.dataset.symkey) || Infinity;
       const right = pane
         ? pane.offsetLeft
         : ctl
@@ -432,7 +434,19 @@ export function Console() {
       host.style.setProperty("--eb-axis", `${at}px`);
       // how far the brief may reach either side of that line and keep 20px clear of the column and of the
       // pane or controls; CSS caps it at 940px wide
-      host.style.setProperty("--eb-half", `${Math.max(0, Math.round(Math.min(at - colR, right - at) - 20))}px`);
+      let mid = at;
+      let reach = Math.min(at - colR, right - at) - 20;
+      // with a tool pane or the symbol key open on the right it moves a little left, off the shared line, so it and
+      // its ✕ (which overhangs the corner) stand clear (user, 22 Dec 2026: "เปิดเมนูทางขวาไปด้วย ให้ขยับกล่องไปทางซ้าย
+      // อีกนิดนึง"); it goes back when that closes
+      if (pane || key < Infinity) {
+        const from = colR + 20;
+        const to = Math.min(right, key) - 36;
+        reach = Math.min(470, (to - from) / 2);
+        mid = to - reach;
+      }
+      host.style.setProperty("--eb-at", `${Math.round(mid)}px`);
+      host.style.setProperty("--eb-half", `${Math.max(0, Math.round(reach))}px`);
       // where the brief goes while the event list's filter is open (user, 22 Dec 2026: "เวลาเปิดกดฟิลเตอร์ข้างบน
       // ... ให้กล่องรายละเอียดอันนี้หลบไปทางขวา"): 20px clear of the popover, up to the map controls. It may run in
       // under the right-hand pane, which then ends above it ("ถ้ามีเมนูขวาเปิดอยู่ก็ให้หลบย่อขึ้นไปข้างบน").
@@ -452,7 +466,11 @@ export function Console() {
     sync();
     const ro = new ResizeObserver(sync);
     ro.observe(host);
-    return () => ro.disconnect();
+    window.addEventListener("ewim:symkey", sync);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("ewim:symkey", sync);
+    };
   }, [vw, tool, left, siteId, evOpen, briefOpen]);
   // the brief reports its real height, so a selected event is framed in the middle of the map that is
   // left between the navbar and the brief (user, 15 Dec 2026: the epicentre sat too low)
@@ -3835,18 +3853,6 @@ function SymbolKey() {
           </span>
           <b>ไม่มีเครื่องวัด</b>
         </div>
-        {/* what a number on the map counts (user, 22 Dec 2026, asked what "ยอดรวมเมื่อหมุดรวมกัน" meant) */}
-        <div className="skey__nums">
-          <h5>ตัวเลขตอนซูมออก</h5>
-          <p>
-            <i className="skey__n skey__n--ins num" aria-hidden="true">4</i>
-            เครื่องวัดรวมของเขื่อนที่อยู่ใกล้กัน
-          </p>
-          <p>
-            <i className="skey__n num" aria-hidden="true">12</i>
-            จำนวนเขื่อนที่ไม่มีเครื่องวัด
-          </p>
-        </div>
         {/* says what ใหญ่ กลาง เล็ก are (user, 22 Dec 2026: "เขียนบอกดีๆด้วยว่าขนาดของเขื่อนหรือว่าอะไร") */}
         <h5 id="skey-sizes">ขนาดเขื่อน / อ่างเก็บน้ำ ดูจากช่องบนหมุด</h5>
         <ul className="skey__sizes" aria-labelledby="skey-sizes">
@@ -3860,6 +3866,14 @@ function SymbolKey() {
       </section>
     </div>
   );
+}
+/** tells the console's layout where the open symbol key starts, so the event brief ends beside it */
+function tellSymkey(h: HTMLElement, left: number | null) {
+  const v = left === null ? "" : String(Math.round(left));
+  if ((h.dataset.symkey ?? "") === v) return;
+  if (v) h.dataset.symkey = v;
+  else delete h.dataset.symkey;
+  window.dispatchEvent(new Event("ewim:symkey"));
 }
 function SymbolDock() {
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -3888,10 +3902,29 @@ function SymbolDock() {
     // beside the button alone, the larger key (21 Dec 2026) would run past the foot of a short screen
     // from the button's top, so there it stands on the controls' foot instead
     const ctl = btn.closest<HTMLElement>(".mapctl")?.getBoundingClientRect();
-    // it stays out while events are picked, so with an event brief up it stands above it, beside the pane or
-    // the tool rail, and scrolls when that is short: it never covers the brief's records or its ✕
+    // the key is as tall as its content (user, 22 Dec 2026, asked why it had got shorter). It stays out while events
+    // are picked, so with an event brief up the brief ends beside it (--symkey-l, read by the console's own layout).
+    // Only where that would leave the brief under 600px, or a pane takes the side, does the key stand above the
+    // brief and scroll
     const brief = h.querySelector<HTMLElement>(".ebrief");
     const tools = h.querySelector(".rail-tools")?.getBoundingClientRect();
+    const card = cardRef.current;
+    const W = card?.offsetWidth ?? 290;
+    const H = card ? card.offsetHeight + (card.querySelector(".symdock__body")!.scrollHeight - card.querySelector(".symdock__body")!.clientHeight) : 575;
+    if (tools && ctl && !pane && box.width > 760) {
+      // clear of the tool rail when it reaches up to it
+      const x = ctl.bottom - H < tools.bottom + 12 ? Math.min(edge, tools.left - 16) : edge;
+      const l = x - W - box.left;
+      const col = h.querySelector<HTMLElement>(".lcol");
+      const room = l - 36 - ((col?.offsetLeft ?? 0) + (col?.offsetWidth ?? 0) + 20);
+      if (!brief || room >= 600) {
+        tellSymkey(h, l);
+        const foot = Math.max(16, box.bottom - ctl.bottom);
+        setAt({ right: box.right - x, bottom: foot, maxHeight: box.height - foot - 96 });
+        return;
+      }
+    }
+    tellSymkey(h, null);
     if (brief && tools && box.width > 760) {
       const y = tools.top - box.top;
       const x = Math.min(tools.left, pane?.left ?? Infinity) - 16;
@@ -3936,7 +3969,8 @@ function SymbolDock() {
 
   // the right-hand pane opening or closing (or the window resizing) while the key is out moves it along
   useEffect(() => {
-    if (mode === "hidden" || !host) return;
+    if (!host) return;
+    if (mode === "hidden") return tellSymkey(host, null);
     // the brief grows once its records are in, so its size is watched too
     const ro = new ResizeObserver(() => place());
     const again = () => {
