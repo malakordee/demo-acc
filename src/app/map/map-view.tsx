@@ -23,6 +23,8 @@ export interface LayerState {
   terrain: boolean;
   globe: boolean;
   focus: boolean;
+  /** every other RID dam and reservoir (RID MIS), the ones with no instrument in this system */
+  ridDams: boolean;
 }
 export interface MapApi {
   zoomIn(): void;
@@ -149,6 +151,16 @@ const clusterIcon = (theme: Theme) =>
     ["match", ["%", ["get", "worst"], 10], 0, "dam", 1, "reservoir", "sensor"], "-",
     ["match", ["floor", ["/", ["get", "worst"], 10]], 3, "alarm", 2, "watch", 1, "normal", "offline"], "-0"] as unknown as string;
 const COUNT_MAX = 30;
+/** The other RID dams (user, 22 Dec 2026): context, not readings. Plain water-blue dots, no badge and no status
+ *  colour, so a dam without an instrument never looks measured. Merged into numbered discs zoomed out. */
+const RID_LAYERS = ["rid-cluster", "rid-cluster-count", "rid-dot"] as const;
+const RID_COLOUR: Record<Theme, { fill: string; ring: string; text: string }> = {
+  light: { fill: "#1d5fa8", ring: "#ffffff", text: "#ffffff" },
+  dark: { fill: "#7fb0e8", ring: "#0e151d", text: "#0e151d" },
+};
+/** dot radius by RID size class: เล็ก 1, กลาง 2, ใหญ่ 3 */
+const RID_SIZE_TEXT: Record<number, string> = { 1: "ขนาดเล็ก", 2: "ขนาดกลาง", 3: "ขนาดใหญ่" };
+type RidDam = { name: string; size: number; province: string; district?: string; year?: number; height?: number; cap?: number; twin?: string };
 /** the merged badge's number: the sites it holds, or with statuses filtered the instruments, as the status bar counts */
 const clusterCount = (filtered: boolean) =>
   ["concat", "cnt-", ["to-string", ["min", filtered ? ["get", "nsum"] : ["get", "point_count"], COUNT_MAX]]] as unknown as string;
@@ -1339,6 +1351,33 @@ export function MapView(props: {
         },
         "quake-dot",
       );
+      // the other RID dams lie under every reading and event, and under the status-focus dim. The source is
+      // empty until the layer is first switched on (350 kB)
+      map.addSource("rid-dams", { type: "geojson", data: empty, cluster: true, clusterRadius: 30, clusterMaxZoom: 8 });
+      map.addLayer({
+        id: "rid-cluster",
+        type: "circle",
+        source: "rid-dams",
+        filter: ["has", "point_count"],
+        layout: { visibility: "none" },
+        paint: { "circle-radius": ["interpolate", ["linear"], ["get", "point_count"], 2, 8, 20, 11, 100, 15], "circle-opacity": 0.82, "circle-stroke-width": 1, "circle-stroke-opacity": 0.8 },
+      }, "focus-dim");
+      map.addLayer({
+        id: "rid-cluster-count",
+        type: "symbol",
+        source: "rid-dams",
+        filter: ["has", "point_count"],
+        layout: { visibility: "none", "text-field": ["to-string", ["get", "point_count"]], "text-size": 12, "text-allow-overlap": true, "text-ignore-placement": true },
+        paint: { "text-halo-width": 0.5 },
+      }, "focus-dim");
+      map.addLayer({
+        id: "rid-dot",
+        type: "circle",
+        source: "rid-dams",
+        filter: NOT_CLUSTER as never,
+        layout: { visibility: "none", "circle-sort-key": ["get", "size"] },
+        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, ["match", ["get", "size"], 3, 4.5, 2, 3.4, 2.4], 10, ["match", ["get", "size"], 3, 8, 2, 6, 4.5]], "circle-stroke-width": 1.2 },
+      }, "focus-dim");
       map.moveLayer("focus-readings-0", "ins-dot");
       map.moveLayer("focus-readings-1", "ins-dot");
       for (const id of SITE_ICON_LAYERS) map.addLayer({
@@ -1562,7 +1601,7 @@ export function MapView(props: {
       };
       const pointOf = (f: { geometry: GeoJSON.Geometry }, e: MapLayerMouseEvent | { lngLat: { lng: number; lat: number } }) =>
         f.geometry.type === "Point" ? (f.geometry.coordinates as [number, number]) : e.lngLat;
-      const HOVER = ["sel-lift-sites", "sel-lift-readings", "ins-dot", ...SITE_ICON_LAYERS, "site-cluster", "quake-mark", "quake-dot"];
+      const HOVER = ["sel-lift-sites", "sel-lift-readings", "ins-dot", ...SITE_ICON_LAYERS, "site-cluster", "quake-mark", "quake-dot", "rid-dot", "rid-cluster"];
       // hover work runs at most once per frame on the latest pointer position: the mouse fires far more
       // often than the screen redraws, and each pass queries the rendered symbols (it made the pointer stutter)
       let hoverEv: MapLayerMouseEvent | null = null;
@@ -1767,7 +1806,7 @@ export function MapView(props: {
         // left that badge with no tooltip (user, 14 Dec 2026)
         const onBadge = (g: MapGeoJSONFeature) => {
           const id = g.layer.id;
-          if (g.geometry.type !== "Point" || id === "ins-dot" || id === "quake-dot" || id === "sel-lift-readings") return true;
+          if (g.geometry.type !== "Point" || id === "ins-dot" || id === "quake-dot" || id === "sel-lift-readings" || id === "rid-dot" || id === "rid-cluster") return true;
           const c = map.project(g.geometry.coordinates as [number, number]);
           const dx = e.point.x - c.x;
           const dy = e.point.y - c.y;
@@ -1788,6 +1827,15 @@ export function MapView(props: {
           } else if (lid === "quake-mark" || lid === "quake-dot") {
             const pr = f.properties as { id: string; mag: number; place: string; depth: number; time: number };
             show(`q:${pr.id}`, pointOf(f, e), tipCard(magBadge(pr.mag), pr.place, [`${thaiDateTime(pr.time)}`, `ลึก ${pr.depth} กม.`], "กดเพื่อดูเหตุการณ์นี้"), lid === "quake-mark" ? quakeBox() : dotBox(8));
+          } else if (lid === "rid-dot") {
+            const pr = f.properties as RidDam;
+            const at = `${pr.district ? `อ.${pr.district} ` : ""}จ.${pr.province}`;
+            const facts = [pr.height != null && `สูง ${pr.height} ม.`, pr.cap != null && `ความจุ ${pr.cap.toLocaleString("th-TH", { maximumFractionDigits: 3 })} ล้าน ลบ.ม.`].filter(Boolean).join(" · ");
+            const r = zi([[5, pr.size === 3 ? 4.5 : pr.size === 2 ? 3.4 : 2.4], [10, pr.size === 3 ? 8 : pr.size === 2 ? 6 : 4.5]]);
+            show(`rid:${f.id ?? ""}${pr.name}:${pointOf(f, e)}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, pr.twin ? `${pr.name} / ${pr.twin}` : pr.name, [`เขื่อน/อ่างเก็บน้ำ${RID_SIZE_TEXT[pr.size]}`, at, ...(pr.twin || !facts ? [] : [facts]), ...(pr.twin || pr.year == null ? [] : [`สร้างเสร็จ พ.ศ. ${pr.year}`]), "ไม่มีเครื่องวัดในระบบนี้"]), dotBox(r + 1.2));
+          } else if (lid === "rid-cluster") {
+            const pr = f.properties as { cluster_id: number; point_count: number };
+            show(`ridc:${pr.cluster_id}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, `เขื่อน/อ่างเก็บน้ำ ${pr.point_count} แห่ง`, ["ไม่มีเครื่องวัดในระบบนี้"], "กดหรือซูมเข้าเพื่อดูแยกทีละแห่ง"), dotBox(16));
           } else if (lid === "site-cluster") {
             const pr = f.properties as { point_count: number; nsum: number; worst: number };
             const cls = CLASS_BY_INDEX[pr.worst % 10] ?? "dam";
@@ -1856,6 +1904,14 @@ export function MapView(props: {
         const id = Number((f.properties as { cluster_id: number }).cluster_id);
         const z = await (map.getSource("sites-c") as GeoJSONSource).getClusterExpansionZoom(id);
         map.easeTo({ center: f.geometry.coordinates as [number, number], zoom: Math.min(z + 0.2, SITE_ZOOM - 0.1), duration: latest.current.reducedMotion ? 0 : 700 });
+      });
+      map.on("click", "rid-cluster", async (e) => {
+        const f = e.features?.[0];
+        // a badge or an event lying over the disc takes the press
+        const top = map.queryRenderedFeatures(e.point, { layers: HOVER.filter((l) => map.getLayer(l)) })[0];
+        if (!f || f.geometry.type !== "Point" || top?.layer.id !== "rid-cluster") return;
+        const z = await (map.getSource("rid-dams") as GeoJSONSource).getClusterExpansionZoom(Number((f.properties as { cluster_id: number }).cluster_id));
+        map.easeTo({ center: f.geometry.coordinates as [number, number], zoom: z + 0.2, duration: latest.current.reducedMotion ? 0 : 700 });
       });
       for (const id of SITE_ICON_LAYERS) map.on("click", id, (e) => {
         const f = e.features?.[0];
@@ -2062,6 +2118,26 @@ export function MapView(props: {
     terrainSync.current();
     map.setProjection({ type: layers.globe ? "globe" : "mercator" });
   }, [ready, layers]);
+
+  // the other RID dams: fetched once, on the first switch-on
+  const ridLoaded = useRef(false);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    if (layers.ridDams && !ridLoaded.current) {
+      ridLoaded.current = true;
+      (map.getSource("rid-dams") as GeoJSONSource).setData(asset("/data/rid-dams.geojson"));
+    }
+    for (const id of RID_LAYERS) map.setLayoutProperty(id, "visibility", layers.ridDams ? "visible" : "none");
+    const c = RID_COLOUR[theme];
+    for (const id of ["rid-cluster", "rid-dot"]) {
+      map.setPaintProperty(id, "circle-color", c.fill);
+      map.setPaintProperty(id, "circle-stroke-color", c.ring);
+    }
+    map.setPaintProperty("rid-cluster-count", "text-color", c.text);
+    // a hair of the same colour round the digits: the map font has one light weight
+    map.setPaintProperty("rid-cluster-count", "text-halo-color", c.text);
+  }, [ready, layers.ridDams, theme]);
 
   // data
   useEffect(() => {

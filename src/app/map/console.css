@@ -16144,3 +16144,52 @@ button.qcard:hover:not(.is-sel) {
 .console .evd .evt:not(:has(.evt__name--code)) .evt__track {
   width: 40px;
 }
+
+/* ================================================================
+   The other RID dams (user, 22 Dec 2026): plain blue dots, their key and their tip
+   ================================================================ */
+.console .rid-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 10px 0 0;
+  padding: 0 2px;
+  list-style: none;
+  color: var(--c-ink-2);
+  font-size: 13px;
+}
+.console .rid-key li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.console .rid-key i {
+  flex: none;
+  border-radius: 50%;
+  background: var(--rid, #1d5fa8);
+}
+.console .rid-key__n {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: #fff;
+  font-size: 11.5px;
+  font-style: normal;
+}
+.console[data-theme="dark"] {
+  --rid: #7fb0e8;
+}
+.console[data-theme="dark"] .rid-key__n {
+  color: #0e151d;
+}
+.mt__rid {
+  flex: none;
+  align-self: flex-start;
+  width: 12px;
+  height: 12px;
+  margin: 3px 2px 0;
+  border-radius: 50%;
+  background: var(--rid, #1d5fa8);
+}

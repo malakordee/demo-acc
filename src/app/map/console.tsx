@@ -142,6 +142,8 @@ const TOGGLES: {
 }[] = [
   { key: "faults", label: "รอยเลื่อนมีพลัง", hint: "16 กลุ่ม · กรมทรัพยากรธรณี 2562" },
   { key: "icold", label: "รัศมี ICOLD", hint: "รอบเหตุการณ์ที่เลือก" },
+  // the count is what scripts/build-rid-dams.ts wrote: the MIS list less the dams already on the map
+  { key: "ridDams", label: "เขื่อนอื่นของกรมชลประทาน", hint: "1,358 แห่ง ไม่มีเครื่องวัด · RID MIS" },
   {
     key: "focus",
     label: "เงานอกพื้นที่ติดตาม",
@@ -171,6 +173,7 @@ export function Console() {
     terrain: true,
     globe: true,
     focus: true,
+    ridDams: false,
   });
   // the tool panel starts closed: the criteria panel no longer opens on first load (user, 21 Dec 2026)
   const [tool, setTool] = useState<ToolId | null>(null);
@@ -1093,6 +1096,7 @@ function ToolPanel(props: {
                       setLayers((l) => ({ ...l, [t.key]: !l[t.key] }))
                     }
                   />
+                  {t.key === "ridDams" && layers.ridDams && <RidKey />}
                   {t.key === "faults" && layers.faults && (
                     <FaultKey
                       hidden={layers.faultsHidden}
@@ -1210,6 +1214,24 @@ function MapSymbol({ kind }: { kind: SymbolKind }) {
       <path d={SHAPE[kind]} />
       <path d={GLYPH[kind]} className="sym__glyph" />
     </svg>
+  );
+}
+
+/** The other RID dams' dots by size class, and the numbered disc that merges them zoomed out. */
+function RidKey() {
+  return (
+    <ul className="rid-key" aria-label="สัญลักษณ์เขื่อนอื่นของกรมชลประทาน">
+      {([["ใหญ่", 16], ["กลาง", 12], ["เล็ก", 9]] as const).map(([t, d]) => (
+        <li key={t}>
+          <i aria-hidden="true" style={{ width: d, height: d }} />
+          {t}
+        </li>
+      ))}
+      <li>
+        <i className="rid-key__n num" aria-hidden="true">12</i>
+        หลายแห่งใกล้กัน
+      </li>
+    </ul>
   );
 }
 
