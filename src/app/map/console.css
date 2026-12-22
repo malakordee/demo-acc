@@ -16463,14 +16463,17 @@ button.qcard:hover:not(.is-sel) {
 .console .insl {
   width: min(1080px, calc(100vw - 48px));
   max-width: none;
-  height: min(820px, calc(100dvh - 48px));
+  height: min(860px, calc(100dvh - 48px));
   max-height: none;
   margin: auto;
   padding: 0;
   overflow: hidden;
   border: 0;
   border-radius: 16px;
-  background: var(--c-surface);
+  /* the ground and cards of the symbol key (user, 22 Dec 2026: "ใส่การ์ดแยกเลย์เอาต์เพิ่มตามธีมระบบ"): the pane's
+     blue-grey under a card for the filters and one for the table. Dark: console-dark.css */
+  --insl-card: var(--c-surface);
+  background: rgb(226 234 243);
   box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.5);
   color: var(--c-ink);
 }
@@ -16492,7 +16495,30 @@ button.qcard:hover:not(.is-sel) {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 24px 12px;
+  padding: 14px 16px 12px;
+}
+.console .insl__card {
+  margin: 0 16px;
+  border: 1px solid #e3e8ee;
+  border-radius: 14px;
+  background: var(--insl-card);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.05);
+}
+/* over the table's card, which an open menu reaches down onto */
+.console .insl__card--filters {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  padding: 14px 16px 4px;
+}
+/* clips the rows and the scrollbar to its round corners */
+.console .insl__card--table {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 12px;
+  overflow: hidden;
 }
 /* one row of equal boxes from the title's edge to the close button's; a field added later takes one more column */
 .console .insl__filters {
@@ -16502,7 +16528,6 @@ button.qcard:hover:not(.is-sel) {
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   gap: 10px;
-  padding: 0 24px;
 }
 .console .insl__search {
   position: relative;
@@ -16572,7 +16597,6 @@ button.qcard:hover:not(.is-sel) {
   align-items: center;
   gap: 4px 12px;
   min-height: 40px;
-  padding: 4px 24px 0;
   color: var(--c-ink-2);
   font-size: 14px;
 }
@@ -16746,7 +16770,7 @@ button.qcard:hover:not(.is-sel) {
   z-index: 1;
   padding: 4px 12px;
   border-bottom: 1.5px solid rgb(var(--rgb-blue) / 0.22);
-  background: var(--c-surface);
+  background: var(--insl-card);
   color: var(--c-ink-3);
   font-size: 13px;
   font-weight: 600;
@@ -16754,15 +16778,15 @@ button.qcard:hover:not(.is-sel) {
   white-space: nowrap;
 }
 .console .insl__tbl td {
-  padding: 11px 12px;
+  padding: 10px 12px;
   border-bottom: 1px solid rgb(var(--rgb-ink) / 0.07);
   color: var(--c-ink-2);
 }
 .console .insl__tbl :is(th, td):first-child {
-  padding-left: 24px;
+  padding-left: 16px;
 }
 .console .insl__tbl :is(th, td):last-child {
-  padding-right: 24px;
+  padding-right: 16px;
 }
 .console .insl__tbl .r {
   text-align: right;
@@ -16807,9 +16831,8 @@ button.qcard:hover:not(.is-sel) {
 .console .insl__foot {
   flex: none;
   margin: 0;
-  padding: 10px 24px;
-  border-top: 1px solid var(--c-line);
-  color: var(--c-ink-3);
+  padding: 10px 16px;
+  color: var(--c-ink-2);
   font-size: 13px;
 }
 /* narrower than the seven columns: the office goes first */
@@ -16828,14 +16851,23 @@ button.qcard:hover:not(.is-sel) {
     border-radius: 16px 16px 0 0;
   }
   .console .insl__head {
-    padding: 12px 16px 10px;
+    padding: 10px 12px;
+  }
+  /* thin margins, so card in sheet costs the rows little width */
+  .console .insl__card {
+    margin: 0 8px;
+  }
+  .console .insl__card--filters {
+    padding: 10px 10px 0;
+  }
+  .console .insl__card--table {
+    margin-top: 8px;
   }
   /* the search over two even columns */
   .console .insl__filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-flow: row;
     gap: 8px;
-    padding: 0 16px;
   }
   .console .insl__search {
     grid-column: 1 / -1;
@@ -16850,8 +16882,7 @@ button.qcard:hover:not(.is-sel) {
   .console .insl__bar {
     flex-wrap: wrap;
     min-height: 52px;
-    padding: 8px 16px;
-    border-bottom: 1px solid var(--c-line);
+    padding: 8px 0;
   }
   .console .insl__clear {
     height: 44px;
@@ -16908,7 +16939,7 @@ button.qcard:hover:not(.is-sel) {
       "site site site site"
       "pos prov . pga";
     gap: 2px 8px;
-    padding: 12px 16px;
+    padding: 12px;
     border-bottom: 1px solid rgb(var(--rgb-ink) / 0.09);
   }
   .console .insl__tbl tbody tr:hover {
@@ -16943,7 +16974,7 @@ button.qcard:hover:not(.is-sel) {
     grid-area: pga;
   }
   .console .insl__foot {
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1126,126 +1126,130 @@ function InstrumentList({
             <Icon name="close" />
           </button>
         </header>
-        <div className="insl__filters" role="search" aria-label="กรองรายการเครื่องวัด">
-          <label className="insl__search">
-            <Icon name="search" />
-            <input
-              ref={search}
-              type="text"
-              enterKeyHint="search"
-              autoComplete="off"
-              value={f.q}
-              placeholder="ค้นหารหัสสถานีหรือชื่อ"
-              aria-label="ค้นหารหัสสถานี หรือชื่อเขื่อนและอ่างเก็บน้ำ"
-              onChange={(e) => setF({ ...f, q: e.target.value })}
-              onKeyDown={(e) => {
-                // Esc empties the field first, then closes the list
-                if (e.key === "Escape" && f.q) {
-                  e.preventDefault();
-                  setF({ ...f, q: "" });
-                }
-              }}
-            />
-          </label>
-          <Dropdown label="สถานะ" value={f.level} options={INS_LEVELS} onChange={(level) => setF({ ...f, level })} />
-          <Dropdown label="ตำแหน่ง" value={f.pos} options={INS_POS} onChange={(pos) => setF({ ...f, pos })} align="end" />
-          <Dropdown label="จังหวัด" value={f.prov} options={INS_PROVS} onChange={(prov) => setF({ ...f, prov })} />
-          <Dropdown label="สำนักงาน" value={f.office} options={INS_OFFICES} onChange={(office) => setF({ ...f, office })} align="end" />
-        </div>
-        <div className="insl__bar">
-          <p className="num" role="status">
-            {filtered ? `พบ ${rows.length} จาก ${readings.length}` : `ทั้งหมด ${readings.length}`}
-            <span className={filtered ? "insl__unit" : undefined}> เครื่อง</span>
-          </p>
-          {filtered && (
-            <button type="button" className="insl__clear" onClick={clear}>
-              ล้างตัวกรอง
-            </button>
-          )}
-          {/* phones show no column heads, so the order is picked here */}
-          <div className="insl__order">
-            <Dropdown
-              label="เรียงตาม"
-              value={sort.key}
-              options={INS_ORDERS.map((c) => ({ value: c.key, label: c.label }))}
-              onChange={(key) => setSort({ key, dir: firstDir(key) })}
-              align="end"
-            />
-            <button
-              type="button"
-              aria-label={sort.dir === "asc" ? "เรียงจากน้อยไปมาก กดเพื่อกลับลำดับ" : "เรียงจากมากไปน้อย กดเพื่อกลับลำดับ"}
-              onClick={() => sortBy(sort.key)}
-            >
-              <Icon name={sort.dir === "asc" ? "chevronUp" : "chevronDown"} />
-            </button>
+        <div className="insl__card insl__card--filters">
+          <div className="insl__filters" role="search" aria-label="กรองรายการเครื่องวัด">
+            <label className="insl__search">
+              <Icon name="search" />
+              <input
+                ref={search}
+                type="text"
+                enterKeyHint="search"
+                autoComplete="off"
+                value={f.q}
+                placeholder="ค้นหารหัสสถานีหรือชื่อ"
+                aria-label="ค้นหารหัสสถานี หรือชื่อเขื่อนและอ่างเก็บน้ำ"
+                onChange={(e) => setF({ ...f, q: e.target.value })}
+                onKeyDown={(e) => {
+                  // Esc empties the field first, then closes the list
+                  if (e.key === "Escape" && f.q) {
+                    e.preventDefault();
+                    setF({ ...f, q: "" });
+                  }
+                }}
+              />
+            </label>
+            <Dropdown label="สถานะ" value={f.level} options={INS_LEVELS} onChange={(level) => setF({ ...f, level })} />
+            <Dropdown label="ตำแหน่ง" value={f.pos} options={INS_POS} onChange={(pos) => setF({ ...f, pos })} align="end" />
+            <Dropdown label="จังหวัด" value={f.prov} options={INS_PROVS} onChange={(prov) => setF({ ...f, prov })} />
+            <Dropdown label="สำนักงาน" value={f.office} options={INS_OFFICES} onChange={(office) => setF({ ...f, office })} align="end" />
           </div>
-        </div>
-        <div className="insl__scroll" ref={scroll}>
-          <table className="insl__tbl">
-            <caption className="sr-only">เครื่องวัดทั้งหมด ค่า PGA {scopeText}</caption>
-            <thead>
-              <tr>
-                {INS_COLS.map(({ key, label }) => {
-                  const on = sort.key === key;
-                  return (
-                    <th
-                      key={key}
-                      scope="col"
-                      className={`insl__h--${key}`}
-                      aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
-                    >
-                      <button type="button" onClick={() => sortBy(key)}>
-                        {label}
-                        <Icon name={on ? (sort.dir === "asc" ? "chevronUp" : "chevronDown") : "sort"} />
-                      </button>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const s = SITE_BY_ID.get(r.instrument.siteId)!;
-                return (
-                  <tr key={r.instrument.id} onClick={() => open(r)}>
-                    <td className="insl__code">
-                      <button
-                        type="button"
-                        aria-label={`${STATION_CODES[r.instrument.code] ?? ""} เปิด${s.name}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          open(r);
-                        }}
-                      >
-                        {STATION_CODES[r.instrument.code] ?? "–"}
-                      </button>
-                    </td>
-                    <td className="insl__site">{s.name}</td>
-                    <td className="insl__pos">{r.instrument.position}</td>
-                    <td className="insl__prov">{s.province}</td>
-                    <td className="insl__office">{s.office}</td>
-                    <td className="insl__pga r num">
-                      {r.level === "offline" ? <span className="muted">ไม่มีข้อมูล</span> : fmtG(r.pga)}
-                    </td>
-                    <td className="insl__lv">
-                      <span className={`evt__lv evt__lv--${r.level}`}>
-                        <LevelGlyph level={r.level} size={11} />
-                        {LEVEL_TEXT[r.level]}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {rows.length === 0 && (
-            <div className="insl__empty">
-              <p>ไม่พบเครื่องวัดที่ตรงกับตัวกรอง</p>
-              <button type="button" className="btn-ghost" onClick={clear}>
+          <div className="insl__bar">
+            <p className="num" role="status">
+              {filtered ? `พบ ${rows.length} จาก ${readings.length}` : `ทั้งหมด ${readings.length}`}
+              <span className={filtered ? "insl__unit" : undefined}> เครื่อง</span>
+            </p>
+            {filtered && (
+              <button type="button" className="insl__clear" onClick={clear}>
                 ล้างตัวกรอง
               </button>
+            )}
+            {/* phones show no column heads, so the order is picked here */}
+            <div className="insl__order">
+              <Dropdown
+                label="เรียงตาม"
+                value={sort.key}
+                options={INS_ORDERS.map((c) => ({ value: c.key, label: c.label }))}
+                onChange={(key) => setSort({ key, dir: firstDir(key) })}
+                align="end"
+              />
+              <button
+                type="button"
+                aria-label={sort.dir === "asc" ? "เรียงจากน้อยไปมาก กดเพื่อกลับลำดับ" : "เรียงจากมากไปน้อย กดเพื่อกลับลำดับ"}
+                onClick={() => sortBy(sort.key)}
+              >
+                <Icon name={sort.dir === "asc" ? "chevronUp" : "chevronDown"} />
+              </button>
             </div>
-          )}
+          </div>
+        </div>
+        <div className="insl__card insl__card--table">
+          <div className="insl__scroll" ref={scroll}>
+            <table className="insl__tbl">
+              <caption className="sr-only">เครื่องวัดทั้งหมด ค่า PGA {scopeText}</caption>
+              <thead>
+                <tr>
+                  {INS_COLS.map(({ key, label }) => {
+                    const on = sort.key === key;
+                    return (
+                      <th
+                        key={key}
+                        scope="col"
+                        className={`insl__h--${key}`}
+                        aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
+                      >
+                        <button type="button" onClick={() => sortBy(key)}>
+                          {label}
+                          <Icon name={on ? (sort.dir === "asc" ? "chevronUp" : "chevronDown") : "sort"} />
+                        </button>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const s = SITE_BY_ID.get(r.instrument.siteId)!;
+                  return (
+                    <tr key={r.instrument.id} onClick={() => open(r)}>
+                      <td className="insl__code">
+                        <button
+                          type="button"
+                          aria-label={`${STATION_CODES[r.instrument.code] ?? ""} เปิด${s.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            open(r);
+                          }}
+                        >
+                          {STATION_CODES[r.instrument.code] ?? "–"}
+                        </button>
+                      </td>
+                      <td className="insl__site">{s.name}</td>
+                      <td className="insl__pos">{r.instrument.position}</td>
+                      <td className="insl__prov">{s.province}</td>
+                      <td className="insl__office">{s.office}</td>
+                      <td className="insl__pga r num">
+                        {r.level === "offline" ? <span className="muted">ไม่มีข้อมูล</span> : fmtG(r.pga)}
+                      </td>
+                      <td className="insl__lv">
+                        <span className={`evt__lv evt__lv--${r.level}`}>
+                          <LevelGlyph level={r.level} size={11} />
+                          {LEVEL_TEXT[r.level]}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {rows.length === 0 && (
+              <div className="insl__empty">
+                <p>ไม่พบเครื่องวัดที่ตรงกับตัวกรอง</p>
+                <button type="button" className="btn-ghost" onClick={clear}>
+                  ล้างตัวกรอง
+                </button>
+              </div>
+            )}
+          </div>
         </div>
         <p className="insl__foot">รหัสสถานี ค่า PGA และสถานะเป็นข้อมูลจำลอง</p>
       </div>

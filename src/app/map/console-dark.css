@@ -703,3 +703,19 @@
 .console[data-theme="dark"] .symdock .skey__sec h4 {
   color: var(--pane-title);
 }
+
+/* the instrument list: the dark pane under cards one step up, as the symbol key; its fields are wells in the card */
+.console[data-theme="dark"] .insl {
+  --insl-card: var(--c-surface-2);
+  background: rgb(10 22 40);
+}
+.console[data-theme="dark"] .insl .insl__card {
+  border-color: rgb(139 188 245 / 0.2);
+}
+.console[data-theme="dark"] .insl :is(.insl__search input, .dd__btn, .insl__order > button) {
+  border-color: var(--c-line-2);
+  background: var(--c-surface);
+}
+.console[data-theme="dark"] .insl :is(.insl__search input:focus, .dd[data-open="true"] .dd__btn, .dd__btn:focus-visible) {
+  border-color: var(--c-blue);
+}
