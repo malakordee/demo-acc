@@ -439,9 +439,22 @@ const SHAKE_Y0 = mercY(SHAKE_BOX.n), SHAKE_Y1 = mercY(SHAKE_BOX.s);
 const SHAKE_H = Math.round((SHAKE_W * (SHAKE_Y0 - SHAKE_Y1)) / (((SHAKE_BOX.e - SHAKE_BOX.w) * Math.PI) / 180));
 const shakeX = (lng: number) => ((lng - SHAKE_BOX.w) / (SHAKE_BOX.e - SHAKE_BOX.w)) * SHAKE_W;
 const shakeY = (lat: number) => ((SHAKE_Y0 - mercY(lat)) / (SHAKE_Y0 - SHAKE_Y1)) * SHAKE_H;
-type ShakeField = { field: HTMLCanvasElement; from: [number, number][]; reach: number };
+/** near and far: the nearest and farthest the country lies from the epicentre, px of the image (near is 0 inside it) */
+type ShakeField = { field: HTMLCanvasElement; epi: [number, number]; near: number; far: number };
 const shakeFields = new Map<string, ShakeField>(); // one small colour field per event and choice of reading, kept
-/** The colours of one event, coarse, the dams they spread out from, and how far each must reach to fill the country. */
+let thaiPath: Path2D | null = null;
+/** Thailand's outline in the image's px */
+function thaiOutline() {
+  if (thaiPath) return thaiPath;
+  thaiPath = new Path2D();
+  for (const ring of THAI_RINGS) {
+    ring.forEach(([lng, lat], i) => (i ? thaiPath!.lineTo(shakeX(lng), shakeY(lat)) : thaiPath!.moveTo(shakeX(lng), shakeY(lat))));
+    thaiPath.closePath();
+  }
+  return thaiPath;
+}
+/** The colours of one event, coarse and worked out from the dams alone; and the epicentre they are uncovered from, with
+ *  the distances the front runs between. */
 function shakeField(q: Quake, heatFrom: HeatFrom): ShakeField {
   const key = `${q.id}:${heatFrom}`;
   const had = shakeFields.get(key);
@@ -462,39 +475,33 @@ function shakeField(q: Quake, heatFrom: HeatFrom): ShakeField {
       img.data.set(shakeRgba(row(SHAKE_BOX.w + (((x + 0.5) * SHAKE_CELL) / SHAKE_W) * (SHAKE_BOX.e - SHAKE_BOX.w))), (y * field.width + x) * 4);
   }
   g.putImageData(img, 0, 0);
-  const from = dams.map((d): [number, number] => [shakeX(d.lng), shakeY(d.lat)]);
-  // the farthest any point of the country's outline lies from its nearest dam
-  let reach = 0;
+  const epi: [number, number] = [shakeX(q.lng), shakeY(q.lat)];
+  let near = Infinity, far = 0;
   for (const ring of THAI_RINGS)
     for (const [lng, lat] of ring) {
-      const x = shakeX(lng), y = shakeY(lat);
-      reach = Math.max(reach, Math.min(...from.map((p) => Math.hypot(p[0] - x, p[1] - y))));
+      const d = Math.hypot(shakeX(lng) - epi[0], shakeY(lat) - epi[1]);
+      near = Math.min(near, d);
+      far = Math.max(far, d);
     }
-  const made: ShakeField = { field, from, reach };
+  if (g.isPointInPath(thaiOutline(), epi[0], epi[1], "evenodd")) near = 0;
+  const made: ShakeField = { field, epi, near, far };
   shakeFields.set(key, made);
   return made;
 }
-let thaiPath: Path2D | null = null;
-let shakeMask: HTMLCanvasElement | null = null; // the spreading fronts, at half the size
-let shakeRim: HTMLCanvasElement | null = null; // and their bright edge
+let shakeMask: HTMLCanvasElement | null = null; // the spreading front, at half the size
+let shakeRim: HTMLCanvasElement | null = null; // and its bright edge
 const MASK = 2;
-/** Draws the surface on the canvas the map shows, spread k (0–1) of the way over the country from every measured dam at once. */
-function drawShake(canvas: HTMLCanvasElement, { field, from, reach }: ShakeField, k: number) {
-  if (!thaiPath) {
-    thaiPath = new Path2D();
-    for (const ring of THAI_RINGS) {
-      ring.forEach(([lng, lat], i) => (i ? thaiPath!.lineTo(shakeX(lng), shakeY(lat)) : thaiPath!.moveTo(shakeX(lng), shakeY(lat))));
-      thaiPath.closePath();
-    }
-  }
+/** Draws the surface on the canvas the map shows, uncovered k (0–1) of the way over the country by one circle from the epicentre. */
+function drawShake(canvas: HTMLCanvasElement, { field, epi, near, far }: ShakeField, k: number) {
   const g = canvas.getContext("2d")!;
   g.clearRect(0, 0, SHAKE_W, SHAKE_H);
   g.save();
-  g.clip(thaiPath, "evenodd");
+  g.clip(thaiOutline(), "evenodd");
   g.imageSmoothingQuality = "high";
   g.drawImage(field, 0, 0, field.width * SHAKE_CELL, field.height * SHAKE_CELL);
   if (k < 1) {
-    // a circle grows from each dam and they run together: solid up to 90% of its reach, gone at the edge
+    // the circle only uncovers the colours. It starts at the country's nearest point, so an epicentre abroad leaves no
+    // empty wait, and is solid up to r and gone at the end of a soft edge, at most 40 px (some 30 km) wide
     if (!shakeMask || !shakeRim) {
       shakeMask = document.createElement("canvas");
       shakeRim = document.createElement("canvas");
@@ -503,34 +510,24 @@ function drawShake(canvas: HTMLCanvasElement, { field, from, reach }: ShakeField
     }
     const m = shakeMask.getContext("2d")!;
     m.clearRect(0, 0, shakeMask.width, shakeMask.height);
-    const r = Math.max(0.5, ((reach + 8) / 0.9 / MASK) * k);
-    for (const [px, py] of from) {
-      const x = px / MASK, y = py / MASK;
-      const front = m.createRadialGradient(x, y, 0, x, y, r);
-      front.addColorStop(0, "rgba(0,0,0,1)");
-      front.addColorStop(0.9, "rgba(0,0,0,1)");
-      front.addColorStop(1, "rgba(0,0,0,0)");
-      m.fillStyle = front;
-      m.fillRect(x - r, y - r, r * 2, r * 2);
-    }
+    const x = epi[0] / MASK, y = epi[1] / MASK;
+    const r = Math.max(0.5, (near + (far + 8 - near) * k) / MASK);
+    const soft = Math.min(40 / MASK, r * 0.1);
+    const front = m.createRadialGradient(x, y, r, x, y, r + soft);
+    front.addColorStop(0, "rgba(0,0,0,1)");
+    front.addColorStop(1, "rgba(0,0,0,0)");
+    m.fillStyle = front;
+    m.fillRect(0, 0, shakeMask.width, shakeMask.height);
     g.globalCompositeOperation = "destination-in";
     g.drawImage(shakeMask, 0, 0, shakeMask.width * MASK, shakeMask.height * MASK);
     // a white edge runs with the front, only while it spreads, and fades out over the last third
-    const discs = (c: CanvasRenderingContext2D, radius: number) => {
-      c.beginPath();
-      for (const [px, py] of from) {
-        c.moveTo(px / MASK + radius, py / MASK);
-        c.arc(px / MASK, py / MASK, radius, 0, Math.PI * 2);
-      }
-      c.fill();
-    };
     const e = shakeRim.getContext("2d")!;
-    e.globalCompositeOperation = "source-over";
     e.clearRect(0, 0, shakeRim.width, shakeRim.height);
-    e.fillStyle = "#fff";
-    discs(e, r * 0.96);
-    e.globalCompositeOperation = "destination-out";
-    discs(e, Math.max(0, r * 0.96 - 1.6));
+    e.strokeStyle = "#fff";
+    e.lineWidth = 1.6;
+    e.beginPath();
+    e.arc(x, y, r + soft * 0.4, 0, Math.PI * 2);
+    e.stroke();
     g.globalCompositeOperation = "source-over";
     g.globalAlpha = 0.95 * Math.min(1, (1 - k) * 3);
     g.drawImage(shakeRim, 0, 0, shakeRim.width * MASK, shakeRim.height * MASK);
@@ -538,8 +535,9 @@ function drawShake(canvas: HTMLCanvasElement, { field, from, reach }: ShakeField
   g.restore();
 }
 const SHAKE_SPREAD_MS = 2600;
-// the circles are there from the first frame and keep an even pace: an eased start read as a wait
-const spreadAt = (p: number) => 0.06 + 0.94 * p ** 1.15;
+// the circle is there from the first frame, slow enough to follow while it crosses the dams round the epicentre, the part
+// the camera frames, then faster over the rest of the country
+const spreadAt = (p: number) => 0.03 + 0.97 * (0.15 * p + 0.85 * p ** 3);
 const LEVEL_RANK: Record<Level, number> = { offline: 0, normal: 1, watch: 2, alarm: 3 };
 const TERRAIN_ZOOM = 8; // 3D terrain from here in
 const SITE_ZOOM = 10.5; // below this one symbol per site; above it the individual instruments
@@ -2310,8 +2308,8 @@ export function MapView(props: {
   }, [ready, selectedQuake, showAllQuakes, quakes]);
 
   // shaking surface of the selected event: the last event's colours go on the press, the camera finishes its flight,
-  // then the colours spread out from every measured dam until they fill the country (user, 22 Dec 2026: "ให้ซูมเข้ามา
-  // ให้เสร็จก่อน ... แล้วค่อยแผ่ฮีทแมป", "แผ่ออกมาจากตัวเขื่อนนั้นๆ ให้เห็นชัดว่าค่อยๆออกมา"). They are worked out before
+  // then one circle from the epicentre uncovers the colours until they fill the country (user, 22 Dec 2026: "ให้ซูมเข้ามา
+  // ให้เสร็จก่อน ... แล้วค่อยแผ่ฮีทแมป"; from every measured dam at once until later that day). They are worked out before
   // the flight, so nothing is waited for when it lands. A change of reading on the same event, or reduced motion,
   // shows them whole at once
   const shakeOn = layers.heat === "shake";
