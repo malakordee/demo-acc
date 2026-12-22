@@ -546,6 +546,8 @@ function drawShake(canvas: HTMLCanvasElement, { field, from, reach }: ShakeField
   g.restore();
 }
 const SHAKE_SPREAD_MS = 2600;
+// the circles are there from the first frame and keep an even pace: an eased start read as a wait
+const spreadAt = (p: number) => 0.06 + 0.94 * p ** 1.15;
 const LEVEL_RANK: Record<Level, number> = { offline: 0, normal: 1, watch: 2, alarm: 3 };
 const TERRAIN_ZOOM = 8; // 3D terrain from here in
 const SITE_ZOOM = 10.5; // below this one symbol per site; above it the individual instruments
@@ -2365,7 +2367,7 @@ export function MapView(props: {
     const step = (t: number) => {
       t0 ||= t;
       const p = spread ? Math.min(1, (t - t0) / SHAKE_SPREAD_MS) : 1;
-      if (spread) drawShake(canvas, surface, p * p * (3 - 2 * p));
+      if (spread) drawShake(canvas, surface, spreadAt(p));
       if (p < 1) raf = requestAnimationFrame(step);
       // the whole surface is on the map: stop copying the canvas every frame
       else map.once("render", () => src.pause());
@@ -2373,7 +2375,7 @@ export function MapView(props: {
     };
     const start = () => {
       shakeShown.current = selectedQuake.id;
-      drawShake(canvas, surface, spread ? 0 : 1);
+      drawShake(canvas, surface, spread ? spreadAt(0) : 1);
       map.setLayoutProperty("shake", "visibility", "visible");
       src.play();
       raf = requestAnimationFrame(step);
@@ -2385,18 +2387,40 @@ export function MapView(props: {
       window.clearTimeout(rest);
       rest = window.setTimeout(() => {
         if (map.isMoving()) return;
-        map.off("moveend", landed);
-        start();
+        go();
       }, 120);
+    };
+    // the flight's last half second is a slow creep: the colours start in it, once the event all but stands still
+    // on screen (user, 22 Dec 2026: "ให้เริ่มเลื่อนเร็วขึ้นนิดนึง")
+    const flown = performance.now();
+    let seen: { t: number; x: number; y: number; zoom: number } | null = null;
+    const slowing = () => {
+      const t = performance.now();
+      if (seen && t - seen.t < 50) return;
+      const { x, y } = map.project([selectedQuake.lng, selectedQuake.lat]);
+      const zoom = map.getZoom();
+      const dt = seen ? (t - seen.t) / 1000 : 0;
+      const still = !!seen && Math.hypot(x - seen.x, y - seen.y) / dt < 60 && Math.abs(zoom - seen.zoom) / dt < 0.35;
+      seen = { t, x, y, zoom };
+      if (still && t - flown > 800) go();
+    };
+    const unwatch = () => {
+      map.off("moveend", landed);
+      map.off("move", slowing);
+      window.clearTimeout(rest);
+    };
+    const go = () => {
+      unwatch();
+      start();
     };
     if (spread && map.isMoving()) {
       shakeShown.current = null;
       map.setLayoutProperty("shake", "visibility", "none");
       map.on("moveend", landed);
+      map.on("move", slowing);
     } else start();
     return () => {
-      map.off("moveend", landed);
-      window.clearTimeout(rest);
+      unwatch();
       cancelAnimationFrame(raf);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
