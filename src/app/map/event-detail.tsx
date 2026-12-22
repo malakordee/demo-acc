@@ -66,7 +66,7 @@ function barPct(pga: number) {
 }
 /** the ICOLD watch threshold, 0.02 g, on the same scale: a tick on every bar's track */
 const WATCH_PCT = ((Math.log10(0.02) + 4) / 4) * 100;
-function PgaBar({ pga, level }: { pga: number; level: Level }) {
+export function PgaBar({ pga, level }: { pga: number; level: Level }) {
   return (
     <i className="evt__track" aria-hidden="true">
       <i className={`evt__bar evt__bar--${level}`} style={{ width: `${barPct(pga)}%` }} />
@@ -1901,6 +1901,7 @@ export function Dropdown<T extends string | number>({
   onChange,
   align = "start",
   stacked = false,
+  on = false,
 }: {
   label: string;
   value: T;
@@ -1908,6 +1909,8 @@ export function Dropdown<T extends string | number>({
   onChange: (v: NoInfer<T>) => void;
   align?: "start" | "end";
   stacked?: boolean;
+  /** marks a filter that is narrowing something */
+  on?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -1941,7 +1944,7 @@ export function Dropdown<T extends string | number>({
     btn.current?.focus();
   };
   return (
-    <div className={`dd${stacked ? " dd--stacked" : ""}`} ref={wrap} data-open={open}>
+    <div className={`dd${stacked ? " dd--stacked" : ""}`} ref={wrap} data-open={open} data-on={on || undefined}>
       {stacked && (
         <span className="dd__label" id={`${id}-l`}>
           {label}

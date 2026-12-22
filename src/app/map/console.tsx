@@ -66,7 +66,7 @@ import {
   type MapTheme,
 } from "./map-view";
 import { Waveform } from "./waveform";
-import { Dropdown, EventDetail, FILTERS, RecordSection, type FilterId } from "./event-detail";
+import { Dropdown, EventDetail, FILTERS, PgaBar, RecordSection, type FilterId } from "./event-detail";
 import { eventRecords, recordTrace } from "@/lib/ewim-record";
 import "./console.css";
 import "./console-dark.css";
@@ -1044,6 +1044,15 @@ const INS_POS = [
   { value: "สัน", label: "สันเขื่อน" },
   { value: "ฐาน", label: "ฐานเขื่อน" },
 ];
+/** the dam in section with the instrument's place drawn on it: its crest or its base */
+function PosGlyph({ position }: { position: string }) {
+  return (
+    <svg className="insl__posg" viewBox="0 0 20 14" aria-hidden="true">
+      <path d="M7 2.5h6l5 9H2z" />
+      <path className="is-at" d={position.startsWith("สัน") ? "M6.5 2.5h7" : "M2 11.5h16"} />
+    </svg>
+  );
+}
 const NO_INS_FILTER = { q: "", level: ALL, pos: ALL, prov: ALL, office: ALL };
 
 /** Every instrument in one large modal (user, 22 Dec 2026), each by its station code. It lists all of them whatever status the bar shows alone on the map; PGA and level are the ones
@@ -1065,21 +1074,24 @@ function InstrumentList({
   const [f, setF] = useState(NO_INS_FILTER);
   const [sort, setSort] = useState<InsSort>({ key: "list", dir: "asc" });
   const filtered = Object.values(f).some((v) => v.trim() !== "" && v !== ALL);
-  const rows = useMemo(() => {
+  const { rows, counts } = useMemo(() => {
     const q = f.q.trim().toLowerCase();
-    return sortReadings(
+    const n: Record<Level, number> = { normal: 0, watch: 0, alarm: 0, offline: 0 };
+    const rows = sortReadings(
       readings.filter((r) => {
         const s = SITE_BY_ID.get(r.instrument.siteId)!;
-        return (
+        const rest =
           (!q || [STATION_CODES[r.instrument.code] ?? "", s.name].some((v) => v.toLowerCase().includes(q))) &&
-          (f.level === ALL || r.level === f.level) &&
           (f.pos === ALL || r.instrument.position.startsWith(f.pos)) &&
           (f.prov === ALL || s.province === f.prov) &&
-          (f.office === ALL || s.office === f.office)
-        );
+          (f.office === ALL || s.office === f.office);
+        // counted before the status filter, so each status keeps its number while one is picked
+        if (rest) n[r.level]++;
+        return rest && (f.level === ALL || r.level === f.level);
       }),
       sort,
     );
+    return { rows, counts: n };
   }, [readings, f, sort]);
   // a new order or a new filter starts from its first row
   useEffect(() => {
@@ -1116,10 +1128,21 @@ function InstrumentList({
     >
       <div className="insl__box">
         <header className="insl__head">
+          <span className="insl__mark" aria-hidden="true">
+            <Icon name="wave" />
+          </span>
           <div>
             <h2 id="insl-title">รายการเครื่องวัด</h2>
             <p className="num">
-              {LARGE_COUNT} เขื่อน {RESERVOIR_COUNT} อ่างเก็บน้ำ · ค่า PGA {scopeText}
+              <span>
+                <Icon name="dam" className="insl__kind insl__kind--dam" />
+                {LARGE_COUNT} เขื่อน
+              </span>
+              <span>
+                <Icon name="water" className="insl__kind insl__kind--water" />
+                {RESERVOIR_COUNT} อ่างเก็บน้ำ
+              </span>
+              <span>ค่า PGA {scopeText}</span>
             </p>
           </div>
           <button type="button" className="insl__close" aria-label="ปิด" onClick={() => ref.current?.close()}>
@@ -1148,10 +1171,10 @@ function InstrumentList({
                 }}
               />
             </label>
-            <Dropdown label="สถานะ" value={f.level} options={INS_LEVELS} onChange={(level) => setF({ ...f, level })} />
-            <Dropdown label="ตำแหน่ง" value={f.pos} options={INS_POS} onChange={(pos) => setF({ ...f, pos })} align="end" />
-            <Dropdown label="จังหวัด" value={f.prov} options={INS_PROVS} onChange={(prov) => setF({ ...f, prov })} />
-            <Dropdown label="สำนักงาน" value={f.office} options={INS_OFFICES} onChange={(office) => setF({ ...f, office })} align="end" />
+            <Dropdown label="สถานะ" value={f.level} on={f.level !== ALL} options={INS_LEVELS} onChange={(level) => setF({ ...f, level })} />
+            <Dropdown label="ตำแหน่ง" value={f.pos} on={f.pos !== ALL} options={INS_POS} onChange={(pos) => setF({ ...f, pos })} align="end" />
+            <Dropdown label="จังหวัด" value={f.prov} on={f.prov !== ALL} options={INS_PROVS} onChange={(prov) => setF({ ...f, prov })} />
+            <Dropdown label="สำนักงาน" value={f.office} on={f.office !== ALL} options={INS_OFFICES} onChange={(office) => setF({ ...f, office })} align="end" />
           </div>
           <div className="insl__bar">
             <p className="num" role="status">
@@ -1163,6 +1186,21 @@ function InstrumentList({
                 ล้างตัวกรอง
               </button>
             )}
+            <div className="insl__sum" role="group" aria-label="จำนวนตามสถานะ กดเพื่อกรอง">
+              {LEVELS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  className={`evt__lv--${l}`}
+                  aria-pressed={f.level === l}
+                  onClick={() => setF({ ...f, level: f.level === l ? ALL : l })}
+                >
+                  <LevelGlyph level={l} size={10} />
+                  {LEVEL_TEXT[l]}
+                  <b className="num">{counts[l]}</b>
+                </button>
+              ))}
+            </div>
             {/* phones show no column heads, so the order is picked here */}
             <div className="insl__order">
               <Dropdown
@@ -1223,12 +1261,29 @@ function InstrumentList({
                           {STATION_CODES[r.instrument.code] ?? "–"}
                         </button>
                       </td>
-                      <td className="insl__site">{s.name}</td>
-                      <td className="insl__pos">{r.instrument.position}</td>
+                      <td className="insl__site">
+                        <span>
+                          <Icon name={s.size === "ใหญ่" ? "dam" : "water"} className={`insl__kind insl__kind--${s.size === "ใหญ่" ? "dam" : "water"}`} />
+                          {s.name}
+                        </span>
+                      </td>
+                      <td className="insl__pos">
+                        <span>
+                          <PosGlyph position={r.instrument.position} />
+                          {r.instrument.position}
+                        </span>
+                      </td>
                       <td className="insl__prov">{s.province}</td>
                       <td className="insl__office">{s.office}</td>
                       <td className="insl__pga r num">
-                        {r.level === "offline" ? <span className="muted">ไม่มีข้อมูล</span> : fmtG(r.pga)}
+                        {r.level === "offline" ? (
+                          <span className="muted">ไม่มีข้อมูล</span>
+                        ) : (
+                          <span className="evt__pga">
+                            <PgaBar pga={r.pga} level={r.level} />
+                            <b>{fmtG(r.pga)}</b>
+                          </span>
+                        )}
                       </td>
                       <td className="insl__lv">
                         <span className={`evt__lv evt__lv--${r.level}`}>

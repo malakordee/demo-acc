@@ -707,6 +707,7 @@
 /* the instrument list: the dark pane under cards one step up, as the symbol key; its fields are wells in the card */
 .console[data-theme="dark"] .insl {
   --insl-card: var(--c-surface-2);
+  --insl-water: #4fd1c1;
   background: rgb(10 22 40);
 }
 .console[data-theme="dark"] .insl .insl__card {
@@ -718,4 +719,8 @@
 }
 .console[data-theme="dark"] .insl :is(.insl__search input:focus, .dd[data-open="true"] .dd__btn, .dd__btn:focus-visible) {
   border-color: var(--c-blue);
+}
+.console[data-theme="dark"] .insl .dd[data-on] .dd__btn {
+  border-color: var(--c-blue);
+  background: var(--c-blue-soft);
 }
