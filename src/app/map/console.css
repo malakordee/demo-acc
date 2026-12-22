@@ -5634,27 +5634,6 @@ button.qcard:hover > svg {
 button.qcard:hover .qcard__mag {
   transform: translateY(-50%) scale(1.06) rotate(-4deg);
 }
-/* big events get a slow pulse ring around the medallion */
-.qcard__mag.mag--3::after,
-.qcard__mag.mag--4::after,
-.qcard__mag.mag--5::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border: 2px solid var(--mag);
-  border-radius: 9999px;
-  animation: mag-ring 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-}
-@keyframes mag-ring {
-  from {
-    opacity: 0.9;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.3);
-  }
-}
 .qcard__top {
   justify-content: flex-start;
   flex-wrap: wrap;
@@ -5682,10 +5661,6 @@ button.qcard:hover .qcard__mag {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .qcard__mag::after {
-    animation: none !important;
-    display: none;
-  }
   button.qcard:hover .qcard__mag {
     transform: translateY(-50%);
   }
@@ -14841,10 +14816,10 @@ button.qcard:hover:not(.is-sel) {
 .qcard__mag small {
   font-size: 11px;
 }
+/* no pulse ring and no halo on the list's discs, selected or not (user, 22 Dec 2026: "เอาเอฟเฟกต์กระเพื่อมที่ลิสต์
+   เหตุการณ์ออกทั้งหมด"); the selected one is told by its size and its card */
 .console .qcard.is-sel .qcard__mag {
-  box-shadow:
-    0 0 0 1.5px rgb(var(--rgb-navy) / 0.4),
-    0 0 0 5px color-mix(in srgb, var(--mag) 30%, transparent);
+  box-shadow: 0 0 0 1.5px rgb(var(--rgb-navy) / 0.4);
 }
 @media (max-width: 760px) {
   .qcards {

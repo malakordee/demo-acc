@@ -422,7 +422,7 @@ The เกณฑ์ panel's legend draws the same silhouettes. Selecting an even
 
 - The left side is one flow column (`.lcol`): the tab bar (เหตุการณ์ / เครื่องวัด) at the top, then the title card, the filter, then the cards. Nothing is positioned on its own, so parts cannot overlap. It ends above the bottom-left map controls.
 - **Filter** replaces "ทั้งหมด": a "ตัวกรอง" pill in the title card (an amber dot when a filter is on) drops open a white card with two segmented controls, ช่วงเวลา (24 ชม. / 7 วัน / 30 วัน) and ขนาดขั้นต่ำ (ทุกขนาด / M 2+ / M 3+ / M 4+, each with its magnitude dot), and a footer with the count shown and "ล้างตัวกรอง". It opens by animating its grid row height.
-- **Event cards** list the biggest magnitude first (ties: newest first). The magnitude is a 98px medallion on the right (a white ring, a magnitude-colour sphere with a highlight and a coloured glow), slightly taller than the card so it breaks the card's top and bottom edges. From M 4 it has a slow pulse ring. On hover the medallion grows a little and tilts.
+- **Event cards** list the biggest magnitude first (ties: newest first). The magnitude is a 98px medallion on the right (a white ring, a magnitude-colour sphere with a highlight and a coloured glow), slightly taller than the card so it breaks the card's top and bottom edges. No pulse ring or halo, selected or not (user, 22 Dec 2026). On hover the medallion grows a little and tilts.
 - Cards slide out from beyond the screen's left edge, one after another.
 
 ### Event card v10 (13 Dec 2026)
