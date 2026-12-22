@@ -1,54 +1,65 @@
-// Map symbols. Each kind has its own silhouette (17 Dec 2026): the dam a rounded square, the reservoir a drop
-// and the station a triangle, both standing on their point; the earthquake a disc in its magnitude colour.
-// The white glyph says the kind again: dam = dam wall with water, reservoir = waves, station = seismogram.
+// Map symbols. Each kind has its own silhouette (17 Dec 2026): a dam a drop and the station
+// a triangle, both standing on their point; the earthquake a disc in its magnitude colour.
+// The white glyph on a dam is a 3x3 grid filled by its size class (user, 22 Dec 2026: "รูปหยดน้ำแล้วไอคอนให้เป็น
+// สี่เหลี่ยม 9 ช่อง ... บ่งบอกตามขนาดของเขื่อน", after RID's Data Pooling site); on a station, a seismogram.
 // On the map each site stands as a 3D pin: a shaded badge on top of a shaded pole whose height is the
 // site's peak PGA (the old PGA column), with a soft contact shadow where the pole meets the ground.
 // The fill carries the ICOLD level (sites) or the magnitude class (epicentre). The glyph is white, or dark
 // ink on the light yellow fills, where white would not read.
 import type { Map as MLMap } from "maplibre-gl";
-import { LEVEL_FILL, MAG_CLASSES, type Level, type Site } from "@/lib/ewim-data";
+import { LEVEL_FILL, MAG_CLASSES, type DamSize, type Level, type Site } from "@/lib/ewim-data";
 
-export type SymbolKind = "dam" | "reservoir" | "sensor" | "quake";
+/** a dam by its size class, an instrument, an earthquake */
+export type DamKind = "large" | "medium" | "small";
+export type SymbolKind = DamKind | "sensor" | "quake";
 export type SiteClass = Exclude<SymbolKind, "quake">;
 
 export const SYMBOL_TEXT: Record<SymbolKind, string> = {
   quake: "จุดศูนย์กลางแผ่นดินไหว",
-  dam: "เขื่อน",
-  reservoir: "เขื่อน/อ่างเก็บน้ำ",
+  large: "เขื่อนขนาดใหญ่",
+  medium: "เขื่อนขนาดกลาง",
+  small: "เขื่อนขนาดเล็ก",
   sensor: "สถานีตรวจวัดแผ่นดินไหว",
 };
 
 /**
  * Outline of each symbol in a 32-unit box (direction A, user 17 Dec 2026: "ลองทำจริงในแผนที่").
- * One silhouette per kind, after the conventions in use: the dam a rounded square, the reservoir a
+ * One silhouette per kind, after the conventions in use: a dam a
  * drop and the station a triangle (USGS ShakeMap draws stations as triangles). The drop and the
  * triangle stand on their point ("กลับด้าน 3 เหลี่ยมและหยดน้ำ"), so they read as pins on the spot.
  * The quake circle is only the legend's; on the map an earthquake is a neutral target (quakeMark).
  */
 const CIRCLE = "M16 3a13 13 0 1 0 0 26a13 13 0 1 0 0-26z";
-const SQUARE = "M9 4h14a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5z";
 const DROP_DOWN = "M16 28.8C16 28.8 5.5 17.4 5.5 11.6a10.5 10.5 0 0 1 21 0C26.5 17.4 16 28.8 16 28.8z";
 // 86% of the first triangle (user, 17 Dec 2026: "สามเหลี่ยมดูใหญ่ไป ปรับให้เท่ากับอันอื่น"): about as wide as
-// the square (24 units) and the drop, its point still on the foot
+// the drop, its point still on the foot
 const TRI_DOWN =
   "M6.37 7.85H25.63Q27.01 7.85 27.44 9.06Q27.7 9.74 27.27 10.35L17.72 26.94Q17.12 27.98 16 27.98Q14.88 27.98 14.28 26.94L4.73 10.35Q4.3 9.74 4.56 9.06Q4.99 7.85 6.37 7.85z";
-export const SHAPE: Record<SymbolKind, string> = { dam: SQUARE, reservoir: DROP_DOWN, sensor: TRI_DOWN, quake: CIRCLE };
+export const SHAPE: Record<SymbolKind, string> = { large: DROP_DOWN, medium: DROP_DOWN, small: DROP_DOWN, sensor: TRI_DOWN, quake: CIRCLE };
 
-/** Glyph strokes inside each symbol, same box: a dam wall seen from the side with water against it
- *  (as Maki's dam), waves, a seismogram, and the legend's quake trace. */
+/** The size grid on a dam: how many cells a side are filled, from the lower left corner (9, 4 or 1). */
+export const GRID_SIDE: Record<DamKind, number> = { large: 3, medium: 2, small: 1 };
+const isDam = (kind: SymbolKind): kind is DamKind => kind in GRID_SIDE;
+/** its cells in the 32-unit box, centred on the drop's head */
+function gridPath(side: number, on: boolean): string {
+  const CELL = 3.5, STEP = 4.5, X = 16 - 6.25, Y = 11.7 - 6.25;
+  let d = "";
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 3; c++)
+      if ((c < side && r > 2 - side) === on) d += `M${X + c * STEP} ${Y + r * STEP}h${CELL}v${CELL}h-${CELL}z`;
+  return d;
+}
+
+/** What each symbol carries, same box: a dam its filled cells, a station a seismogram, the legend's quake a trace. */
 export const GLYPH: Record<SymbolKind, string> = {
-  // less white (user, 17 Dec 2026: "เขื่อน ดูเล็ก เเละไม่เด่น เหมือนสีขาวเยอะไป"): a slimmer wall, no ground line,
-  // two short waves, so the status fill carries the badge
-  dam: "M8 13.4c1.3-.9 2.6.9 3.9 0s2.6-.9 3.9 0M8 18.2c1.3-.9 2.6.9 3.9 0s2.6-.9 3.9 0M18.4 9.6h2.4l4.4 13.2h-6.8z",
-  reservoir: "M10.2 9.8c1.9-1.3 3.9 1.3 5.8 0s3.9-1.3 5.8 0M11.8 14c1.4-1 2.8 1 4.2 0s2.8-1 4.2 0",
+  large: gridPath(3, true),
+  medium: gridPath(2, true),
+  small: gridPath(1, true),
   // the seismogram alone (user, 17 Dec 2026: "จัดขีดล่างออก เหลือเเต่เส้นคลื่น"), set on the triangle's
   // optical centre (y ≈ 12, a third down from its top edge) where it is widest
   sensor: "M9.46 13.87h2.06l1.38-3.1 1.98 6.19 1.98-5.5 1.46 3.61 1.03-1.2h3.27",
   quake: "M6.5 16h3l2-5 3 10 3-12 2.6 9 1.4-2h4",
 };
-/** Glyph parts that are filled as well as stroked (the dam wall), so they hold at 20px. */
-const GLYPH_FILL: Partial<Record<SymbolKind, string>> = { dam: "M18.4 9.6h2.4l4.4 13.2h-6.8z" };
-
 /** Pole heights in px, by peak-PGA bucket. Bucket 0 = a short neck only (the PGA layer is off). */
 export const POLE = [0, 14, 24, 36, 50, 66];
 export function poleBucket(pga: number, level: Level): number {
@@ -59,10 +70,10 @@ export function poleBucket(pga: number, level: Level): number {
   return 5;
 }
 
-/** Every site wears the dam badge (user, 22 Dec 2026: "ทำไมเขื่อนแล้วถึงเป็นรูปหยดน้ำ"): RID MIS files all of them as
- *  "เขื่อน / อ่างเก็บน้ำ" and does not tell a dam from a reservoir, and the ACC set has no network stations. */
-export function siteClass(_s: Site): SiteClass {
-  return "dam";
+/** The pin of a size class; every site is a dam (the ACC set has no network stations). */
+export const DAM_KIND: Record<DamSize, DamKind> = { ใหญ่: "large", กลาง: "medium", เล็ก: "small" };
+export function siteClass(s: Site): SiteClass {
+  return DAM_KIND[s.size];
 }
 
 export interface SymbolColours {
@@ -156,7 +167,7 @@ function draw(
   g.shadowOffsetY = 2;
   const face = hollow ? "#ffffff" : fill;
   const bg = g.createLinearGradient(0, 3, 0, 29);
-  bg.addColorStop(0, shade(face, hollow ? 0 : 0.28));
+  bg.addColorStop(0, shade(face, hollow ? 0 : isDam(kind) ? 0.08 : 0.28));
   bg.addColorStop(0.55, face);
   bg.addColorStop(1, shade(face, hollow ? -0.12 : -0.3));
   g.fillStyle = bg;
@@ -166,7 +177,8 @@ function draw(
   g.clip(shape);
   // gloss on the upper half
   const gl = g.createLinearGradient(0, 3, 0, 17);
-  gl.addColorStop(0, "rgba(255,255,255,0.38)");
+  // quieter on a dam: a bright top washed out the difference between its full and empty cells
+  gl.addColorStop(0, `rgba(255,255,255,${isDam(kind) ? 0.12 : 0.38})`);
   gl.addColorStop(1, "rgba(255,255,255,0)");
   g.fillStyle = gl;
   g.beginPath();
@@ -193,24 +205,31 @@ function draw(
   }
   // glyph with a small cast shadow so it sits in relief
   const glyph = new Path2D(GLYPH[kind]);
-  const solid = GLYPH_FILL[kind] ? new Path2D(GLYPH_FILL[kind]) : null;
   const glyphInk = hollow ? fill : ink;
-  g.lineCap = "round";
-  g.lineWidth = 2;
-  g.save();
-  g.translate(0, 0.9);
-  g.strokeStyle = g.fillStyle = glyphInk === "#ffffff" ? "rgba(0,0,0,0.3)" : "rgba(255,255,255,0.35)";
-  g.stroke(glyph);
-  if (solid) g.fill(solid);
-  g.restore();
-  g.strokeStyle = g.fillStyle = glyphInk;
-  g.stroke(glyph);
-  if (solid) g.fill(solid);
+  if (isDam(kind)) {
+    // the empty cells stay faintly there, so four or one reads as a part of nine
+    g.fillStyle = glyphInk;
+    g.save();
+    g.globalAlpha = 0.2;
+    g.fill(new Path2D(gridPath(GRID_SIDE[kind], false)));
+    g.restore();
+    g.fill(glyph);
+  } else {
+    g.lineCap = "round";
+    g.lineWidth = 2;
+    g.save();
+    g.translate(0, 0.9);
+    g.strokeStyle = glyphInk === "#ffffff" ? "rgba(0,0,0,0.3)" : "rgba(255,255,255,0.35)";
+    g.stroke(glyph);
+    g.restore();
+    g.strokeStyle = glyphInk;
+    g.stroke(glyph);
+  }
   if (mark) {
-    // on the lower right corner; the top right belongs to the count chip
+    // lower right, where the drop narrows; the top right belongs to the count chip
     const tri = new Path2D(SHAPE.sensor);
-    g.translate(18.6, 17.4);
-    g.scale(0.48, 0.48);
+    g.translate(17.8, 15.6);
+    g.scale(0.5, 0.5);
     g.save();
     g.shadowColor = "rgba(6, 16, 28, 0.5)";
     g.shadowBlur = 3;
@@ -275,20 +294,20 @@ function quakeDot(colour: string): ImageData {
 
 /**
  * The other RID dams, with no instrument here (user, 22 Dec 2026: "สัญลักษณ์เขื่อนทำเป็นสัญลักษณ์เหมือนเดิม"): the
- * dam's own badge, in water blue. Never green: green is a level measured by an instrument. RID MIS files
- * every row as "เขื่อน / อ่างเก็บน้ำ", so all of them wear the one badge (a drop pin for an hour, until
- * the user pointed out that a drop says reservoir).
+ * same drop with its size grid, in water blue. Never green: green is a level measured by an instrument.
  */
 export const RID_BLUE = "#1f6fc0";
-export const RID_PIN = "sym-rid";
+/** by MIS size value: 3 large, 2 medium, 1 small */
+export const RID_PINS: Record<number, string> = { 1: "sym-rid-small", 2: "sym-rid-medium", 3: "sym-rid-large" };
 
 /** Register every symbol for one theme (idempotent). */
 export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
   MAG_CLASSES.forEach((m, i) => {
     if (!map.hasImage(quakeDotId(i))) map.addImage(quakeDotId(i), quakeDot(m.colour), { pixelRatio: 2 });
   });
-  if (!map.hasImage(RID_PIN)) map.addImage(RID_PIN, draw("dam", RID_BLUE, "#ffffff", 0), { pixelRatio: 2 });
-  for (const kind of ["dam", "reservoir", "sensor"] as const)
+  for (const kind of ["large", "medium", "small"] as const)
+    if (!map.hasImage(`sym-rid-${kind}`)) map.addImage(`sym-rid-${kind}`, draw(kind, RID_BLUE, "#ffffff", 0), { pixelRatio: 2 });
+  for (const kind of ["large", "medium", "small", "sensor"] as const)
     for (const lv of LEVELS)
       POLE.forEach((h, i) => {
         const id = symbolId(theme, kind, lv, i);
@@ -317,7 +336,7 @@ const keyUrls = new Map<SymbolKind | "rid", string>();
 export function symbolImageUrl(kind: SymbolKind | "rid"): string {
   const hit = keyUrls.get(kind);
   if (hit) return hit;
-  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("dam", RID_BLUE, "#ffffff", 0) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0, "#ffffff", false, true, kind !== "sensor");
+  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("large", RID_BLUE, "#ffffff", 0) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0, "#ffffff", false, true, kind !== "sensor");
   const c = document.createElement("canvas");
   c.width = img.width;
   c.height = img.height;

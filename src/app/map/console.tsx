@@ -1258,7 +1258,7 @@ function SizeGrid({ side }: { side: number }) {
   );
 }
 /** Size filter: three pills after RID's Data Pooling site (user, 22 Dec 2026, a picture of its size buttons), each
- *  switching its size off and on. Their colours name the size here only; on the map every one of these is blue. */
+ *  switching its size off and on. Their colours name the size here only; on the map the same grid sits on a blue drop. */
 function RidKey({ hidden, onToggle }: { hidden: number[]; onToggle(size: number): void }) {
   return (
     <div className="rid-key" role="group" aria-label="กรองเขื่อนตามขนาด">
@@ -3784,12 +3784,12 @@ function SymbolKey() {
         </div>
         <AgeFade size={20} />
       </section>
-      {/* one badge for every dam (MIS does not tell a dam from a reservoir); its colour says whether it is measured */}
+      {/* one drop for every dam (MIS does not tell a dam from a reservoir): its colour says whether it is measured, its grid how large it is */}
       <section className="skey__sec">
         <h4>เขื่อน</h4>
         <div className="skey__row">
           <span className="skey__sw">
-            <MapSymbol kind="dam" />
+            <MapSymbol kind="large" />
           </span>
           <span className="skey__two">
             <b>มีเครื่องวัด</b>
@@ -3803,6 +3803,14 @@ function SymbolKey() {
           </span>
           <b>ไม่มีเครื่องวัด</b>
         </div>
+        <ul className="skey__sizes" aria-label="ตารางบนหมุดบอกขนาดเขื่อน">
+          {RID_SIZES.map(([size, name, , side]) => (
+            <li key={size}>
+              <SizeGrid side={side} />
+              {name}
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   );

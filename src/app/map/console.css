@@ -16237,3 +16237,25 @@ button.qcard:hover:not(.is-sel) {
 .console[data-theme="dark"] .mt__lvtx--alarm {
   color: #ff8a80;
 }
+/* the size grid on the dams' pins, named in the symbol key */
+.console .skey__sizes {
+  display: flex;
+  justify-content: space-between;
+  margin: 10px 0 0;
+  padding: 10px 2px 0;
+  border-top: 1px solid var(--c-line-2);
+  list-style: none;
+  font-size: 13px;
+  color: var(--c-ink-2);
+}
+.console .skey__sizes li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.console .skey__sizes .rid-key__grid {
+  fill: rgb(var(--rgb-ink) / 0.18);
+}
+.console .skey__sizes .is-on {
+  fill: var(--c-ink);
+}

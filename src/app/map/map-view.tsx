@@ -7,7 +7,7 @@ import FOCUS from "@/lib/focus-region.json";
 import PLACES from "@/lib/place-labels.json";
 import PROVINCES from "@/lib/thai-provinces.json";
 import { ago, assessedPga, levelFor, FAULT_ATTRIBUTION, FAULT_LINES_PATH, FAULT_ZONES, LEVEL_FILL, LEVEL_TEXT, MAG_CLASSES, MAG_STROKE, QUAKES, SHAKE_STOPS, SITE_BY_ID, distanceKm, fmtG, icoldRadiusKm, pgaFor, thaiDateTime, type Level, type Quake, type Reading } from "@/lib/ewim-data";
-import { W as IMG_W, GLYPH, SHAPE, RID_BLUE, RID_PIN, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
+import { W as IMG_W, GLYPH, SHAPE, RID_BLUE, RID_PINS, WATCH_INK, quakeDotId, QUAKE_FADE, SYMBOL_TEXT, addSymbols, poleBucket, siteClass, symbolId, type SymbolColours } from "./site-icons";
 import { asset } from "@/lib/base-path";
 import { SUN_LIGHT, attachGlobeSpace } from "./globe-space";
 
@@ -145,19 +145,19 @@ const SITE_ICON_FILTER: Record<(typeof SITE_ICON_LAYERS)[number], unknown[]> = {
 };
 /** how close (px) two badges may stand before they merge: their 24px faces overlap by about half */
 const CLUSTER_PX = 18;
-const CLASS_BY_INDEX = ["dam", "reservoir", "sensor"] as const;
+const CLASS_BY_INDEX = ["small", "medium", "large", "sensor"] as const;
 /** a merged badge shows its worst member: key = level rank × 10 + class index, the largest wins */
-const CLUSTER_KEY = ["+", ["*", ["get", "rank"], 10], ["match", ["get", "cls"], "dam", 0, "reservoir", 1, 2]];
+const CLUSTER_KEY = ["+", ["*", ["get", "rank"], 10], ["match", ["get", "cls"], "small", 0, "medium", 1, "large", 2, 3]];
 const clusterIcon = (theme: Theme) =>
   ["concat", `sym-${theme}-`,
-    ["match", ["%", ["get", "worst"], 10], 0, "dam", 1, "reservoir", "sensor"], "-",
+    ["match", ["%", ["get", "worst"], 10], 0, "small", 1, "medium", 2, "large", "sensor"], "-",
     ["match", ["floor", ["/", ["get", "worst"], 10]], 3, "alarm", 2, "watch", 1, "normal", "offline"], "-0"] as unknown as string;
 const COUNT_MAX = 30;
-/** The other RID dams (user, 22 Dec 2026): context, not readings. The dam badge in water blue, never a status
+/** The other RID dams (user, 22 Dec 2026): context, not readings. The dam's drop in water blue, never a status
  *  colour, so a dam without an instrument never looks measured. Merged into numbered discs zoomed out. */
 const RID_LAYERS = ["rid-cluster", "rid-cluster-count", "rid-pin"] as const;
 /** pin scale by RID size class (เล็ก 1, กลาง 2, ใหญ่ 3), and how it grows with the zoom like the site badges */
-const RID_SCALE: Record<number, number> = { 1: 0.62, 2: 0.78, 3: 0.95 };
+const RID_SCALE: Record<number, number> = { 1: 0.76, 2: 0.86, 3: 0.95 };
 const RID_ZOOM: [number, number][] = [[4, 0.7], [7, 1], [10, 1.15]];
 const RID_SIZE_TEXT: Record<number, string> = { 1: "ขนาดเล็ก", 2: "ขนาดกลาง", 3: "ขนาดใหญ่" };
 type RidDam = { name: string; size: number; province: string; district?: string; year?: number; height?: number; cap?: number; twin?: string };
@@ -1382,7 +1382,7 @@ export function MapView(props: {
         filter: NOT_CLUSTER as never,
         layout: {
           visibility: "none",
-          "icon-image": RID_PIN,
+          "icon-image": ["match", ["get", "size"], 3, RID_PINS[3], 2, RID_PINS[2], RID_PINS[1]] as never,
           "icon-size": ["interpolate", ["linear"], ["zoom"], ...RID_ZOOM.flatMap(([z, k]) => [z, ["match", ["get", "size"], 3, RID_SCALE[3] * k, 2, RID_SCALE[2] * k, RID_SCALE[1] * k]])] as never,
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
@@ -1402,7 +1402,7 @@ export function MapView(props: {
         filter: SITE_ICON_FILTER[id] as never,
         layout: {
           "icon-image": siteIcon(latest.current.theme, latest.current.layers.columns),
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.7, ["match", ["get", "cls"], "sensor", 1.04, "reservoir", 0.97, 1.02]], 7, ["*", 1, ["match", ["get", "cls"], "sensor", 1.04, "reservoir", 0.97, 1.02]], 10, ["*", 1.15, ["match", ["get", "cls"], "sensor", 1.04, "reservoir", 0.97, 1.02]]],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, ["*", 0.7, ["match", ["get", "cls"], "sensor", 1.04, 1]], 7, ["*", 1, ["match", ["get", "cls"], "sensor", 1.04, 1]], 10, ["*", 1.15, ["match", ["get", "cls"], "sensor", 1.04, 1]]],
           // no badge hides any more (user, 17 Dec 2026): the ones that would overlap are merged by the
           // clustered source into site-cluster, so every badge left on its own may stand where it is
           "icon-allow-overlap": true,
@@ -1566,7 +1566,7 @@ export function MapView(props: {
         return stops[stops.length - 1][1];
       };
       const siteBox = (cls: string, pole: number): Box => {
-        const k = zi([[4, 0.7], [7, 1], [10, 1.15]]) * (cls === "sensor" ? 0.9 : cls === "reservoir" ? 0.95 : 0.92);
+        const k = zi([[4, 0.7], [7, 1], [10, 1.15]]) * (cls === "sensor" ? 0.9 : 0.95);
         // badges stand without poles for now (siteIcon draws pole 0), so the box must not add a pole either:
         // it did while the columns layer was on and looked for the badge 50px above it (user, 14 Dec 2026)
         void pole;
@@ -1855,7 +1855,7 @@ export function MapView(props: {
             show(`ridc:${pr.cluster_id}`, pointOf(f, e), tipCard(`<span class="mt__rid" aria-hidden="true"></span>`, `เขื่อน ${pr.point_count} แห่ง`, ["ไม่มีเครื่องวัดในระบบนี้"], "กดหรือซูมเข้าเพื่อดูแยกทีละแห่ง"), dotBox(16));
           } else if (lid === "site-cluster") {
             const pr = f.properties as { point_count: number; nsum: number; worst: number };
-            const cls = CLASS_BY_INDEX[pr.worst % 10] ?? "dam";
+            const cls = CLASS_BY_INDEX[pr.worst % 10] ?? "large";
             const lv = (["offline", "normal", "watch", "alarm"] as const)[Math.floor(pr.worst / 10)] ?? "normal";
             show(`cl:${(f.properties as { cluster_id: number }).cluster_id}`, pointOf(f, e), tipCard(levelBadge(lv), `${pr.point_count} จุดตรวจวัดอยู่ใกล้กัน`, [`${pr.nsum} เครื่องวัด · ระดับสูงสุด <b class="mt__lvtx mt__lvtx--${lv}">${LEVEL_TEXT[lv]}</b>`], "กดหรือซูมเข้าเพื่อดูแยกทีละจุด"), siteBox(cls, 0));
           } else {
