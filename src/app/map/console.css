@@ -16205,3 +16205,13 @@ button.qcard:hover:not(.is-sel) {
   border-radius: 50%;
   background: #1f6fc0;
 }
+/* the level word on the dark tip: the light theme inks are too dark to read there, so it takes the fan label colours */
+.console[data-theme="dark"] .mt__lvtx--normal {
+  color: #7fdca2;
+}
+.console[data-theme="dark"] .mt__lvtx--watch {
+  color: #ffd84d;
+}
+.console[data-theme="dark"] .mt__lvtx--alarm {
+  color: #ff8a80;
+}

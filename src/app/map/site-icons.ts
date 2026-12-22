@@ -106,6 +106,9 @@ function draw(
   // the contact shadow on the ground; off for the picked badge, which rises off the map and would carry its
   // shadow up with it (user, 21 Dec 2026: "เงาของสัญลักษณ์ที่มันลอยขึ้นลงอยู่เอาออกด้วย")
   ground = true,
+  // a small station triangle at the pin's foot: this dam carries instruments (user, 22 Dec 2026: "เขื่อนไหนที่มี
+  // เครื่องวัดติดอยู่ก็เพิ่มให้เป็นสัญลักษณ์โชว์นิดนึง"); the same shape and colour as those the fan brings out on hover
+  mark = false,
 ): ImageData {
   const px = 2;
   const neck = pole > 0 ? pole : 0;
@@ -203,6 +206,22 @@ function draw(
   g.strokeStyle = g.fillStyle = glyphInk;
   g.stroke(glyph);
   if (solid) g.fill(solid);
+  if (mark) {
+    // lower right, where the drop narrows; the top right belongs to the count chip
+    const tri = new Path2D(SHAPE.sensor);
+    g.translate(17.2, 14.6);
+    g.scale(0.52, 0.52);
+    g.save();
+    g.shadowColor = "rgba(6, 16, 28, 0.5)";
+    g.shadowBlur = 3;
+    g.shadowOffsetY = 1;
+    g.lineWidth = 6;
+    g.strokeStyle = ring;
+    g.stroke(tri);
+    g.restore();
+    g.fillStyle = fill;
+    g.fill(tri);
+  }
   g.restore();
   return g.getImageData(0, 0, c.width, c.height);
 }
@@ -275,10 +294,10 @@ export function addSymbols(map: MLMap, theme: string, col: SymbolColours) {
         if (!map.hasImage(id))
           // offline is a solid grey badge like the other levels (user, 17 Dec 2026: "ทำไมออฟไลน์ ไม่เป็นพื้นหลังเทา"):
           // the hollow version tried the same day melted into the light map
-          map.addImage(id, draw(kind, col[lv], col.ring, h, lv === "watch" ? WATCH_INK : "#ffffff"), { pixelRatio: 2 });
+          map.addImage(id, draw(kind, col[lv], col.ring, h, lv === "watch" ? WATCH_INK : "#ffffff", false, true, kind !== "sensor"), { pixelRatio: 2 });
         // the risen copy of a picked badge: no pole, no contact shadow
         if (i === 0 && !map.hasImage(`${id}-lift`))
-          map.addImage(`${id}-lift`, draw(kind, col[lv], col.ring, 0, lv === "watch" ? WATCH_INK : "#ffffff", false, false), { pixelRatio: 2 });
+          map.addImage(`${id}-lift`, draw(kind, col[lv], col.ring, 0, lv === "watch" ? WATCH_INK : "#ffffff", false, false, kind !== "sensor"), { pixelRatio: 2 });
       });
   // the selected epicentre takes its magnitude class colour (index = class)
   MAG_CLASSES.forEach((m, i) => {
@@ -297,7 +316,7 @@ const keyUrls = new Map<SymbolKind | "rid", string>();
 export function symbolImageUrl(kind: SymbolKind | "rid"): string {
   const hit = keyUrls.get(kind);
   if (hit) return hit;
-  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("reservoir", RID_BLUE, "#ffffff", 0) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0);
+  const img = kind === "quake" ? quakeDot(MAG_CLASSES[2].colour) : kind === "rid" ? draw("reservoir", RID_BLUE, "#ffffff", 0) : draw(kind, LEVEL_FILL.normal, "#ffffff", 0, "#ffffff", false, true, kind !== "sensor");
   const c = document.createElement("canvas");
   c.width = img.width;
   c.height = img.height;

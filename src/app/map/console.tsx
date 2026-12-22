@@ -3781,6 +3781,7 @@ function SymbolKey() {
           </span>
           <span className="skey__two">
             <b>มีเครื่องวัด</b>
+            <span className="skey__dim">มีสามเหลี่ยมที่หมุด</span>
             <span className="skey__dim">สีตามระดับผลกระทบ</span>
           </span>
         </div>
