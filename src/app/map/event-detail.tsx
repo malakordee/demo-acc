@@ -522,7 +522,7 @@ function DamTable({
           {only ? "ไม่มีเขื่อนในรัศมี ICOLD และไม่มีเขื่อนที่เกิน 0.02 g" : "ไม่มีเขื่อนที่ได้รับผลกระทบจากเหตุการณ์นี้"}
         </p>
       ) : (
-        <table className="evt">
+        <table className="evt evt--stack">
           <thead>
             <tr>
               <th>ชื่อ</th>
@@ -540,15 +540,15 @@ function DamTable({
           <tbody>
             {shown.map((d) => (
               <tr key={d.id} onClick={() => onSelectSite(d.id)} className={d.inRadius ? "is-in" : ""}>
-                <td>
+                <td data-k="name">
                   <button className="evt__name" onClick={() => onSelectSite(d.id)}>
                     {d.name}
                   </button>
                   <small>จ.{d.province}</small>
                 </td>
-                <td className="r num">{Math.round(d.dist)} กม.</td>
-                <td className="r num">{R > 0 ? `${R} กม.` : "–"}</td>
-                <td>
+                <td className="r num" data-k="a" data-l="ระยะ">{Math.round(d.dist)} กม.</td>
+                <td className="r num" data-k="b" data-l="รัศมี">{R > 0 ? `${R} กม.` : "–"}</td>
+                <td data-k="c" data-l="เทียบรัศมี">
                   {d.inRadius ? (
                     <span className="evt__in">
                       <i className="evt__ring" aria-hidden="true" />
@@ -558,7 +558,7 @@ function DamTable({
                     <span className="evt__out">นอกรัศมี</span>
                   )}
                 </td>
-                <td className="r num">
+                <td className="r num" data-k="pga" data-l="PGA สูงสุด">
                   {d.pga === null ? (
                     d.weakPga === null ? (
                       <span className="evd__muted">–</span>
@@ -578,14 +578,14 @@ function DamTable({
                     </span>
                   )}
                 </td>
-                <td>{chip(d.weakPga === null ? d.level : levelFor(d.weakPga))}</td>
-                <td className="r num">
+                <td data-k="lv">{chip(d.weakPga === null ? d.level : levelFor(d.weakPga))}</td>
+                <td className="r num" data-k="d" data-l="สถานีที่วัดได้">
                   {d.live}/{d.total}
                   {d.best && <small>{d.best}</small>}
                 </td>
                 {/* the ชุดเกณฑ์ column is gone (user, 22 Dec 2026: "เอาชุดเกณฑ์ตัวนี้ออกไปเลย"): every row said
                     ICOLD 1988, which the foot line already states */}
-                <td className="num evd__muted">{thaiTime(d.computed)}</td>
+                <td className="num evd__muted" data-k="e" data-l="คำนวณเมื่อ">{thaiTime(d.computed)}</td>
               </tr>
             ))}
           </tbody>
@@ -632,7 +632,7 @@ function StationTable({
       {recs.length === 0 ? (
         <p className="evd__empty">ไม่มีเครื่องวัดที่จับแรงสั่นของเหตุการณ์นี้ได้ชัด</p>
       ) : (
-      <table className="evt">
+      <table className="evt evt--stack">
         <thead>
           <tr>
             <th>สถานี</th>
@@ -660,7 +660,7 @@ function StationTable({
             const lv: Level = r.axes ? levelFor(p) : "offline";
             return (
               <tr key={r.ins.id} onClick={() => onSelectSite(r.site.id)}>
-                <td>
+                <td data-k="name">
                   <button className="evt__name evt__name--code" onClick={() => onSelectSite(r.site.id)}>
                     {r.ins.code}
                   </button>
@@ -668,13 +668,13 @@ function StationTable({
                     {r.site.name} · {r.ins.position}
                   </small>
                 </td>
-                <td className="r num">{Math.round(r.distKm)} กม.</td>
+                <td className="r num" data-k="d" data-l="ระยะ">{Math.round(r.distKm)} กม.</td>
                 {r.axes ? (
                   <>
-                    <td className="r num">{g5(r.peak.E)}</td>
-                    <td className="r num">{g5(r.peak.N)}</td>
-                    <td className="r num">{g5(r.peak.Z)}</td>
-                    <td className="r num">
+                    <td className="r num" data-k="a" data-l="X (E)">{g5(r.peak.E)}</td>
+                    <td className="r num" data-k="b" data-l="Y (N)">{g5(r.peak.N)}</td>
+                    <td className="r num" data-k="c" data-l="Z">{g5(r.peak.Z)}</td>
+                    <td className="r num" data-k="pga" data-l="สูงสุดแนวราบ">
                       <span className="evt__pga">
                         <PgaBar pga={p} level={lv} />
                         <b>{g5(p)}</b>
@@ -682,12 +682,12 @@ function StationTable({
                     </td>
                   </>
                 ) : (
-                  <td className="r evd__muted" colSpan={4}>
+                  <td className="r evd__muted" colSpan={4} data-k="pga" data-l="สูงสุดแนวราบ">
                     ไม่มีข้อมูล
                   </td>
                 )}
-                <td>{chip(lv)}</td>
-                <td>
+                <td data-k="lv">{chip(lv)}</td>
+                <td data-k="e" data-l="หมายเหตุ">
                   {!r.axes ? (
                     <span className="evd__muted">เครื่องออฟไลน์</span>
                   ) : r.weak ? (
