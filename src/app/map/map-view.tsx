@@ -1457,7 +1457,7 @@ export function MapView(props: {
           "icon-image": clusterCount(latest.current.theme),
           "icon-size": map.getLayoutProperty("site-icon", "icon-size"),
           "icon-anchor": "left",
-          "icon-offset": [0.7, -11.5],
+          "icon-offset": [5.2, -31.5],
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
           "icon-pitch-alignment": "viewport",

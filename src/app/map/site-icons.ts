@@ -107,6 +107,7 @@ const FOOT = 8; // room under the pole for the contact shadow
 
 /** The number of instruments: a disc (a pill from two digits, growing to the right) in the level's colour. */
 const COUNT_R = 6.8;
+const COUNT_PAD = { side: 7, top: 6 };
 function drawCount(g: CanvasRenderingContext2D, cx: number, cy: number, label: string, fill: string, ring: string, ink: string) {
   const more = (label.length - 1) * 5.5;
   g.save();
@@ -159,10 +160,13 @@ function draw(
   const neck = pole > 0 ? pole : 0;
   const H = BADGE + neck + FOOT;
   const c = document.createElement("canvas");
-  c.width = W * px;
-  c.height = H * px;
+  // a pin with a number needs room for it past the drop's shoulder: on both sides, so the point stays centred
+  const side = count === null ? 0 : COUNT_PAD.side, top = count === null ? 0 : COUNT_PAD.top;
+  c.width = (W + side * 2) * px;
+  c.height = (H + top) * px;
   const g = c.getContext("2d")!;
   g.scale(px, px);
+  g.translate(side, top);
   const cx = W / 2;
   const groundY = H - FOOT / 2 - 1;
 
@@ -259,8 +263,8 @@ function draw(
     g.strokeStyle = glyphInk;
     g.stroke(glyph);
   }
-  // lower right, clear of the size grid
-  if (count !== null) drawCount(g, 26, 24.5, String(count), fill, ring, ink);
+  // on the drop's upper right shoulder, clear of the size grid
+  if (count !== null) drawCount(g, 30.5, 4.5, String(count), fill, ring, ink);
   g.restore();
   return g.getImageData(0, 0, c.width, c.height);
 }
