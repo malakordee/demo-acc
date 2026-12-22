@@ -19,7 +19,6 @@ import {
   FAULT_ZONES,
   DEMO_NOW,
   INSTRUMENTS,
-  STATION_CODES,
   LEVEL_RULE,
   LEVEL_TEXT,
   MAG_CLASSES,
@@ -997,9 +996,9 @@ function insValue(r: Reading, key: InsKey): string | number | null {
   const s = SITE_BY_ID.get(r.instrument.siteId)!;
   switch (key) {
     case "list":
-      return r.instrument.code;
+      return r.instrument.id;
     case "code":
-      return STATION_CODES[r.instrument.code] ?? null;
+      return r.instrument.code;
     case "site":
       return s.name;
     case "pos":
@@ -1026,7 +1025,7 @@ function sortReadings(rs: Reading[], { key, dir }: InsSort) {
       const d = typeof x === "number" ? x - (y as number) : thai.compare(x, y as string);
       if (d) return d * sign;
     }
-    return thai.compare(a.instrument.code, b.instrument.code);
+    return thai.compare(a.instrument.id, b.instrument.id);
   });
 }
 const ALL = "all";
@@ -1081,7 +1080,7 @@ function InstrumentList({
       readings.filter((r) => {
         const s = SITE_BY_ID.get(r.instrument.siteId)!;
         const rest =
-          (!q || [STATION_CODES[r.instrument.code] ?? "", s.name].some((v) => v.toLowerCase().includes(q))) &&
+          (!q || [r.instrument.code, s.name].some((v) => v.toLowerCase().includes(q))) &&
           (f.pos === ALL || r.instrument.position.startsWith(f.pos)) &&
           (f.prov === ALL || s.province === f.prov) &&
           (f.office === ALL || s.office === f.office);
@@ -1252,13 +1251,13 @@ function InstrumentList({
                       <td className="insl__code">
                         <button
                           type="button"
-                          aria-label={`${STATION_CODES[r.instrument.code] ?? ""} เปิด${s.name}`}
+                          aria-label={`${r.instrument.code} เปิด${s.name}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             open(r);
                           }}
                         >
-                          {STATION_CODES[r.instrument.code] ?? "–"}
+                          {r.instrument.code}
                         </button>
                       </td>
                       <td className="insl__site">
@@ -3559,12 +3558,14 @@ function SiteSearch({
     // found by the MIS name, so a type word typed before it is left out
     const s = q.trim().replace(/^(เขื่อน|อ่างเก็บน้ำ|อ่าง)\s*(?=.)/, "");
     if (!s) return [];
+    // a station code from its start, with or without the network's "GS."
+    const c = s.toUpperCase().replace(/^GS\.?(?=.)/, "");
     return SITES.filter(
       (x) =>
         x.misName.includes(s) ||
         x.province.includes(s) ||
         INSTRUMENTS.some(
-          (i) => i.siteId === x.id && i.code.toLowerCase() === s.toLowerCase(),
+          (i) => i.siteId === x.id && (i.code.startsWith(c) || i.code.slice(3).startsWith(c)),
         ),
     ).slice(0, 8);
   }, [q]);
@@ -3579,8 +3580,8 @@ function SiteSearch({
       <input
         type="search"
         value={q}
-        placeholder="ค้นหาเขื่อน จังหวัด รหัส"
-        aria-label="ค้นหาเขื่อน จังหวัด หรือรหัสเครื่องวัด"
+        placeholder="ค้นหาเขื่อน จังหวัด รหัสสถานี"
+        aria-label="ค้นหาเขื่อน จังหวัด หรือรหัสสถานี"
         role="combobox"
         aria-expanded={open && results.length > 0}
         aria-controls="search-list"
@@ -3609,7 +3610,7 @@ function SiteSearch({
         <ul className="search__list" id="search-list" role="listbox">
           {results.length === 0 && (
             <li className="search__empty">
-              ไม่พบ “{q}” ลองพิมพ์ชื่อเขื่อนหรือจังหวัด
+              ไม่พบ “{q}” ลองพิมพ์ชื่อเขื่อน จังหวัด หรือรหัสสถานี
             </li>
           )}
           {results.map((s, i) => (
@@ -3624,7 +3625,8 @@ function SiteSearch({
               <span>
                 {s.name}
                 <small>
-                  จ.{s.province}
+                  จ.{s.province} ·{" "}
+                  {INSTRUMENTS.filter((x) => x.siteId === s.id).map((x) => x.code).join(" ")}
                 </small>
               </span>
             </li>

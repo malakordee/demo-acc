@@ -9,8 +9,8 @@ export type Level = "normal" | "watch" | "alarm" | "offline";
 export type DamSize = "ใหญ่" | "กลาง" | "เล็ก";
 
 export interface Instrument {
-  id: string;
-  code: string;
+  id: string; // ACC-xx, the source list's running number: never shown
+  code: string; // the station code shown (STATION_CODES)
   position: string; // สันเขื่อน, ไหล่เขื่อน ...
   siteId: string;
   lat: number;
@@ -68,7 +68,7 @@ const DAY = 24 * HOUR;
 // coordinates are the dams', not the instruments'. Everything about the dam itself, its position included: kb
 // "รายชื่อเขื่อนและอ่างเก็บน้ำทั้งหมด (RID MIS)" (doc/rid-mis-RJRrxL8fYH), matched by name and province; 41 agree with the ACC
 // list to within 100 m, and ห้วยแก้ว, whose ACC coordinate points at a namesake in the northeast, takes MIS's.
-// The ACC list has no instrument codes, so its running number is the code (ACC-01 … ACC-61). MIS gives no units:
+// The ACC list has no instrument codes, so its running number is the id (ACC-01 … ACC-61). MIS gives no units:
 // height reads as metres and capacity as million m³.
 
 /** What a dam is called, by its MIS size: ใหญ่ is a เขื่อน, กลาง and เล็ก an อ่างเก็บน้ำ (user, 22 Dec 2026: "ถ้าเป็นขนาดใหญ่
@@ -134,25 +134,12 @@ function ampFor(position: string): number {
   return 1;
 }
 
-export const SITES: Site[] = [];
-export const INSTRUMENTS: Instrument[] = [];
-
-for (const [name, province, office, size, lat, lng, heightM, capacity, year, ins] of DAMS) {
-  const code = (no: number) => `ACC-${String(no).padStart(2, "0")}`;
-  const id = code(ins[0][0]).toLowerCase();
-  SITES.push({ id, name: damName(name, size), misName: name, province, office: `สชป.${office}`, lat, lng, size, heightM: heightM ?? undefined, capacity: capacity ?? undefined, year: year ?? undefined });
-  ins.forEach(([no, position], i) => {
-    // the list has no position per instrument: those of one dam are spread a few hundred metres apart
-    const dLat = (i - (ins.length - 1) / 2) * 0.0035;
-    INSTRUMENTS.push({ id: code(no), code: code(no), position, siteId: id, lat: lat + dLat, lng: lng + i * 0.002, amp: ampFor(position), offline: OFFLINE.has(no) });
-  });
-}
-
 /** Simulated station codes, by the ACC list's running number, in the form the user gave (22 Dec 2026: "GS.KLTD") until
  *  RID issues the real ones; none is a code the EWIM register uses (kb "EWIM: เครื่องวัดในภาคสนาม", doc/ewim-uVWtxQTa06).
  *  GS. + the dam's short form, EWIM's own where it has one and the code stays free, + the place: D on the crest
- *  (สันเขื่อน), T at the base (ฐานเขื่อน), A on the abutment (ฐานยันเขื่อน). Shown in the instrument list only. */
-export const STATION_CODES: Record<string, string> = {
+ *  (สันเขื่อน), T at the base (ฐานเขื่อน), A on the abutment (ฐานยันเขื่อน). This is what every screen shows; ACC-xx
+ *  stays the instrument's id (user, 22 Dec 2026). */
+const STATION_CODES: Record<string, string> = {
   "ACC-01": "GS.MNGA", "ACC-02": "GS.HKWD", "ACC-03": "GS.MSUD", "ACC-04": "GS.MSUA", "ACC-05": "GS.KNT",
   "ACC-06": "GS.STKT", "ACC-07": "GS.KLTT", "ACC-08": "GS.MSGD", "ACC-09": "GS.MSGT", "ACC-10": "GS.MMKD",
   "ACC-11": "GS.MMKT", "ACC-12": "GS.MGKD", "ACC-13": "GS.MGKT", "ACC-14": "GS.KNLD", "ACC-15": "GS.KNLT",
@@ -167,6 +154,20 @@ export const STATION_CODES: Record<string, string> = {
   "ACC-56": "GS.HWTD", "ACC-57": "GS.NSID", "ACC-58": "GS.KHGD", "ACC-59": "GS.PPYD", "ACC-60": "GS.KTND",
   "ACC-61": "GS.KSDD",
 };
+
+export const SITES: Site[] = [];
+export const INSTRUMENTS: Instrument[] = [];
+
+for (const [name, province, office, size, lat, lng, heightM, capacity, year, ins] of DAMS) {
+  const acc = (no: number) => `ACC-${String(no).padStart(2, "0")}`;
+  const id = acc(ins[0][0]).toLowerCase();
+  SITES.push({ id, name: damName(name, size), misName: name, province, office: `สชป.${office}`, lat, lng, size, heightM: heightM ?? undefined, capacity: capacity ?? undefined, year: year ?? undefined });
+  ins.forEach(([no, position], i) => {
+    // the list has no position per instrument: those of one dam are spread a few hundred metres apart
+    const dLat = (i - (ins.length - 1) / 2) * 0.0035;
+    INSTRUMENTS.push({ id: acc(no), code: STATION_CODES[acc(no)], position, siteId: id, lat: lat + dLat, lng: lng + i * 0.002, amp: ampFor(position), offline: OFFLINE.has(no) });
+  });
+}
 
 export const SITE_BY_ID = new Map(SITES.map((s) => [s.id, s]));
 export const DAM_COUNT = SITES.length;
@@ -499,7 +500,7 @@ export function readings(windowMs = DAY, only: Quake | null = null): Reading[] {
       }
     }
     // background noise floor so quiet instruments still read something
-    const floor = 0.0004 + ((ins.code.charCodeAt(ins.code.length - 1) % 7) * 0.00011);
+    const floor = 0.0004 + ((ins.id.charCodeAt(ins.id.length - 1) % 7) * 0.00011);
     const pga = Math.max(best, floor);
     return { instrument: ins, pga, quake: bq, level: levelFor(pga) };
   });
