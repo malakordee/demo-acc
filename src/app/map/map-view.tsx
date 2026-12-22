@@ -118,6 +118,9 @@ const DAY = 86_400_000;
 // country sits in the middle of the open map between the event column and the controls (user, 21 Dec 2026:
 // "ให้แผนที่ประเทศไทยอยู่ตรงกลางๆพื้นที่ว่าง"); the box was 94–108.5°E, a quarter degree west of it
 const HOME: [[number, number], [number, number]] = [[94.24, 5.04], [108.74, 21.04]];
+// an event is seen nearly from above, so the colours read as circles as they spread (user, 22 Dec 2026: "ให้เป็นมุมบน
+// กว่านี้หน่อย ให้เห็นวง heat map"; was pitch 50, bearing −10)
+const QUAKE_CAM = { pitch: 18, bearing: 0 };
 const HOME_CAM = { pitch: 30, bearing: -6 };
 const WATCH: [[number, number], [number, number]] = [[91.5, -2.5], [109.5, 26.5]];
 const PAN_BOX: [[number, number], [number, number]] = [[80, -12], [121, 34]];
@@ -480,8 +483,9 @@ function shakeField(q: Quake, heatFrom: HeatFrom): ShakeField {
   return made;
 }
 let thaiPath: Path2D | null = null;
-let shakeMask: HTMLCanvasElement | null = null; // the spreading fronts, at a quarter of the size: they are soft anyway
-const MASK = 4;
+let shakeMask: HTMLCanvasElement | null = null; // the spreading fronts, at half the size
+let shakeRim: HTMLCanvasElement | null = null; // and their bright edge
+const MASK = 2;
 /** Draws the surface on the canvas the map shows, spread k (0–1) of the way over the country from every measured dam at once. */
 function drawShake(canvas: HTMLCanvasElement, { field, from, reach }: ShakeField, k: number) {
   if (!thaiPath) {
@@ -498,26 +502,46 @@ function drawShake(canvas: HTMLCanvasElement, { field, from, reach }: ShakeField
   g.imageSmoothingQuality = "high";
   g.drawImage(field, 0, 0, field.width * SHAKE_CELL, field.height * SHAKE_CELL);
   if (k < 1) {
-    // a circle grows from each dam and they run together: solid up to 75% of its reach, gone at the edge
-    if (!shakeMask) {
+    // a circle grows from each dam and they run together: solid up to 90% of its reach, gone at the edge
+    if (!shakeMask || !shakeRim) {
       shakeMask = document.createElement("canvas");
-      shakeMask.width = Math.ceil(SHAKE_W / MASK);
-      shakeMask.height = Math.ceil(SHAKE_H / MASK);
+      shakeRim = document.createElement("canvas");
+      shakeMask.width = shakeRim.width = Math.ceil(SHAKE_W / MASK);
+      shakeMask.height = shakeRim.height = Math.ceil(SHAKE_H / MASK);
     }
     const m = shakeMask.getContext("2d")!;
     m.clearRect(0, 0, shakeMask.width, shakeMask.height);
-    const r = Math.max(0.5, ((reach + 8) / 0.75 / MASK) * k);
+    const r = Math.max(0.5, ((reach + 8) / 0.9 / MASK) * k);
     for (const [px, py] of from) {
       const x = px / MASK, y = py / MASK;
       const front = m.createRadialGradient(x, y, 0, x, y, r);
       front.addColorStop(0, "rgba(0,0,0,1)");
-      front.addColorStop(0.75, "rgba(0,0,0,1)");
+      front.addColorStop(0.9, "rgba(0,0,0,1)");
       front.addColorStop(1, "rgba(0,0,0,0)");
       m.fillStyle = front;
       m.fillRect(x - r, y - r, r * 2, r * 2);
     }
     g.globalCompositeOperation = "destination-in";
     g.drawImage(shakeMask, 0, 0, shakeMask.width * MASK, shakeMask.height * MASK);
+    // a white edge runs with the front, only while it spreads, and fades out over the last third
+    const discs = (c: CanvasRenderingContext2D, radius: number) => {
+      c.beginPath();
+      for (const [px, py] of from) {
+        c.moveTo(px / MASK + radius, py / MASK);
+        c.arc(px / MASK, py / MASK, radius, 0, Math.PI * 2);
+      }
+      c.fill();
+    };
+    const e = shakeRim.getContext("2d")!;
+    e.globalCompositeOperation = "source-over";
+    e.clearRect(0, 0, shakeRim.width, shakeRim.height);
+    e.fillStyle = "#fff";
+    discs(e, r * 0.96);
+    e.globalCompositeOperation = "destination-out";
+    discs(e, Math.max(0, r * 0.96 - 1.6));
+    g.globalCompositeOperation = "source-over";
+    g.globalAlpha = 0.95 * Math.min(1, (1 - k) * 3);
+    g.drawImage(shakeRim, 0, 0, shakeRim.width * MASK, shakeRim.height * MASK);
   }
   g.restore();
 }
@@ -1969,7 +1993,7 @@ export function MapView(props: {
         },
         frameQuake: (q) => {
           map.setPadding(mapPad(latest.current.padding, map.getContainer()));
-          map.fitBounds(quakeFrame(q), { padding: 40, pitch: 50, bearing: -10, duration: latest.current.reducedMotion ? 0 : 1200, maxZoom: 10 });
+          map.fitBounds(quakeFrame(q), { padding: 40, ...QUAKE_CAM, duration: latest.current.reducedMotion ? 0 : 1200, maxZoom: 10 });
         },
       });
       setReady(true);
@@ -2256,7 +2280,7 @@ export function MapView(props: {
       // the event brief opens in the same render: take its padding now, before the fit, or the fit used
       // the old bottom and the later still-ground padding change left the epicentre low (user, 15 Dec 2026)
       map.setPadding(mapPad(latest.current.padding, map.getContainer()));
-      map.fitBounds(quakeFrame(q), { padding: 40, pitch: 50, bearing: -10, duration: reducedMotion ? 0 : 1600, maxZoom: 10 });
+      map.fitBounds(quakeFrame(q), { padding: 40, ...QUAKE_CAM, duration: reducedMotion ? 0 : 1600, maxZoom: 10 });
     }
     if (reducedMotion || R === 0) {
       src.setData(ring(R));
