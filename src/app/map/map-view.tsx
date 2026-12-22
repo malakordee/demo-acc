@@ -1426,21 +1426,21 @@ export function MapView(props: {
       );
       // the other RID dams lie under every reading and event, and under the status-focus dim. The source is
       // empty until the layer is first switched on (350 kB)
-      map.addSource("rid-dams", { type: "geojson", data: empty, cluster: true, clusterRadius: 30, clusterMaxZoom: 8 });
+      map.addSource("rid-dams", { type: "geojson", data: empty, cluster: true, clusterRadius: 34, clusterMaxZoom: 8 });
       map.addLayer({
         id: "rid-cluster",
         type: "circle",
         source: "rid-dams",
         filter: ["has", "point_count"],
         layout: { visibility: "none" },
-        paint: { "circle-radius": ["interpolate", ["linear"], ["get", "point_count"], 2, 8, 20, 11, 100, 15], "circle-opacity": 0.82, "circle-stroke-width": 1, "circle-stroke-opacity": 0.8, "circle-color": RID_BLUE, "circle-stroke-color": "#ffffff" },
+        paint: { "circle-radius": ["interpolate", ["linear"], ["get", "point_count"], 2, 10, 20, 13, 100, 17.5], "circle-opacity": 0.82, "circle-stroke-width": 1, "circle-stroke-opacity": 0.8, "circle-color": RID_BLUE, "circle-stroke-color": "#ffffff" },
       }, "focus-dim");
       map.addLayer({
         id: "rid-cluster-count",
         type: "symbol",
         source: "rid-dams",
         filter: ["has", "point_count"],
-        layout: { visibility: "none", "text-field": ["to-string", ["get", "point_count"]], "text-size": 12, "text-allow-overlap": true, "text-padding": 4 },
+        layout: { visibility: "none", "text-field": ["to-string", ["get", "point_count"]], "text-size": 14, "text-allow-overlap": true, "text-padding": 4 },
         // a hair of the same colour round the digits: the map font has one light weight
         paint: { "text-color": "#ffffff", "text-halo-color": "#ffffff", "text-halo-width": 0.5 },
       }, "focus-dim");
